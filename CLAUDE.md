@@ -196,6 +196,35 @@ and section 7.20, enforced in `src/index.js`, held by `test/heard.test.js`:
 - "I'd be happy to" and "let me know if you have any questions" are **his**
   (7 and 8 of his 601 typed texts), so they are off the AI-tell list.
 
+**Make them feel heard, and ask instead of guessing** (Mikey, 2026-12-01: never
+"yeah $330" to a customer worried about a moldy car's smell; "a customer
+journey worthy of a 5-star review every time"; "if the AI is basically just
+guessing something it would need me for, 100% have it ask me"). Guide rule 12
+and section 7.20, enforced in `src/index.js`, held by `test/heard.test.js`:
+
+- **`concernsIn` / `concernFault`**: the worries, problems and plans a customer
+  mentions (mold, smell, stains, pets, selling, a gift, nerves, a bad last
+  detailer). The reply prompt names them, and a draft that never answers one,
+  or answers it in one line, spends the reply draft's redo. Narrow on purpose:
+  every topic it finds forces the draft to talk about it.
+- **Ask first:** a worry with no question mark still goes to `askOwnerChoices`,
+  which is told to ask whenever a reply would have to guess what he does about
+  a problem. On `/voice` he can tap an answer, **type his own answer**, and tick
+  **"Remember this"**.
+- **His kept answers** (`ai:facts`, `factsContext`) go into every reply draft,
+  the ask-first check (so it never asks the same thing twice), the Coach and
+  the hourly drafter's `playbook`, and count as "written down" for the price
+  gate. Train AI → "What you've taught it" lists them, adds one, removes one.
+- **Train AI → "Practice the tough moments"** (`TRAINER_MOMENTS`,
+  `/api/ai/practice`, `/api/ai/practice/judge`): his easiest way to judge it.
+  Realistic hard moments run through the real pipeline (ask first, then
+  draft); he taps "I'd send this" or "Not right" (+ reasons, + his own
+  wording). His wording becomes a voice sample and an edit pair; the verdicts
+  never touch the "sent word for word" count, which is about real sends. It
+  never saves a conversation or texts anyone.
+- "I'd be happy to" and "let me know if you have any questions" are **his**
+  (7 and 8 of his 601 typed texts), so they are off the AI-tell list.
+
 ## The Google Voice page (`/voice`): start simple, add back only what he uses
 
 Mikey, 2026-11-19: he uses Google Voice for his personal texts and felt the
