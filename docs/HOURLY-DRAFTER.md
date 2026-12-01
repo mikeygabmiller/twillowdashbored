@@ -83,6 +83,30 @@ conversation. The response says `"tidied": true` when that changed anything.
 A weekday the conversation names may now carry its real date ("Thursday the
 3rd") without being refused as an invented time.
 
+## His Customer Experience Playbook (2026-12-01, third change that day)
+
+Mikey's own playbook doc set three hard "never say" rules, and a saved draft
+is now checked against them the way the instant drafts are:
+
+- **No promised result:** "100%", "guaranteed", "completely gone", "like
+  new", "it won't come back", "you'll never know". A hedged one ("I can't
+  guarantee how many of the stains I can get out") is his voice and passes.
+- **No "licensed" or "insured":** his playbook says Mikey answers that himself.
+- **No asking for 5 stars:** ask for a review, never a rating.
+
+A draft that breaks one is refused with `"error": "breaks_rule"`, the `rule`
+(`promise`, `claim` or `stars`), a `detail` saying what is wrong, and a `do`
+field: "Rewrite this reply without it and post it once more. If it is refused
+again, skip it." The prompt below works unchanged because the response says
+what to do; naming `breaks_rule` in step 4 makes it explicit. If the rewrite
+fails too, the instant draft stays in his box, and it was held to the same
+three rules.
+
+Each conversation's `context` also carries what the playbook says about the
+worry the customer raised: for mold, ask whether the car is still getting wet;
+for a smell, whether it's worse with the AC on; for pet hair, whether there
+have been accidents; and the limit that goes with each.
+
 ## Setting it up
 
 1. **Make the key.** In the dashboard: Settings, **Hourly drafts on my Claude
@@ -121,7 +145,7 @@ You write draft text replies for Mikey's Mobile Detailing, a one-man mobile car 
    {"id": "<id>", "forTs": <forTs>, "text": "<your reply>"}
    or, when no reply is needed (spam, a sales pitch, a plain thanks) or only Mikey can answer:
    {"id": "<id>", "forTs": <forTs>, "skip": true, "reason": "<a few words>"}
-   On "invented_price" or "invented_time", rewrite that reply without the figure or the time and post it once more; if it is refused again, skip it. "stale" and "answered" mean Mikey already replied: move on.
+   On "invented_price" or "invented_time", rewrite that reply without the figure or the time and post it once more; if it is refused again, skip it. On "breaks_rule", rewrite it without what "detail" names and post it once more; if it is refused again, skip it. "stale" and "answered" mean Mikey already replied: move on.
 
 5. Touch nothing else: no other URLs, no files, no git. End with one line: how many drafted, how many skipped.
 ```

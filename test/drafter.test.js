@@ -158,6 +158,18 @@ const madeUp = await draft({ id: ted.id, forTs: ted.forTs, text: 'Great! An inte
 ok('a price that is written down nowhere is refused', madeUp.status === 422 && madeUp.data.error === 'invented_price', madeUp.data);
 const madeTime = await draft({ id: ted.id, forTs: ted.forTs, text: 'Can we shoot for 3:45 on Friday?' });
 ok('so is a time nobody agreed', madeTime.status === 422 && madeTime.data.error === 'invented_time', madeTime.data);
+// His Customer Experience Playbook's three hard rules (2026-12-01). Refused
+// like an invented price, and the refusal says what to do about it, so the
+// task's prompt handles it without an edit.
+const promised = await draft({ id: ted.id, forTs: ted.forTs, text: 'Sounds good! I will get all the dog hair out, guaranteed.' });
+ok('a promised result is refused (his playbook: never promise it all comes out)',
+  promised.status === 422 && promised.data.error === 'breaks_rule' && promised.data.rule === 'promise' && /Rewrite this reply/.test(promised.data.do || ''), promised.data);
+ok('…and the refusal names what to take out', /guaranteed/.test(promised.data.detail || ''), promised.data.detail);
+const claimed = await draft({ id: ted.id, forTs: ted.forTs, text: 'Yes, I am fully licensed and insured.' });
+ok('so is "licensed and insured", which only Mikey answers', claimed.status === 422 && claimed.data.rule === 'claim', claimed.data);
+const starred = await draft({ id: ted.id, forTs: ted.forTs, text: 'Thanks so much! Could you leave me a quick 5-star review?' });
+ok('and asking for 5 stars', starred.status === 422 && starred.data.rule === 'stars', starred.data);
+ok('none of those three landed in his box', !JSON.parse(store.get('thread:' + P.waiting)).suggested, JSON.parse(store.get('thread:' + P.waiting)).suggested);
 const good = await draft({ id: ted.id, forTs: ted.forTs,
   text: 'Sounds good! An interior detail on your Sierra is $289 — I can\'t guarantee every hair comes out, but I can sure as heck try.' });
 ok('a draft that holds up is saved', good.status === 200 && good.data.ok, good.data);

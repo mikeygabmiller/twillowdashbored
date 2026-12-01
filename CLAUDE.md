@@ -155,6 +155,17 @@ counter showed 1 of his last 20 drafts sent word for word). Three pieces in
 - **WHAT HE CHANGES** (`editLessons`): his edit log counted, not summarised by
   a model, into every draft prompt, the hourly drafter's `playbook`, and Train
   AI → "What it learned from your edits". `GET /api/ai/edits` shows the raw log.
+- **His Customer Experience Playbook** (the doc he uploaded, 2026-12-01): its
+  hard rules are checker faults too, all three spending the redo, and the
+  hourly drafter gets `breaks_rule` for them: no promised result (`promise`:
+  "completely gone", "like new", "it won't come back"; a hedged "I can't
+  guarantee…" is his voice and passes), no "licensed"/"insured" (`claim`), no
+  asking for 5 stars (`stars`). Guide section 7.21 holds its tough-jobs
+  knowledge, and each `CX_TOPICS` worry carries its question and limit
+  (`tip`). Held by `test/cxplaybook.test.js`. **Not adopted, on purpose:** its
+  "loose punctuation, sometimes lowercase" voice note (his Nov 27 grammar
+  decision wins) and its em dashes. **Waiting on his call:** "never Sultan"
+  and "never mention a Clean Club" contradict the live dashboard playbook.
 
 **Make them feel heard, and ask instead of guessing** (Mikey, 2026-12-01: never
 "yeah $330" to a customer worried about a moldy car's smell; "a customer
