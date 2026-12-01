@@ -55,6 +55,8 @@ const env = new Function(
    ${lift('loadDraftVerdicts')}
    ${lift('noteDraftVerdict')}
    ${lift('rollUpDraftVerdicts')}
+   ${lift('editWords')}
+   ${lift('editSim')}
    ${lift('recordEdit')}
    return { loadDraftVerdicts, noteDraftVerdict, rollUpDraftVerdicts, recordEdit };`,
 )(

@@ -75,7 +75,7 @@ const NAMES = [
   'htmlEsc', 'mailLines', 'mailCard', 'mailLabel', 'mailShell', 'mailShout', 'mailBtn', 'emailAddr', 'normalizePhone',
   'mailChatWhen', 'mailChatMsgs', 'mailChatBody', 'mailChatHtml', 'mailChatText',
   'customerMailSubject', 'resendMessageId', 'customerMail', 'sendEmail', 'flushThreadDue',
-  'assistStripQuoted', 'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto',
+  'assistStripQuoted', 'unwrapEmail', 'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto',
 ];
 const ctx = {};
 // eslint-disable-next-line no-new-func
