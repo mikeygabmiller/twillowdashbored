@@ -182,6 +182,39 @@ store.set('thread:' + P.waiting, JSON.stringify(tedDoc));
 ok('after he answers, a late draft is refused',
   ['stale', 'answered'].includes((await draft({ id: ted.id, forTs: ted.forTs, text: 'Sounds good!' })).data.error));
 
+section('What it now gets: the clock, his edits, and the grammar fixes (2026-12-01)');
+{
+  // A fresh conversation waiting on him, in the middle of things, and an edit
+  // log with a phone number and an email in it.
+  const P2 = '+14255550109';
+  const t2 = { phone: P2, name: 'Rosa Diaz', status: 'active', tags: [], notes: '', unread: 0, messages: [
+    msg('out', 'Can we shoot for Thursday at 1pm?', 50 * MIN), msg('in', 'Yes that works, see you then', 40 * MIN)] };
+  store.set('thread:' + P2, JSON.stringify(t2));
+  const idx = JSON.parse(store.get('threads-index'));
+  idx.push({ phone: P2, name: 'Rosa Diaz', lastDir: 'in', lastTs: t2.messages[1].ts, lastBody: t2.messages[1].body });
+  store.set('threads-index', JSON.stringify(idx));
+  store.set('ai:edits', JSON.stringify([
+    { from: 'Hey Ted, I can definitely get that done for you this week! Call 425-555-0199.', to: 'I can get that done this week. Call 425-555-0199.' },
+    { from: 'Hey Sara, I can definitely fit you in on Thursday!', to: 'I can fit you in Thursday.' },
+    { from: 'Hey Joe, I can definitely swing by tomorrow afternoon! rosa@example.com', to: 'I can swing by tomorrow afternoon.' },
+    { from: 'That sounds great! I can definitely help with that.', to: 'Sounds good, I can help with that.' },
+  ]));
+  const q3 = (await call('GET', '/api/drafter/queue', { auth: OWNER })).data;
+  const rosa = (q3.conversations || []).find((c) => c.firstName === 'Rosa') || {};
+  ok('it is told what time it is', typeof q3.now === 'string' && /\d(am|pm)$/.test(q3.now), q3.now);
+  ok('each conversation carries its clock', /WHEN THIS IS/.test(rosa.context || '') && /mid-conversation: no greeting/.test(rosa.context || ''), rosa.context);
+  ok('every message says when it was sent, in his time',
+    (rosa.messages || []).length === 2 && rosa.messages.every((m) => /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day [A-Z][a-z]+ \d+, \d/.test(m.when)), rosa.messages);
+  ok('his edits reach it, counted and as examples', /WHAT MIKEY CHANGES IN THE AI'S DRAFTS/.test(q3.playbook) && /HOW MIKEY EDITS DRAFTS/.test(q3.playbook));
+  ok('with the contact details scrubbed out', !/555-0199|rosa@example\.com/.test(q3.playbook) && /\[phone\]/.test(q3.playbook) && /\[email\]/.test(q3.playbook));
+  ok('still no phone number of a customer anywhere', !JSON.stringify(q3).includes(P2) && !JSON.stringify(q3).includes(P2.slice(2)));
+  const tidied = await call('POST', '/api/drafter/draft', { auth: OWNER, body: { id: rosa.id, forTs: rosa.forTs, text: 'Hey Rosa, sounds good, see you thursday' } });
+  const kept = JSON.parse(store.get('thread:' + P2)).suggested;
+  ok('its draft gets the mechanical fixes on the way in (greeting off mid-conversation, capitals, full stop)',
+    tidied.data && tidied.data.ok && tidied.data.tidied === true && kept && kept.text === 'Sounds good, see you Thursday.', [tidied.data, kept && kept.text]);
+  ok('…and it is still only a draft', twilioCalls === 0, twilioCalls);
+}
+
 section('Retiring the key');
 const remade = await call('POST', '/api/drafter/key', { auth: OWNER, body: {} });
 ok('a new key works', (await call('GET', '/api/drafter/queue', { auth: 'Bearer ' + remade.data.key })).status === 200);

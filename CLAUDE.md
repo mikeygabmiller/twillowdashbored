@@ -90,6 +90,13 @@ turned down. A chat once switched him to another brand without knowing the reaso
 
 ## Texts that go to customers
 
+**Never send an SMS/text to a customer without first showing Mikey the exact
+draft and getting an explicit "send."** This applies to `/api/send`,
+`/api/schedule`, and any other route that sends or queues a customer message,
+even when Mikey says "text them" or "reach out to them." Show the draft first,
+then wait for the go-ahead. (His rule, first added on the stale default branch
+in PR #266; repeated here so sessions working on the production branch see it.)
+
 Mikey's rules for any automatic text (2026-10-10):
 
 - **No em dashes**, in the template or in anything dropped into it. His saved
@@ -127,6 +134,27 @@ until you do. Instant drafts run on Claude Haiku 5.5, and an **hourly drafter**
 on Mikey's own Claude plan writes better ones into the same box. Its key opens
 two routes and nothing else. Read `docs/HOURLY-DRAFTER.md` before touching
 `DRAFTER_ROUTES` or widening what that key can reach.
+
+**The guide is also enforced, not only quoted** (2026-12-01, after the live
+counter showed 1 of his last 20 drafts sent word for word). Three pieces in
+`src/index.js`, held still by `test/textcheck.test.js`:
+
+- **THE CHECKER** (`textFaults`, `tidyText`): section 3, 6 and 12 of the guide
+  as code. A fault only a rewrite can fix (a comma splice, a list, two
+  questions, "our team") costs the reply draft its one redo; anything
+  mechanical (capitals, end marks, dashes, emoji other than 💪🏼 and 😅,
+  "Okay", "ya", a greeting mid-conversation) is fixed for free. Every AI path
+  that writes a customer text runs through it; the Polish buttons and email
+  replies get its `grammar` mode, which never touches his wording. **Every
+  rule must pass the guide's own corrected examples.** If you change a rule
+  in `docs/WRITING-STYLE.md`, change the checker and its test with it.
+- **THE CLOCK** (`timingContext`, `datedTranscript`): every draft prompt gets
+  the date, when each text came in, and whether a greeting belongs. Prompt
+  only: the invented-price and invented-time gates read the undated
+  `transcript()` on purpose, so a timestamp can never back a made-up time.
+- **WHAT HE CHANGES** (`editLessons`): his edit log counted, not summarised by
+  a model, into every draft prompt, the hourly drafter's `playbook`, and Train
+  AI → "What it learned from your edits". `GET /api/ai/edits` shows the raw log.
 
 ## The Google Voice page (`/voice`): start simple, add back only what he uses
 

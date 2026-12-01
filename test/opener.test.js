@@ -434,9 +434,16 @@ for (const [label, draft, want] of faults) {
 }
 check('but the day THEY named is allowed straight back',
   openerFault(good, FACTS, SRC_PRICES), '');
+// The day half of this used to read "and what day were you thinking?". That is
+// the question his guide says he banned (2026-12-01: the ban now covers every
+// mix of "are/were" and "thinking/looking", not just the two wordings typed
+// into the default list), so it would fail for the wrong reason.
 check('a nameless lead may still be asked their name',
-  openerFault("Hey there, it's Mikey. Got your quote for the 2019 Tacoma at $349. Who am I talking to, and what day were you thinking?",
+  openerFault("Hey there, it's Mikey. Got your quote for the 2019 Tacoma at $349. Who am I talking to?",
     quoteFacts({ vehicle: '2019 Toyota Tacoma', total: '349' }), SRC_PRICES), '');
+check('…but "what day were you thinking" is his banned question in any wording',
+  /what day were you thinking/i.test(openerFault("Hey there, it's Mikey. Got your quote for the 2019 Tacoma at $349. What day were you thinking?",
+    quoteFacts({ vehicle: '2019 Toyota Tacoma', total: '349' }), SRC_PRICES)), true);
 check('morning/afternoon is a question, not a promise',
   findInventedTime('is morning or afternoon better for you?', ['']), '');
 check('a weekday they never mentioned is caught',

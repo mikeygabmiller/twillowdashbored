@@ -48,6 +48,36 @@ The queue leaves out any conversation where:
 - a draft somebody asked for by hand is waiting
 - it was already drafted, or passed on, for that exact message
 
+## What it reads, and what happens to what it writes (2026-12-01)
+
+On 2026-12-01 none of its last 6 drafts had gone out unchanged, and it was the
+one drafter that never learned from his edits. The queue now also carries:
+
+- **`now`**: today's date and time in Pacific ("Tuesday, December 1 at 10:05am").
+- **`context`** on each conversation: the same clock block the instant drafts
+  get. How long ago they texted, the dates of the week ahead, whether a
+  greeting belongs (his guide's rule 3: a first text, or a day or more of
+  quiet), a one-line apology when they've waited over a day, the booked
+  appointment in Pacific time, and which of car / place / day Mikey still
+  doesn't know.
+- **`when`** on each message: when it was sent, in Pacific time. `at` is still
+  there, in UTC.
+- **His edits, counted**, appended to `playbook`: what he changes in drafts
+  (how much he cuts, the words he deletes, the greeting he takes off) and six
+  before-and-after examples. Phone numbers, emails, links and street addresses
+  are scrubbed out of those first, since they come from other conversations.
+
+These ride inside fields the task's prompt already tells it to read, so the
+prompt below works unchanged. Adding one line to step 2 makes it explicit:
+"Also read each conversation's `context` and follow it."
+
+A saved draft now gets the same mechanical fixes as the instant drafts (THE
+CHECKER in `src/index.js`): a capital to start each sentence, a mark to end
+it, no dash, only his two emoji, and no greeting in the middle of a
+conversation. The response says `"tidied": true` when that changed anything.
+A weekday the conversation names may now carry its real date ("Thursday the
+3rd") without being refused as an invented time.
+
 ## Setting it up
 
 1. **Make the key.** In the dashboard: Settings, **Hourly drafts on my Claude

@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-11-27·clear-grammar';
+const BUILD = '2026-12-01·texts-like-mikey';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -678,6 +678,7 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/ai/style')           return apiAiStyle(url);
   if (request.method === 'POST' && pathname === '/api/ai/predict')         return apiAiPredict(request);
   if (request.method === 'GET'  && pathname === '/api/ai/usage')           return apiAiUsage(url);
+  if (request.method === 'GET'  && pathname === '/api/ai/edits')           return apiAiEdits();
   if (request.method === 'GET'  && pathname === '/api/media')      return apiMediaProxy(url);
   if (request.method === 'POST' && pathname === '/api/send-photo') return apiSendPhotoUpload(request);
   if (request.method === 'POST' && pathname === '/api/media-backfill') return apiMediaBackfill(request);
@@ -1330,17 +1331,23 @@ async function draftQuoteOpener(f, cfg) {
   // Both calls spell out their own surface rather than sharing an options object:
   // the usage counters are only worth having if nothing quietly lands in "other",
   // and aicost.test.js reads the call site itself to prove it.
-  const text = cleanReply(await aiGenerate(build(''), { surface: 'quote opener', tier: 'voice', system: stable, maxTokens: 400, temperature: 0.5 }));
-  const fault = openerFault(text, f, priceSources, cfg);
+  // His grammar checklist joins the opener's own (2026-12-01). This text goes
+  // out with nobody reading it first, which is exactly where "clear, correct
+  // grammar in every text a customer reads" matters most. What can be fixed
+  // mechanically is fixed (tidyText); what needs a rewrite counts as a fault.
+  const fix = (t) => tidyText(t, { mode: 'draft', greetOk: true });
+  const faultOf = (t) => openerFault(t, f, priceSources, cfg) || textFaultLine(textFaults(t, { greetOk: true }).filter((x) => TC_REDO.includes(x.code)), 1);
+  const text = fix(cleanReply(await aiGenerate(build(''), { surface: 'quote opener', tier: 'voice', system: stable, maxTokens: 400, temperature: 0.5 })));
+  const fault = faultOf(text);
   if (!fault) return { text, fault: '', refused: false };
   // One retry, naming the offence. Two strikes and the template wins: a first
   // text that breaks a rule is worse than a first text that reads like a template.
-  const retry = cleanReply(await aiGenerate(
+  const retry = fix(cleanReply(await aiGenerate(
     build(`CRITICAL: your previous attempt ${fault}. Write it again and fix exactly that, keeping everything else.\n` +
       `Your previous attempt was: "${text}"\n`),
     { surface: 'quote opener', tier: 'voice', system: stable, maxTokens: 400, temperature: 0.4 },
-  ));
-  const twice = openerFault(retry, f, priceSources, cfg);
+  )));
+  const twice = faultOf(retry);
   return twice ? { text: retry, fault: twice, refused: true } : { text: retry, fault, refused: false };
 }
 
@@ -3439,6 +3446,12 @@ async function runAssist({ text, cfg, reply, channel, forcedPhone }) {
     // exact words on any failure, so there's nothing to catch and no way for this
     // to leave him without a reply going out.
     out = await assistPolish(body, cfg);
+    // The floor under the polish (THE CHECKER, grammar mode). The AI polish is
+    // thrown away whenever it drifts, and his words then went out exactly as
+    // typed, lowercase start and all. These fixes never add a fact (no number,
+    // no day, no new words beyond the slip they correct), so they apply either
+    // way while polish is on.
+    if (cfg.assistPolish !== false) out = tidyText(out, { mode: 'grammar' });
   }
   out = String(out || '').trim();
   if (!out) { await reply('That came back empty — try again, or use "send: <your exact message>".'); return; }
@@ -3847,7 +3860,32 @@ function assistStripQuoted(raw) {
   // mailto pre-fills "YES\n\n[ref:…]"), and it's routing, not words — leaving it
   // in would stop a bare "YES" looking like a bare YES.
   s = s.replace(/\[ref:[^\]]*\]/g, '');
-  return s.trim();
+  return unwrapEmail(s).trim();
+}
+
+// Mail clients wrap long lines at about 70 characters, and those breaks were
+// going out to customers as real line breaks in the middle of a sentence
+// (found 2026-12-01 in texts sent this way: "depending on how the" / "morning
+// goes"). Two kinds get joined back up:
+//   - format=flowed, where the client marks a soft break with a trailing space;
+//   - a plain hard wrap: a long line that stops mid-sentence and a next line
+//     that carries straight on in lowercase.
+// A blank line between paragraphs, and his own short lines ("Venmo: …" under
+// "Zelle: …"), stay exactly where he put them.
+function unwrapEmail(raw) {
+  let s = String(raw || '').replace(/\r\n/g, '\n');
+  s = s.replace(/([^\s]) +\n(?=[^\n\s])/g, '$1 ');
+  const lines = s.split('\n');
+  const out = [];
+  for (const line of lines) {
+    const prev = out.length ? out[out.length - 1] : '';
+    if (prev && prev.trim().length >= 55 && !/[.!?:]\s*$/.test(prev) && /^[a-z0-9(]/.test(line)) {
+      out[out.length - 1] = prev.replace(/\s+$/, '') + ' ' + line.replace(/^\s+/, '');
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 // Which conversation is this a reply to? ONLY the ref line we planted counts.
@@ -9191,7 +9229,18 @@ async function generateReply(thread, cfg, hint, meta) {
   const bucket = voiceBucket(situation);
   // Resolve the async context blocks once, then reuse them across attempts.
   const rulesCtx = await rulesContext();
-  const editsCtx = await editsContext(bucket);
+  // The edit log is read once and used twice: six relevant before-and-after
+  // pairs, and the counts across all of them (2026-12-01, see editLessons).
+  const editLog = await loadEdits();
+  const editsCtx = editsContextFrom(editLog, bucket);
+  const lessonsCtx = editLessonsContext(editLessons(editLog));
+  // What time it is, and so whether a greeting belongs here at all (see
+  // THE CLOCK). Decided once; the checker below holds the draft to it.
+  const tz = (cfg && cfg.tz) || 'America/Los_Angeles';
+  const now = Date.now();
+  const timing = replyTiming(thread, now);
+  const greetOk = greetAllowed(timing);
+  const morningOk = morningOfJob(thread, now, tz);
   // His real exchanges, as turns, plus any unpaired samples as a style list.
   const ex = voiceExchanges(voice, bucket, situation, meta && meta.exclude);
   // How Gemini gets asked (2026-11-23). Claude can't be paid for right now, so
@@ -9207,9 +9256,15 @@ async function generateReply(thread, cfg, hint, meta) {
   // services and then the total simply takes that long. His overall median of 104
   // characters comes from "Ready!" and "Be there in 20!" - the wrong target here.
   const quoting = bucket === 'price';
+  // A greeting only where his guide allows one (rule 3: a first text, or a day
+  // or more of quiet). A quote reply gets one only as the very first text: after
+  // the intro has said hello, his quoting playbook says not to greet by name
+  // again. Someone who texted cold asking a price has had no hello yet.
+  const greetHere = greetOk && (!quoting || timing.first);
+  const opening = greetHere ? 'a greeting only as WHEN THIS IS describes' : 'no greeting line';
   const shape = quoting
-    ? `Write ONE reply (2-5 sentences, roughly 170-320 characters, no greeting line, no signature, ready to send). `
-    : `Write ONE reply (1-3 short complete sentences, no greeting line, no signature, ready to send). `;
+    ? `Write ONE reply (2-5 sentences, roughly 170-320 characters, ${opening}, no signature, ready to send). `
+    : `Write ONE reply (1-3 short complete sentences, ${opening}, no signature, ready to send). `;
   // Split in two on purpose. Everything that is the same on every draft — the
   // playbook, the standing rules, how he writes, what a reply must never do —
   // goes in the cached system block. Everything that changes with this customer
@@ -9226,7 +9281,12 @@ async function generateReply(thread, cfg, hint, meta) {
     styleGuideContext('draft') +
     `You are Mikey, writing a text back to a customer. You are not an assistant and you are not writing on his behalf — ` +
     `you are writing as him, and the text goes out under his name.\n` +
-    `- Mikey works alone: always "I", never "we".\n` +
+    // His guide, rule 7: "we" is wrong for the business and right for "you
+    // and me". "Always I, never we" was also banning his top scheduling
+    // phrase, "Can we shoot for 1pm?" (28 of his texts).
+    `- Mikey works alone: "I" for the business, never "we" or "our team". His "we" only ever means "you and me", as in "Can we shoot for 1pm?".\n` +
+    // His own "never say" list reached the opener's prompt and not this one.
+    sayNeverPrompt(cfg) +
     `- Every dollar figure must come from the playbook, from the conversation, or from the goal you are given — ` +
     `never a number you worked out yourself, and never one rounded up or down to look tidier. ` +
     `If the playbook does not price this vehicle, ask for what you're missing instead of guessing at a total.\n` +
@@ -9239,9 +9299,11 @@ async function generateReply(thread, cfg, hint, meta) {
     `- Write the way a busy person texts, not the way an assistant writes. Finish every sentence.\n`;
 
   const build = (extra) =>
-    customerContext(thread, spend) +
+    timingContext(thread, cfg, now, { noGreet: !greetHere }) +
+    customerContext(thread, spend, tz) +
     ex.text +
     editsCtx +
+    lessonsCtx +
     shape +
     `It must be indistinguishable from the real replies above — same length, same rhythm, same punctuation habits. ` +
     `Ground it in the business playbook — use the real services, pricing ranges and voice, and never contradict them. ` +
@@ -9258,7 +9320,9 @@ async function generateReply(thread, cfg, hint, meta) {
       : '') +
     (hint ? `\nGoal of this reply (write a text that accomplishes exactly this): ${hint}. ` : '') +
     (extra || '') +
-    `\n\nConversation so far:\n${transcript(thread)}\n\nReply:`;
+    // Dated for the model's sake only. The gates below read the undated
+    // transcript, so a clock time on a line can never back a made-up one.
+    `\n\nConversation so far (his local time, newest last):\n${datedTranscript(thread, 40, tz)}\n\nReply:`;
 
   // Effort above the default here alone. Every other surface is a mechanical
   // rewrite with the answer already in the prompt; this one has to decide which
@@ -9279,13 +9343,17 @@ async function generateReply(thread, cfg, hint, meta) {
   // Anything a price may legitimately be built from: the playbook's own numbers,
   // whatever Mikey typed as the goal, and figures already agreed in this thread.
   const priceSources = [businessContext(cfg), hint || '', transcript(thread)];
-  const tell = findTell(text);
+  // With cfg, so his own "never say" list counts here too. Without it this
+  // only ever checked the built-in phrases and the defaults.
+  const tell = findTell(text, cfg);
   const madeUp = tell ? '' : findInventedPrice(text, priceSources);
   // Only the live part of the conversation can back a time: on the replay a
   // "2pm" from an appointment weeks earlier in the same thread let "the 24th at
   // 2pm" through as if it had been agreed. The last 8 texts, none older than 7
-  // days before the newest.
-  const madeTime = (tell || madeUp) ? '' : findInventedReplyTime(text, [hint || '', recentTranscript(thread)]);
+  // days before the newest. `now` lets a weekday they named carry its real
+  // date ("Thursday the 3rd"), now that the prompt tells the model those dates.
+  const timeOpts = { now, tz };
+  const madeTime = (tell || madeUp) ? '' : findInventedReplyTime(text, [hint || '', recentTranscript(thread)], timeOpts);
   const off = tell
     ? `used the phrase "${tell}", which is a dead giveaway that a machine wrote it`
     : madeUp
@@ -9296,12 +9364,23 @@ async function generateReply(thread, cfg, hint, meta) {
         ? `offered "${madeTime}", and nobody agreed that time or date and Mikey didn't give it to you. You cannot see his calendar, ` +
           `so never name a time or a date yourself. Say he'll check his schedule and get back to them, the way he does: ` +
           `"I'm working on opening up an exact day and time for you right now. I'll follow up soon." Times the customer already said are fine to repeat`
-        : styleViolation(text, voice && voice.style, bucket);
-  if (off) {
+        : styleViolation(text, voice && voice.style, bucket, { greetOk: greetHere });
+  // His guide's checklist, as code (THE CHECKER). Only what tidyText() can't
+  // fix by itself is worth a second call: two sentences glued with a comma, a
+  // list, two questions, "our team", a greeting it can't cleanly take off.
+  // A capital letter or a missing full stop is fixed below for free.
+  const faults = textFaults(text, { greetOk: greetHere, morningOk }).filter((f) =>
+    TC_REDO.includes(f.code) || (f.code === 'greeting' && tcStripGreeting(text) === text));
+  if (off || faults.length) {
+    // A slip in the writing quotes the attempt back so the redo fixes exactly
+    // that and keeps the rest. A made-up price or time has to be rethought,
+    // not touched up, so those get a fresh start.
+    const why = off ? off + (faults.length ? `. It also ${textFaultLine(faults, 2)}` : '') : textFaultLine(faults, 3);
+    const again = off ? '' : `Your previous attempt was: "${text}"\nKeep what it says and fix exactly that. `;
     try {
       const second = { surface: 'reply draft', tier: 'voice', system, turns: ex.turns, effort: 'medium', maxTokens: 800, temperature: 0.45, gemini: gem };
       const retry = await aiGenerate(
-        build(`CRITICAL: your previous attempt ${off}. Mikey does not write like that. Rewrite it to read exactly like the real texts above, and avoid any customer-service filler. `),
+        build(`CRITICAL: your previous attempt ${why}. ${again}Mikey does not write like that. Rewrite it to read exactly like the real texts above, and avoid any customer-service filler. `),
         second,
       );
       const cleaned = cleanReply(retry);
@@ -9313,9 +9392,12 @@ async function generateReply(thread, cfg, hint, meta) {
     // DIFFERENT time ("2pm" became "2:30pm"), and a customer plans their day
     // around it. If one survives the redo, the draft is his own stall line,
     // word for word from his texts, and he fills in the time himself.
-    if (madeTime && findInventedReplyTime(text, [hint || '', recentTranscript(thread)])) text = REPLY_STALL;
+    if (madeTime && findInventedReplyTime(text, [hint || '', recentTranscript(thread)], timeOpts)) text = REPLY_STALL;
   }
-  return text;
+  // The mechanical half of his checklist, done rather than asked for: a capital
+  // to start every sentence, a mark to end it, no dash, no stray emoji, no
+  // greeting mid-conversation (see tidyText).
+  return tidyText(text, { mode: 'draft', greetOk: greetHere, morningOk });
 }
 
 // Strip the wrappers models like to add, and normalise the punctuation he
@@ -9827,7 +9909,9 @@ async function apiAiDraft(request) {
     // capitals and punctuation, nothing else, so it runs on the cheap tier and
     // gets none of the voice blocks: there is nothing to rewrite toward.
     if (draftText && data.spell === true) {
-      return json({ ok: true, draft: await spellFix(draftText) });
+      // The model's fix, then the mechanical one (THE CHECKER, grammar mode):
+      // whatever capital, full stop or "dont" the model left is fixed anyway.
+      return json({ ok: true, draft: tidyText(await spellFix(draftText), { mode: 'grammar' }) });
     }
     if (draftText) {
       // Polish mode = fix the named defects in POLISH_PLAYBOOK while keeping his
@@ -9891,6 +9975,11 @@ async function apiAiDraft(request) {
         out.note = out.note || 'left it alone - it moved a number';
         out.text = draftText;
       }
+      // The grammar half of his checklist, done whatever the model decided
+      // (Mikey, 2026-11-27: "clarity and grammar, proper grammar"). Grammar mode
+      // only: capitals, end marks, "I", "dont", "your welcome". Never a number,
+      // never his wording.
+      out.text = tidyText(out.text, { mode: 'grammar' });
       return json({ ok: true, draft: out.text, note: out.note, expand: expandSrc ? (out.expand || '') : '' });
     }
     // Tapping "write me one" used to guess at a time or a price where the
@@ -10723,7 +10812,8 @@ async function apiAiPhotoQuote(request) {
   const spend = await customerSpend(phone, cfg);
   const prompt = businessContext(cfg) +
     (await rulesContext()) +
-    customerContext(thread, spend) +
+    styleGuideShort() +
+    customerContext(thread, spend, cfg.tz) +
     `You are Mikey from Mikey's Mobile Detailing, looking at a photo a customer just texted of their vehicle. ` +
     `Return ONLY JSON: {"assessment":"2-3 sentences on the vehicle type and its VISIBLE condition (dirt, swirls, stains, oxidation, etc.)", ` +
     `"services":["recommended services drawn from the playbook that fit what you see"], ` +
@@ -10736,7 +10826,7 @@ async function apiAiPhotoQuote(request) {
       ok: true,
       assessment: String(p.assessment || '').trim(),
       services: Array.isArray(p.services) ? p.services.map((s) => String(s).trim()).filter(Boolean).slice(0, 6) : [],
-      draft: String(p.draft || '').trim(),
+      draft: tidyText(cleanReply(String(p.draft || '')), { mode: 'draft', greetOk: greetAllowed(replyTiming(thread, Date.now())) }),
     });
   } catch (err) {
     return json({ ok: false, error: String(err.message || err) }, 502);
@@ -10766,10 +10856,18 @@ async function apiAiCoach(request) {
   const asMikey = data.helper === true
     ? `Their texts go out as Mikey himself, a one-man business: they must say "I", never "we". `
     : '';
+  // The reply the coach hands over goes out as Mikey's text, so it gets his
+  // guide (the short version: this is a button, not a draft) and the clock,
+  // like every other text written for him (2026-12-01).
+  const tz = cfg.tz || 'America/Los_Angeles';
+  const now = Date.now();
+  const greetOk = greetAllowed(replyTiming(thread, now));
   const prompt =
     businessContext(cfg) +
     (await rulesContext()) +
-    customerContext(thread, spend) +
+    styleGuideShort() +
+    timingContext(thread, cfg, now) +
+    customerContext(thread, spend, tz) +
     asMikey +
     `You are coaching a NEW team member at Mikey's Mobile Detailing on how to answer this customer text. ` +
     `Use the business playbook above as the single source of truth. ` +
@@ -10780,7 +10878,7 @@ async function apiAiCoach(request) {
     `"tone": "one short sentence describing the tone to use"}\n` +
     `Never invent a specific price, date, or appointment time — if one is needed, tell them to confirm with Mikey. ` +
     `If the playbook is thin, still give your best general detailing-business guidance.` +
-    `\n\nConversation:\n${transcript(thread)}` + draftAsk;
+    `\n\nConversation (his local time, newest last):\n${datedTranscript(thread, 40, tz)}` + draftAsk;
   try {
     const text = await geminiGenerate(prompt, { surface: 'coach', json: true, maxTokens: 1500 });
     let parsed = {};
@@ -10788,7 +10886,7 @@ async function apiAiCoach(request) {
     const arr = (v, n) => Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean).slice(0, n) : [];
     return json({
       ok: true,
-      reply: String(parsed.reply || '').trim(),
+      reply: tidyText(cleanReply(String(parsed.reply || '')), { mode: 'draft', greetOk }),
       points: arr(parsed.points, 4),
       watchouts: arr(parsed.watchouts, 2),
       tone: String(parsed.tone || '').trim(),
@@ -11684,14 +11782,23 @@ async function buildFollowupDraft(thread, plan, cfg, opts = {}) {
   // every follow-up, so they go in the cached system block. Until the guide went
   // in, this path got the price book and no word about how he actually texts.
   const system = businessContext(cfg) + styleGuideContext('draft');
+  // The clock, the same as the reply draft gets (2026-12-01). A follow-up is a
+  // text about time passing, and it was being written by something that could
+  // not see any pass: "just checking in" a week later read the same as an hour.
+  const now = Date.now();
+  const tz = cfg.tz || 'America/Los_Angeles';
+  const greetOk = greetAllowed(replyTiming(thread, now));
+  const when = timingContext(thread, cfg, now);
+  const convo = `\n\nConversation so far (his local time, newest last):\n${datedTranscript(thread, 40, tz)}`;
   let prompt;
   if (plan.stage === 'owed') {
     prompt =
+      when +
       `You are Mikey from Mikey's Mobile Detailing, replying to a customer by text. ` +
-      `Write ONE friendly, professional reply to their most recent message (1-3 short sentences, no greeting line, no signature, ready to send). ` +
+      `Write ONE friendly, professional reply to their most recent message (1-3 short sentences, ${greetOk ? 'a greeting only as WHEN THIS IS describes' : 'no greeting line'}, no signature, ready to send). ` +
       `Stay consistent with the business playbook above. ` +
       `Do not invent specific prices, dates, or appointment times — if one is needed, say you'll confirm. Finish every sentence.` +
-      `\n\nConversation so far:\n${transcript(thread)}\n\nReply:`;
+      `${convo}\n\nReply:`;
   } else {
     const goal = {
       'nudge:1': 'a warm, low-pressure first check-in on their detail',
@@ -11702,17 +11809,28 @@ async function buildFollowupDraft(thread, plan, cfg, opts = {}) {
       'lost:revival': 'a no-pressure revival offering a fresh quote',
     }[`${plan.stage}:${plan.step}`] || `${plan.stage} follow-up`;
     prompt =
+      when +
       `You are Mikey from Mikey's Mobile Detailing, texting a customer. ` +
-      `Write ONE short, natural follow-up text (1-2 sentences, no greeting line unless natural, no signature, ready to send). ` +
+      `Write ONE short, natural follow-up text (1-2 sentences, ${greetOk ? 'a greeting only as WHEN THIS IS describes' : 'no greeting line'}, no signature, ready to send). ` +
       `Stay consistent with the business playbook above. ` +
       `Goal: ${goal}. ` +
       (plan.stepKey === 'won:review' && cfg.reviewUrl ? `End the message with this exact review link: ${cfg.reviewUrl} . ` : '') +
       `Do not invent specific prices, dates, or appointments. Finish every sentence.` +
-      `\n\nConversation so far:\n${transcript(thread)}\n\nFollow-up text:`;
+      `${convo}\n\nFollow-up text:`;
   }
   try {
-    const t = (await aiGenerate(prompt, { surface: 'follow-up draft', tier: 'voice', system, temperature: 0.7, maxTokens: 500 })).replace(/^["']|["']$/g, '').trim();
-    return t || tmpl;
+    const raw = cleanReply(await aiGenerate(prompt, { surface: 'follow-up draft', tier: 'voice', system, temperature: 0.7, maxTokens: 500 }));
+    if (!raw) return tmpl;
+    // The reply draft's gates, which this path never had: a phrase he'd never
+    // use (his own list included), a price nobody wrote down, a time nobody
+    // agreed. Any of those and his saved template goes instead, which is what
+    // this path already did on any failure. One call, no redo: a nudge is
+    // never urgent enough to pay twice for.
+    if (findTell(raw, cfg)) return tmpl;
+    if (findInventedPrice(raw, [businessContext(cfg), transcript(thread)])) return tmpl;
+    if (findInventedReplyTime(raw, [recentTranscript(thread)], { now, tz })) return tmpl;
+    if (textFaults(raw, { greetOk }).some((f) => TC_REDO.includes(f.code))) return tmpl;
+    return tidyText(raw, { mode: 'draft', greetOk, morningOk: morningOfJob(thread, now, tz) }) || tmpl;
   } catch { return tmpl; }
 }
 
@@ -14596,14 +14714,16 @@ async function rulesContext() {
 // read generically. Everything below is already stored on the conversation — the
 // vehicle, where they are, Mikey's own notes, what they've paid — it just never
 // reached the prompt.
-function customerContext(thread, spend) {
+function customerContext(thread, spend, tz) {
   const L = [];
   const g = thread.garage || {};
   const vehicles = (g.vehicles || []).map((v) => [v.year, v.color, v.make, v.model].filter(Boolean).join(' ')).filter(Boolean);
   if (vehicles.length) L.push(`Vehicle${vehicles.length > 1 ? 's' : ''}: ${vehicles.join('; ')}`);
   if (g.city || g.address) L.push(`Where: ${[g.address, g.city].filter(Boolean).join(', ')}`);
   if (thread.status) L.push(`Lead status: ${thread.status}`);
-  if (thread.appointmentAt) L.push(`Booked: ${new Date(thread.appointmentAt).toISOString().slice(0, 16).replace('T', ' ')}`);
+  // In his time zone and his words (2026-12-01). It went in as raw UTC, so a
+  // 1pm job read "21:00", and one after 4pm Pacific was on the wrong day.
+  if (thread.appointmentAt) L.push(`Booked: ${clockAppt(thread.appointmentAt, tz)} (his local time)`);
   if (thread.notes) L.push(`Mikey's private notes (never quote these back): ${String(thread.notes).slice(0, 300)}`);
   if (spend && spend.jobs > 0) {
     L.push(`History: ${spend.jobs} job${spend.jobs > 1 ? 's' : ''} paid, $${spend.total} lifetime` +
@@ -14662,10 +14782,15 @@ async function loadDraftVerdicts() {
   return (await kv().get(DRAFT_VERDICT_KEY, { type: 'json' })) || { rounds: [] };
 }
 // ⚠ KV WRITE — once per draft he sends, which is bounded by how fast he types.
-async function noteDraftVerdict(kept, by) {
+// `light`: he changed it, but kept at least three words in four (editSim). "Sent
+// word for word" alone scored a draft that needed one word fixed the same as
+// one he threw out, which hid how close the drafts were getting.
+async function noteDraftVerdict(kept, by, light) {
   try {
     const d = await loadDraftVerdicts();
-    d.rounds.unshift({ at: Date.now(), kept: !!kept, by: by || '' });
+    const row = { at: Date.now(), kept: !!kept, by: by || '' };
+    if (!kept && light) row.light = true;
+    d.rounds.unshift(row);
     if (d.rounds.length > DRAFT_VERDICTS_KEEP) d.rounds.length = DRAFT_VERDICTS_KEEP;
     await kv().put(DRAFT_VERDICT_KEY, JSON.stringify(d));
   } catch { /* a lost verdict is never worth failing a send for */ }
@@ -14679,9 +14804,10 @@ function rollUpDraftVerdicts(d, days) {
   const since = Date.now() - (days || 30) * 86400000;
   const rows = (d.rounds || []).filter((r) => r && (r.at || 0) >= since);
   const tally = (list) => {
-    if (list.length < DRAFT_VERDICT_MIN) return { sent: list.length, kept: list.filter((r) => r.kept).length, rate: null };
+    const light = list.filter((r) => !r.kept && r.light).length;
+    if (list.length < DRAFT_VERDICT_MIN) return { sent: list.length, kept: list.filter((r) => r.kept).length, rate: null, light };
     const kept = list.filter((r) => r.kept).length;
-    return { sent: list.length, kept, rate: Math.round((kept / list.length) * 100) };
+    return { sent: list.length, kept, rate: Math.round((kept / list.length) * 100), light };
   };
   const by = {};
   // 'opus' is the hourly drafter (DRAFTER_BY): counted on its own so its drafts
@@ -14704,7 +14830,7 @@ async function recordEdit(from, to, asked, by) {
     await recordVoiceSample(to, 'accepted', asked);
     return;
   }
-  await noteDraftVerdict(false, by);
+  await noteDraftVerdict(false, by, editSim(from, to) >= 0.75);
   const list = await loadEdits();
   list.unshift({ from, to, ts: Date.now() });
   await kv().put(EDITS_KEY, JSON.stringify(list.slice(0, EDITS_KEEP)));
@@ -14714,11 +14840,19 @@ async function recordEdit(from, to, asked, by) {
 // Pull the edit pairs most relevant to the situation being drafted, not merely
 // the most recent — a price rewrite teaches little about a scheduling reply.
 async function editsContext(bucket) {
-  const all = (await loadEdits()).filter((e) => e && e.from && e.to);
+  return editsContextFrom(await loadEdits(), bucket);
+}
+// The same, from a list already in hand: the reply draft loads the log once and
+// uses it twice (these pairs, and the counts in editLessons). `clean` scrubs
+// each line for a reader that should not see contact details (the hourly
+// drafter).
+function editsContextFrom(list, bucket, clean) {
+  const all = (list || []).filter((e) => e && e.from && e.to);
   if (!all.length) return '';
   const hits = bucket ? all.filter((e) => voiceBucket(e.to) === bucket) : [];
   const recent = hits.concat(all.filter((e) => !hits.includes(e))).slice(0, 6);
-  const rows = recent.map((e) => `- The draft said: "${e.from}"\n  Mikey changed it to: "${e.to}"`).join('\n');
+  const f = clean || ((s) => s);
+  const rows = recent.map((e) => `- The draft said: "${f(e.from)}"\n  Mikey changed it to: "${f(e.to)}"`).join('\n');
   return 'HOW MIKEY EDITS DRAFTS (these are his recent corrections — learn the PATTERN of how he rewrites: his length, warmth, word choices — and apply that style, not the specific content):\n' + rows + '\n\n';
 }
 
@@ -15593,6 +15727,599 @@ function looksAiWritten(text) {
   return listLines >= 2;
 }
 
+// The guide's own short version (section 13, the block "for an AI prompt"),
+// lifted out of the generated copy so it can never drift from the .md. For the
+// surfaces that write a customer text but don't need all 870 lines: the coach
+// a helper taps, the photo quote. The drafts that go out under his name still
+// get the whole guide.
+function styleGuideShort() {
+  const m = WRITING_STYLE_GUIDE.match(/```text\n([\s\S]*?)```/);
+  return m ? 'HOW MIKEY TEXTS (the short version of his own writing-style guide. Follow it exactly):\n' + m[1].trim() + '\n\n' : '';
+}
+
+// ===========================================================================
+// THE CLOCK — what day it is, for everything that writes him a text
+// ===========================================================================
+// Mikey, 2026-12-01: "greatly improve the AI's understanding and implementation
+// of how I do and should talk with customers". The first thing missing was the
+// date. Every draft prompt got the conversation as bare lines with no times on
+// them, so a text from three weeks ago read exactly like one from three minutes
+// ago: "tomorrow" pointed at no day in particular, nothing could tell that a
+// customer had been waiting since yesterday, and the guide's greeting rule
+// ("Hey [Name]," only on a first text, or picking a thread back up after a day
+// or more) was a rule about time handed to something that could not see any
+// pass. The booked appointment went in as raw UTC, so a 1pm job read "21:00",
+// and one after 4pm Pacific landed on the next day.
+//
+// Everything here goes into the PROMPT only. The invented-time and invented-
+// price gates keep reading the undated transcript(): a clock time on every line
+// would back any time a draft made up, because "2:41pm" would now be "in the
+// conversation".
+const CLOCK_FMT = new Map();
+const CLOCK_DAY_MS = 86400000;
+// The guide's "picking a thread back up after a day or more". 20 hours rather
+// than 24: yesterday evening to this afternoon is a day to anyone reading it.
+const CLOCK_GAP_MS = 20 * 3600000;
+function clockParts(ts, tz) {
+  const zone = tz || 'America/Los_Angeles';
+  let f = CLOCK_FMT.get(zone);
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat('en-US', {
+        timeZone: zone, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+        hour: 'numeric', minute: '2-digit', hour12: true,
+      });
+    } catch { f = null; }
+    CLOCK_FMT.set(zone, f);
+  }
+  const d = new Date(Number(ts) || 0);
+  if (!f) {
+    // A zone name Intl doesn't know degrades to UTC rather than to no date.
+    const W = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const h = d.getUTCHours();
+    return { weekday: W[d.getUTCDay()], month: M[d.getUTCMonth()], day: d.getUTCDate(), year: d.getUTCFullYear(),
+      hour: h % 12 || 12, minute: String(d.getUTCMinutes()).padStart(2, '0'), pm: h >= 12 };
+  }
+  const p = {};
+  for (const x of f.formatToParts(d)) p[x.type] = x.value;
+  return {
+    weekday: p.weekday, month: p.month, day: Number(p.day), year: Number(p.year),
+    hour: Number(p.hour) % 12 || 12, minute: String(p.minute || '00').padStart(2, '0'), pm: /p/i.test(p.dayPeriod || ''),
+  };
+}
+// "2:41pm", "1pm": a time the way he writes one (guide, section 3).
+function clockTime(p) {
+  return `${p.hour}${p.minute === '00' ? '' : ':' + p.minute}${p.pm ? 'pm' : 'am'}`;
+}
+function clockOrdinal(n) {
+  const v = n % 100;
+  return n + ((v >= 11 && v <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
+}
+// "Thursday, December 3 at 1pm": the booked job, in his zone and his words.
+function clockAppt(ts, tz) {
+  const p = clockParts(ts, tz);
+  return `${p.weekday}, ${p.month} ${p.day} at ${clockTime(p)}`;
+}
+// How long, the way you would say it: "4 minutes", "3 hours", "2 days".
+function clockAgo(ms) {
+  const m = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+  if (m < 2) return 'a minute';
+  if (m < 60) return `${m} minutes`;
+  const h = Math.round(m / 60);
+  if (h < 2) return 'an hour';
+  if (h < 36) return `${h} hours`;
+  const d = Math.round(h / 24);
+  if (d < 14) return `${d} days`;
+  if (d < 60) return `${Math.round(d / 7)} weeks`;
+  return `${Math.round(d / 30)} months`;
+}
+// The conversation with his local time on every line, for the prompt only.
+function datedTranscript(thread, max, tz) {
+  return ((thread && thread.messages) || []).slice(-(max || 40)).map((m) => {
+    const who = m.dir === 'in' ? 'Customer' : 'Mikey';
+    const body = String(m.body || '').replace(/\s+/g, ' ').trim();
+    if (!m.ts) return `${who}: ${body}`;
+    const p = clockParts(m.ts, tz);
+    return `[${p.weekday.slice(0, 3)} ${p.month.slice(0, 3)} ${p.day}, ${clockTime(p)}] ${who}: ${body}`;
+  }).join('\n');
+}
+// Where a reply sits in time. `first`: he has never texted them (an automatic
+// text counts, since the quote opener already said hello). `waitedMs`: how long
+// the customer's unanswered run has been sitting. `gapMs`: how quiet it was
+// before that run started or, when he spoke last, how quiet it has been since.
+function replyTiming(thread, now) {
+  const msgs = ((thread && thread.messages) || []).filter((m) => m && (m.dir === 'in' || m.dir === 'out') && m.kind !== 'reaction');
+  const out = { first: !msgs.some((m) => m.dir === 'out'), waitedMs: 0, gapMs: 0, lastInTs: 0, lastOutTs: 0 };
+  if (!msgs.length) return out;
+  let i = msgs.length - 1, start = -1;
+  while (i >= 0 && msgs[i].dir === 'in') { start = i; i--; }
+  if (start >= 0) {
+    out.lastInTs = Number(msgs[msgs.length - 1].ts) || 0;
+    const began = Number(msgs[start].ts) || out.lastInTs;
+    if (began) out.waitedMs = Math.max(0, now - began);
+    const before = start > 0 ? (Number(msgs[start - 1].ts) || 0) : 0;
+    if (before && began) out.gapMs = Math.max(0, began - before);
+  } else {
+    out.lastOutTs = Number(msgs[msgs.length - 1].ts) || 0;
+    if (out.lastOutTs) out.gapMs = Math.max(0, now - out.lastOutTs);
+  }
+  return out;
+}
+// The guide's rule 3 as a yes or no: a first text, or a day or more of quiet.
+function greetAllowed(t) {
+  return !!(t && (t.first || t.gapMs >= CLOCK_GAP_MS || t.waitedMs >= CLOCK_GAP_MS));
+}
+// "Good morning," is how he opens on the morning of a job (guide, section 4).
+function morningOfJob(thread, now, tz) {
+  const at = Number(thread && thread.appointmentAt) || 0;
+  if (!at) return false;
+  const a = clockParts(at, tz), n = clockParts(now, tz);
+  return a.year === n.year && a.month === n.month && a.day === n.day && !n.pm && n.hour < 11;
+}
+// The block every drafting prompt gets: today, the week ahead, how long they
+// have been waiting, and whether a greeting belongs here. Worked out in code,
+// not left to the model, because each one is a fact it has no way to see.
+// opts.noGreet: the caller has a stricter rule than the clock (a quote reply
+// never greets by name again), so say that instead of offering a greeting.
+function timingContext(thread, cfg, now, opts) {
+  const tz = (cfg && cfg.tz) || 'America/Los_Angeles';
+  now = Number(now) || Date.now();
+  const t = replyTiming(thread, now);
+  const p = clockParts(now, tz);
+  const L = [`Right now it is ${p.weekday}, ${p.month} ${p.day}, ${p.year}, ${clockTime(p)}.`];
+  const week = [];
+  for (let i = 1; i <= 7; i++) {
+    const q = clockParts(now + i * CLOCK_DAY_MS, tz);
+    week.push(`${i === 1 ? 'tomorrow is ' : ''}${q.weekday} the ${clockOrdinal(q.day)}`);
+  }
+  L.push(`Coming up: ${week.join(', ')}. Use these to get "tomorrow" and day names right. Only put a date on a day the conversation already names.`);
+  if (t.lastInTs) {
+    const lp = clockParts(t.lastInTs, tz);
+    const today = lp.year === p.year && lp.month === p.month && lp.day === p.day;
+    L.push(`Their last text came in ${clockAgo(now - t.lastInTs)} ago (${today ? 'today' : lp.weekday} at ${clockTime(lp)}).`);
+  } else if (t.lastOutTs) {
+    L.push(`Mikey texted last, ${clockAgo(now - t.lastOutTs)} ago, and they have not answered since.`);
+  }
+  const name = String((thread && thread.name) || '').trim().split(/\s+/)[0];
+  const hey = name ? `"Hey ${name},"` : '"Hey!"';
+  if (morningOfJob(thread, now, tz)) L.push('It is the morning of their appointment, so "Good morning," is how he would open.');
+  else if (opts && opts.noGreet && !greetAllowed(t)) L.push('This is mid-conversation: no greeting and no name up front. Start with a reaction ("Sounds good!", "Perfect,", "Great!") or go straight to the answer.');
+  else if (opts && opts.noGreet) L.push('No greeting line here. Start with a reaction ("Great!", "Thanks for the info!") or go straight to the answer.');
+  else if (t.first) L.push(`Mikey has never texted them, so a short greeting fits: ${hey} or "Hello!".`);
+  else if (greetAllowed(t)) L.push(`This picks the conversation back up after ${clockAgo(Math.max(t.gapMs, t.waitedMs))}, so opening with ${hey} fits.`);
+  else L.push('This is mid-conversation: no greeting and no name up front. Start with a reaction ("Sounds good!", "Perfect,", "Great!") or go straight to the answer.');
+  if (t.waitedMs >= CLOCK_DAY_MS) {
+    L.push(`They have been waiting ${clockAgo(t.waitedMs)} for this answer. Own it in one line first, the way he does ("Apologies for the delay!" or "Sorry for the slow reply!"), then answer. No excuses.`);
+  }
+  return 'WHEN THIS IS (Pacific time):\n' + L.map((x) => '- ' + x).join('\n') + '\n\n';
+}
+
+// ===========================================================================
+// THE CHECKER — the guide's "before you hit send" list, run on every draft
+// ===========================================================================
+// Section 12 of his guide is a checklist for anyone texting as him, and until
+// now the only thing that read it was the model being asked to follow it. A
+// model handed 870 lines of rules follows most of them. The live counter says
+// what "most" was worth: on 2026-12-01, of the last 20 drafts he sent, 1 went
+// out word for word. So the parts of that list a machine can check, it now
+// does, on every draft, before he sees it:
+//   - textFaults() names what is wrong in words a redo can act on, and the
+//     paths that already redo once (the reply draft, the quote opener) say it;
+//   - tidyText() fixes whatever is purely mechanical, so a capital letter or a
+//     full stop never costs him a tap.
+// Deliberately narrow. Every rule has to pass his own corrected examples from
+// the guide (test/textcheck.test.js runs them): a check that flags his voice is
+// worse than none, because it teaches the redo to write away from him.
+
+// Interjections that may carry a comma straight into a sentence. "Perfect, see
+// you then!" is his, and so is "No problem, I can do those same services".
+const TC_OPENERS = /^(?:(?:yes|yeah|yep|yup|ok|okay|great|perfect|awesome|sweet|sure|cool|thanks|thank you|no problem|no worries|sounds good|sounds great|got it|gotcha|of course|absolutely|definitely|hey|hi|hello|howdy|well|so|and|but|also|oh|ah|alright|all right|unfortunately|sadly|honestly|actually|anyway|man|haha|lol|apologies|sorry|good morning|good afternoon|good evening|glad to hear it|will do|no rush|all good)\b[\s!,.]*)+/i;
+// What a whole sentence on the left of a comma starts with.
+const TC_SPLICE_LEFT = /^(?:i|i'm|i'll|i've|i'd|you|you're|you'll|you've|it|it's|it'll|that|that's|this|there's|we|we're|we'll|they|they're|they'll|he|she|he's|she's|the|my|your|everything)\b/i;
+// The guide's own example of a comma splice starts with no pronoun at all
+// ("Works for me, you are on my schedule."), so those are named outright.
+const TC_SPLICE_CLAUSE = /^(?:works for me|that works(?: for me)?|this works|that'?s (?:fine|great|perfect|it))$/i;
+const TC_SPLICE_RIGHT = /^(?:i|i'm|i'll|i've|i'd|you're|you'll|you've|it's|it'll|that's|there's|we're|we'll|they're|they'll|he's|she's)\b|^(?:you|it|we|they|he|she|this|that) (?:can|could|will|would|should|might|may|must|are|is|was|were|have|had|need|needs|want|wants|get|got|look|looks|seem|seems|do|did|don't|didn't|won't|can't|shouldn't|wouldn't|couldn't|isn't|aren't|wasn't)\b|^(?:it|he|she|this|that) [a-z]{2,}s\b|^(?:you|we|they) (?!guys\b|all\b|too\b|two\b|both\b|and\b|or\b)[a-z']{2,}\b/i;
+// "That should work, I think." is a tag on one sentence, not a second one.
+const TC_SPLICE_TAG = /^(?:i think|i guess|i hope|i bet|i'm sure|i believe|you know|i promise|i'd say)\s*[.!?]*$/i;
+const TC_GREETING = /^(?:hey|hi|hello|howdy|good (?:morning|afternoon|evening))\b/i;
+// His sign-off ("- Mikey", "-Mikey") is not a dash and needs no full stop after it.
+const TC_SIGNOFF = /\s*-\s*Mikey\s*$/i;
+const TC_URL = /https?:\/\/\S+|www\.\S+|\b[\w.-]+\.(?:com|net|org|io|us|me|co)\/\S*/gi;
+// Sentence ends that aren't: "9 a.m. tomorrow", "e.g. a truck".
+const TC_ABBR = /\b(?:a\.m|p\.m|e\.g|i\.e|etc|vs|st|dr|mr|mrs|ms|jr|sr|approx|no|ft|hr|hrs|apt|ave|blvd|rd|ln|ct)\.$/i;
+// Words that are lowercase on purpose.
+const TC_LOWER_OK = /^(?:iphone|ipad|imessage|ios|ebay)$/i;
+// An emoji with whatever rides on it: a skin tone, VS16, a ZWJ join.
+const TC_EMOJI = /(?:[\u{1F000}-\u{1FAFF}]|[\u{2600}-\u{27BF}]|[\u{2B00}-\u{2BFF}]|[\u{2190}-\u{21FF}])(?:\u{FE0F}|[\u{1F3FB}-\u{1F3FF}])*(?:\u{200D}(?:[\u{1F000}-\u{1FAFF}]|[\u{2600}-\u{27BF}])(?:\u{FE0F}|[\u{1F3FB}-\u{1F3FF}])*)*/gu;
+// The only two he uses (guide, section 2: 💪🏼 nine times, 😅 seven, in 664 texts).
+const TC_EMOJI_HIS = /^(?:\u{1F4AA}|\u{1F605})/u;
+const TC_COMPANY_WE = /\b(?:our (?:team|company|business|crew|detailers|staff|services|customers|clients)|we (?:offer|specialize|provide|service|serve)|we(?:'ll| will) get you (?:scheduled|booked))\b/i;
+// Slips with exactly one right answer: section 3's words that get mixed up
+// typing fast, and the misspellings it lists as his. These fix themselves.
+// Anything that needs a judgement (there/their, a comma splice) is only ever
+// named for the redo, never rewritten here.
+const TC_SWAPS = [
+  [/\byour welcome\b/gi, "you're welcome"],
+  [/\byour (all set|going|gonna|getting|right|good to go|in luck|on my schedule|on the schedule|not|still|the best)\b/gi, "you're $1"],
+  [/\bif your (free|available|around|home|interested|ready|able|good)\b/gi, "if you're $1"],
+  [/\b(more|less|better|rather|other|sooner|later|earlier|longer|faster|bigger|smaller|easier|harder|cheaper|quicker) then\b/gi, '$1 than'],
+  [/\b(should|could|would|must|might) of\b/gi, '$1 have'],
+  [/\bits (a|an|the|been|going|gonna|not|all|still|just|really|pretty|my|your|getting|looking|raining|supposed|also|only|almost|already|about|so|too|very|ready|done|finished|parked|unlocked|locked|fine|ok|good|great|perfect|no)\b/gi, "it's $1"],
+  [/\buntill\b/gi, 'until'], [/\buseally\b/gi, 'usually'], [/\busally\b/gi, 'usually'],
+  [/\bthank's\b/gi, 'thanks'], [/\bect\./gi, 'etc.'], [/\balot\b/gi, 'a lot'],
+  [/\bdefinately\b/gi, 'definitely'], [/\b(?:tommorow|tomorow|tommorrow)\b/gi, 'tomorrow'],
+  [/\bbuy the end of\b/gi, 'by the end of'],
+  // "a interior detail" and "a air freshener" are both his; "a one-time" isn't wrong.
+  [/\b(a) (?!one\b|once\b|eu|ewe|ok\b)([aeio][a-z]+)\b/gi, '$1n $2'],
+  // "an quote" is his too; "an hour", "an SUV" and "an RV" are right as they are.
+  [/\b(an) ([b-df-gj-np-tv-z][a-z]{3,})\b/g, 'a $2'],
+  // A dropped apostrophe ("dont", "im on my way"). Never an all-caps word: "IM" is not "I'm".
+  [/\b(?:dont|didnt|didint|doesnt|isnt|wasnt|couldnt|wouldnt|shouldnt|havent|hasnt|arent|werent|thats|whats|theyre|youre|im|ive)\b/gi,
+    (m) => (m.length > 1 && m === m.toUpperCase() ? m : TC_APOSTROPHE[m.toLowerCase()])],
+];
+const TC_APOSTROPHE = {
+  dont: "don't", didnt: "didn't", didint: "didn't", doesnt: "doesn't", isnt: "isn't", wasnt: "wasn't",
+  couldnt: "couldn't", wouldnt: "wouldn't", shouldnt: "shouldn't", havent: "haven't", hasnt: "hasn't",
+  arent: "aren't", werent: "weren't", thats: "that's", whats: "what's", theyre: "they're", youre: "you're",
+  im: "I'm", ive: "I've",
+};
+// Apply the swaps, keeping a capital where the slip had one.
+function tcSwap(s) {
+  let out = String(s || '');
+  for (const [re, rep] of TC_SWAPS) {
+    out = out.replace(re, (...a) => {
+      const groups = a.slice(1, -2);
+      let r = typeof rep === 'function' ? rep(a[0], ...groups)
+        : rep.replace(/\$(\d)/g, (x, i) => (groups[i - 1] == null ? '' : groups[i - 1]));
+      if (/^[A-Z]/.test(a[0]) && /^[a-z]/.test(r)) r = r[0].toUpperCase() + r.slice(1);
+      return r;
+    });
+  }
+  return out;
+}
+// Where every sentence starts: { at, word }. Skips the ends that aren't ends
+// ("a.m.", "..."), and a sentence that starts with a link.
+function tcStarts(text) {
+  const s = String(text || '');
+  const out = [];
+  const re = /(^|[.!?]+["')\]]*[ \t]+|\n[ \t]*)(["'(]*)([A-Za-z][A-Za-z']*)/g;
+  let m;
+  while ((m = re.exec(s))) {
+    const lead = m[1];
+    if (/[.!?]/.test(lead)) {
+      const upTo = s.slice(0, m.index + lead.replace(/[\s"')\]]+$/, '').length);
+      if (/\.\.$/.test(upTo) || TC_ABBR.test(upTo)) continue;
+    }
+    const at = m.index + lead.length + m[2].length;
+    const rest = s.slice(at);
+    if (/^(?:https?:|www\.)/i.test(rest) || /^[\w.-]+@/.test(rest) || /^[\w-]+\.(?:com|net|org|io|us|me|co)\b/i.test(rest)) continue;
+    out.push({ at, word: m[3] });
+  }
+  return out;
+}
+// True when the text stops without a mark. His endings that need none: the
+// sign-off, 💪🏼, 😅, ":)", a link, "Thanks," or "Talk soon," and payment lines.
+function tcNeedsEnd(text) {
+  const t = String(text || '').replace(TC_SIGNOFF, '').trim();
+  if (!t) return false;
+  if (/[.!?…)"'”’]$/.test(t)) return false;
+  // An emoji closes a text the way a full stop does. One he never uses is the
+  // emoji rule's business, and a draft loses it before this is asked again.
+  if (/(?:[\u{1F000}-\u{1FAFF}]|[\u{2600}-\u{27BF}])[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*$/u.test(t)) return false;
+  if (/[:;]-?[)D]$/.test(t)) return false;
+  if (/(?:https?:\/\/|www\.)\S+$/i.test(t) || /\b[\w.-]+\.(?:com|net|org|io|us|me|co)\/\S*$/i.test(t)) return false;
+  if (/\b(?:thanks|thank you|talk soon|god bless|cheers)\s*,$/i.test(t)) return false;
+  // His correction texts end on the asterisk: "$320*", "Friday* not Wednesday*".
+  if (/\*$/.test(t)) return false;
+  const last = t.split('\n').pop().trim();
+  // Payment lines ("Zelle: …") and an address or number on a line of its own.
+  if (/^[A-Za-z][\w ]{0,24}:\s*\S/.test(last) || (/\n/.test(t) && /^\d/.test(last))) return false;
+  return true;
+}
+// Whether the last sentence asks something, so it gets a question mark rather
+// than a full stop. "Will do" and "Do you" start the same way and only one of
+// them asks: a helper verb asks when a subject comes straight after it.
+function tcAsks(text) {
+  const last = String(text || '').trim().split(/(?<=[.!?])\s+/).pop() || '';
+  const core = last.replace(TC_OPENERS, '').trim() || last;
+  if (/^(?:what|when|where|which|who|whom|whose|why|how|any chance|have you|has anyone)\b/i.test(core)) return true;
+  const aux = core.match(/^(?:can|could|would|will|does|do|did|is|are|was|were|should|shall|may|might)\s+(\S+)/i);
+  if (!aux) return false;
+  return /^(?:i|you|we|they|he|she|it|that|this|these|those|there|the|my|your|our|their|his|her|any|either|anything|everything|someone|anyone|tomorrow|today|tonight|noon|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(aux[1]) ||
+    /^[A-Z\d$]/.test(aux[1]);
+}
+// Day and month names take a capital wherever they fall ("see you thursday").
+// Not "may" or "march", which are just as often verbs.
+const TC_NAMES = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december)\b/g;
+// A dash between words. Not "9:30-2", not "$200 - $250", not his sign-off.
+function tcDash(text) {
+  const t = String(text || '').replace(TC_SIGNOFF, '');
+  return /[—–]/.test(t) || /[A-Za-z)'"!?.,][ \t]+-[ \t]+[A-Za-z$]/.test(t);
+}
+function tcList(text) {
+  const s = String(text || '');
+  if (/\bOption \d\b/i.test(s)) return true;
+  return s.split('\n').filter((l) => /^\s*(?:\d+[.)]|[-•*])\s+\S/.test(l)).length >= 2;
+}
+// Two whole sentences glued with only a comma: the offending stretch, or ''.
+// Conservative on purpose: a whole sentence on the left, a pronoun and a verb
+// on the right. It misses some, and it never flags "Perfect, see you then!".
+function tcSplice(text) {
+  const t = String(text || '').replace(/[‘’]/g, "'");
+  for (const sentence of t.split(/(?<=[.!?])\s+|\n+/)) {
+    const parts = sentence.split(/,\s+/);
+    for (let i = 0; i < parts.length - 1; i++) {
+      const raw = parts[i].trim();
+      const left = raw.replace(TC_OPENERS, '').trim();
+      const right = parts[i + 1].trim();
+      if (!left || !right) continue;
+      const words = left.split(/\s+/).length;
+      const clause = TC_SPLICE_CLAUSE.test(left) ||
+        (TC_SPLICE_LEFT.test(left) && words >= (/^(?:the|my|your)\b/i.test(left) ? 4 : 3));
+      if (!clause || TC_SPLICE_TAG.test(right) || !TC_SPLICE_RIGHT.test(right)) continue;
+      const clip = (s, head) => {
+        const w = s.split(/\s+/);
+        return w.length <= 6 ? s : (head ? w.slice(0, 6).join(' ') + '…' : '…' + w.slice(-6).join(' '));
+      };
+      return `${clip(raw)}, ${clip(right.replace(/[.!?]+$/, ''), true)}`;
+    }
+  }
+  return '';
+}
+// Everything wrong with a draft that his guide can name, as [{ code, say }].
+// `say` finishes the sentence "your previous attempt ..." for a redo.
+// opts.greetOk === false turns on the mid-conversation greeting check;
+// opts.morningOk lets "Good morning," through on the day of a job.
+function textFaults(text, opts) {
+  const o = opts || {};
+  const raw = String(text || '').trim();
+  const out = [];
+  if (!raw) return out;
+  const add = (code, say) => { if (!out.some((f) => f.code === code)) out.push({ code, say }); };
+  const body = raw.replace(TC_SIGNOFF, '').trim().replace(/[‘’]/g, "'");
+  const plain = body.replace(TC_URL, ' ');
+  for (const st of tcStarts(body)) {
+    if (/^[a-z]/.test(st.word) && !TC_LOWER_OK.test(st.word)) { add('lowercase', `starts a sentence with a lowercase letter ("${st.word}")`); break; }
+  }
+  if (/(?:^|[\s"(])i(?:'(?:m|ll|ve|d))?(?![.]e\.)(?=[\s,.!?;:]|$)/.test(plain)) add('i', 'writes "i" where it should be "I"');
+  if (tcNeedsEnd(body)) add('end', 'does not end with a full stop, question mark or exclamation point');
+  const splice = tcSplice(body);
+  if (splice) add('splice', `joins two sentences with only a comma ("${splice}"). Make them two sentences, or join them with "and", "but" or "so"`);
+  if (tcDash(body)) add('dash', 'uses a dash, and he never writes one. Make it two sentences, or use a comma');
+  if (/;(?!\))/.test(plain)) add('semicolon', 'uses a semicolon. Make it two sentences');
+  if (tcList(body)) add('list', 'is laid out as a list. He writes plain sentences, never bullets or numbered options');
+  if (/\*\*[^*\n]+\*\*|^#{1,3} /m.test(body)) add('markup', 'uses bold or a heading. A text is plain words');
+  const emoji = raw.match(TC_EMOJI) || [];
+  const odd = emoji.find((e) => !TC_EMOJI_HIS.test(e));
+  if (odd) add('emoji', `uses ${odd}, an emoji he never uses. Only 💪🏼 or 😅, and rarely`);
+  else if (emoji.length > 1) add('emoji', 'uses more than one emoji. He uses one at most, and rarely');
+  if (/\bokay\b/i.test(plain)) add('okay', 'writes "Okay". He writes "Ok"');
+  if (/\bya\b/i.test(plain)) add('ya', 'writes "ya". Written for him it is "you"');
+  const qs = (plain.match(/\?/g) || []).length;
+  if (qs > 1) add('questions', `asks ${qs} questions. Ask one, at the end`);
+  if (o.greetOk === false && TC_GREETING.test(body) && !(o.morningOk && /^good morning\b/i.test(body))) {
+    add('greeting', 'opens with a greeting in the middle of a conversation. Start with a reaction ("Sounds good!", "Perfect,") or with the answer');
+  }
+  const we = plain.match(TC_COMPANY_WE);
+  if (we) add('we', `talks like a company ("${we[0]}"). He works alone: "I" for the business, never "we" or "our"`);
+  for (const [re] of TC_SWAPS) {
+    const m = plain.match(re);
+    if (m) { add('word', `has a grammar slip ("${m[0]}")`); break; }
+  }
+  return out;
+}
+// The faults only a rewrite can fix. Everything else tidyText() fixes for free,
+// so a paid redo is never spent on a capital letter.
+const TC_REDO = ['splice', 'list', 'questions', 'we'];
+// The faults as the rest of one sentence for a redo prompt.
+function textFaultLine(faults, max) {
+  return (faults || []).slice(0, max || 3).map((f) => f.say).join('; and it ');
+}
+// A greeting that doesn't belong, taken off the front: "Hey Dan, sounds good!"
+// becomes "Sounds good!". Left alone when nothing much would be left.
+function tcStripGreeting(s) {
+  const m = String(s).match(/^\s*(?:[Hh]ey|[Hh]i|[Hh]ello|[Hh]owdy)(?:\s+(?:there|[A-Z][a-z'-]+))?\s*[,!.]+\s*(?:(?:[Ii]t'?s|[Tt]his is)\s+Mikey[.!,]?\s*)?/);
+  if (!m) return s;
+  const rest = s.slice(m[0].length);
+  if (rest.replace(/\s+/g, '').length < 8) return s;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+// The mechanical fixes, applied. Two modes:
+//   'grammar' — what the Polish buttons promise: capitals, end marks, "I",
+//               spacing, and the slips in TC_SWAPS. Never a word of his voice.
+//   'draft'   — all of that, plus the house style an AI draft breaks: curly
+//               quotes, bold, dashes, semicolons, emoji other than his two,
+//               "a.m.", "Okay", and (with opts.greetOk === false) a greeting
+//               in the middle of a conversation.
+// Links and his sign-off are carried through untouched.
+function tidyText(text, opts) {
+  const o = opts || {};
+  const draft = o.mode !== 'grammar';
+  let s = String(text || '').replace(/\r\n/g, '\n');
+  if (!s.trim()) return s.trim();
+  let sign = '';
+  const sm = s.match(/\s*-\s*Mikey\s*$/);
+  if (sm) { sign = sm[0].replace(/\s+$/, ''); s = s.slice(0, sm.index); }
+  const keep = [];
+  s = s.replace(TC_URL, (u) => { keep.push(u); return `\u0000${keep.length - 1}\u0000`; });
+  if (draft) {
+    s = s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '$1');
+    s = s.replace(/[ \t]*[—–][ \t]*/g, ' - ');
+    // A dash between words becomes what he would have typed: a new sentence,
+    // or a comma when what follows is a name or "I" ("Full Detail, In & Out").
+    s = s.replace(/([A-Za-z)'"!?.,])[ \t]+-[ \t]+([A-Za-z])/g, (m, a, b) => {
+      if (/[.!?]/.test(a)) return `${a} ${b.toUpperCase()}`;
+      if (a === ',') return `${a} ${b}`;
+      return /[A-Z]/.test(b) ? `${a}, ${b}` : `${a}. ${b.toUpperCase()}`;
+    });
+    s = s.replace(/([A-Za-z0-9)'"])[ \t]*;[ \t]+([A-Za-z])/g, (m, a, b) => `${a}. ${b.toUpperCase()}`);
+    let his = 0;
+    s = s.replace(TC_EMOJI, (e) => ((TC_EMOJI_HIS.test(e) && !his++) ? e : ''));
+    s = s.replace(/\b(\d{1,2})(?::([0-5]\d))?\s*([ap])\.m\.?(?=[\s,!?)]|$)/gi,
+      (m, h, mm, ap) => `${h}${mm && mm !== '00' ? ':' + mm : ''}${ap.toLowerCase()}m`);
+    s = s.replace(/\b([Oo])kay\b/g, '$1k');
+    if (o.greetOk === false && !(o.morningOk && /^\s*good morning\b/i.test(s))) s = tcStripGreeting(s);
+  }
+  // "ya" is "Yeah" when it opens a sentence and "you" anywhere else. Two passes:
+  // an optional group that matches nothing counts as not matching at all.
+  s = s.replace(/(^|[.!?][ \t]+|\n[ \t]*)[Yy]a\b(?!')/g, '$1Yeah');
+  s = s.replace(/\b([Yy])a\b(?!')/g, (m, y) => (y === 'Y' ? 'You' : 'you'));
+  s = tcSwap(s);
+  s = s.replace(TC_NAMES, (w) => w[0].toUpperCase() + w.slice(1));
+  s = s.replace(/(^|[\s"(])i(?=(?:'(?:m|ll|ve|d))?(?![.]e\.)(?:[\s,.!?;:]|$))/g, '$1I');
+  s = s.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?])/g, '$1').replace(/,(?=[A-Za-z])/g, ', ').replace(/\n{3,}/g, '\n\n');
+  for (const st of tcStarts(s)) {
+    if (/^[a-z]/.test(st.word) && !TC_LOWER_OK.test(st.word)) s = s.slice(0, st.at) + s[st.at].toUpperCase() + s.slice(st.at + 1);
+  }
+  s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[Number(i)]).trim();
+  if (tcNeedsEnd(s)) s = s.replace(/[\s,;:]+$/, '') + (tcAsks(s) ? '?' : '.');
+  return (s + (sign ? (/\n/.test(sign) ? sign : ' ' + sign.trim()) : '')).trim();
+}
+
+// ===========================================================================
+// WHAT HE CHANGES — his edits, added up
+// ===========================================================================
+// editsContext() shows the model six before-and-after pairs, picked for the
+// situation, which teaches a habit only when six happen to show it. The edit
+// log keeps a hundred, and across a hundred his habits are plain to count: how
+// much he cuts, the words he deletes every time, the greeting he takes off.
+// Counted, not summarised by a model, for the reason his guide gives about the
+// old fingerprint: an AI's summary of his writing said he uses 🙏 and ellipses,
+// and he never does. A count can't make that up.
+const EDIT_STOP = new Set(("a an the and or but if to of for on in at is are was were be been am do does did have has had i you it " +
+  "that this so as with your my me we our they them he she his her its it's i'm i'll you're just can will would could get").split(' '));
+// Dates and times are what changes from one customer to the next, not a habit.
+const EDIT_TIMEWORD = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|morning|afternoon|evening|noon|am|pm|january|february|march|april|may|june|july|august|september|october|november|december|week|weekend)$/;
+function editWords(s) {
+  return String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9'$]+/g, ' ').split(' ').filter(Boolean);
+}
+// Share of the longer text's words that survive into the other one.
+function editSim(a, b) {
+  const A = Array.isArray(a) ? a : editWords(a), B = Array.isArray(b) ? b : editWords(b);
+  if (!A.length && !B.length) return 1;
+  const left = new Map();
+  for (const w of A) left.set(w, (left.get(w) || 0) + 1);
+  let common = 0;
+  for (const w of B) { const n = left.get(w) || 0; if (n) { common++; left.set(w, n - 1); } }
+  return common / Math.max(A.length, B.length);
+}
+function editGrams(words, k) {
+  const out = new Set();
+  for (let i = 0; i + k <= words.length; i++) out.add(words.slice(i, i + k).join(' '));
+  return out;
+}
+const EDIT_SIGNOFF = /(?:-\s*mikey|talk soon[,!.]?|thanks[,!.]?|thank you[,!.]?)\s*$/i;
+function editLessons(pairs) {
+  const list = (pairs || []).filter((e) => e && e.from && e.to).slice(0, 100);
+  const L = { n: list.length, shorter: 0, longer: 0, ratio: 1, light: 0, greetFrom: 0, greetCut: 0, greetAdded: 0,
+    qCut: 0, qAdded: 0, exclCut: 0, exclAdded: 0, signCut: 0, signAdded: 0, cut: [], added: [] };
+  if (!list.length) return L;
+  // A word he capitalises mid-sentence is a name or a place: one customer's,
+  // not a habit, so no phrase carrying one is ever reported.
+  const proper = new Set();
+  for (const e of list) {
+    for (const side of [e.to, e.from]) {
+      for (const m of String(side).matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})\b/g)) proper.add(m[1].toLowerCase());
+    }
+  }
+  const keepGram = (g) => {
+    if (/\d|\$/.test(g) || g.length < 3) return false;
+    const ws = g.split(' ');
+    // The greeting has its own line below; a name, a day or a time is the
+    // customer's, not his habit.
+    if (ws.some((w) => proper.has(w) || EDIT_TIMEWORD.test(w) || /^(?:hey|hi|hello|howdy)$/.test(w))) return false;
+    // A phrase starts and ends on a word that means something: "definitely",
+    // not "i can definitely", which is the same habit with filler stuck to it.
+    return !EDIT_STOP.has(ws[0]) && !EDIT_STOP.has(ws[ws.length - 1]);
+  };
+  const ratios = [], cut = new Map(), added = new Map();
+  for (const e of list) {
+    const a = String(e.from).trim(), b = String(e.to).trim();
+    const r = b.length / Math.max(1, a.length);
+    ratios.push(r);
+    if (r < 0.85) L.shorter++; else if (r > 1.15) L.longer++;
+    const ga = TC_GREETING.test(a), gb = TC_GREETING.test(b);
+    if (ga) L.greetFrom++;
+    if (ga && !gb) L.greetCut++;
+    if (!ga && gb) L.greetAdded++;
+    if (a.includes('?') && !b.includes('?')) L.qCut++;
+    if (!a.includes('?') && b.includes('?')) L.qAdded++;
+    const xa = (a.match(/!/g) || []).length, xb = (b.match(/!/g) || []).length;
+    if (xb < xa) L.exclCut++;
+    if (xb > xa) L.exclAdded++;
+    const sa = EDIT_SIGNOFF.test(a), sb = EDIT_SIGNOFF.test(b);
+    if (sa && !sb) L.signCut++;
+    if (!sa && sb) L.signAdded++;
+    const wa = editWords(a), wb = editWords(b);
+    if (editSim(wa, wb) >= 0.75) L.light++;
+    for (let k = 1; k <= 3; k++) {
+      const A = editGrams(wa, k), B = editGrams(wb, k);
+      for (const g of A) if (!B.has(g) && keepGram(g)) cut.set(g, (cut.get(g) || 0) + 1);
+      for (const g of B) if (!A.has(g) && keepGram(g)) added.set(g, (added.get(g) || 0) + 1);
+    }
+  }
+  ratios.sort((x, y) => x - y);
+  L.ratio = Math.round(ratios[Math.floor(ratios.length / 2)] * 100) / 100;
+  const min = L.n >= 10 ? 3 : 2;
+  const top = (map) => {
+    const rows = [...map.entries()].filter(([, k]) => k >= min)
+      .sort((x, y) => (y[1] - x[1]) || (y[0].split(' ').length - x[0].split(' ').length));
+    const out = [];
+    for (const [g, k] of rows) {
+      // "follow up" and "follow" are one habit, not two.
+      if (out.some(([h]) => (' ' + h + ' ').includes(' ' + g + ' ') || (' ' + g + ' ').includes(' ' + h + ' '))) continue;
+      out.push([g, k]);
+      if (out.length >= 6) break;
+    }
+    return out;
+  };
+  L.cut = top(cut);
+  L.added = top(added);
+  return L;
+}
+// The counts as sentences. Only what at least a few edits agree on: one
+// rewrite is a mood, the same deletion in a fifth of them is a habit.
+// `you` words them for his own screen ("You made…") instead of for a prompt.
+function editLessonLines(L, you) {
+  if (!L || L.n < 3) return [];
+  const n = L.n, out = [];
+  const share = (k) => k / n;
+  const He = you ? 'You' : 'He', his = you ? 'your' : 'his', His = you ? 'Your' : 'His';
+  const pct = Math.round(L.ratio * 100);
+  if (share(L.shorter) >= 0.3 && L.ratio < 0.9) out.push(`${He} made ${L.shorter} of ${n} shorter. ${His} version usually runs about ${pct}% of the draft's length${you ? '.' : ', so say less.'}`);
+  if (share(L.longer) >= 0.3 && L.ratio > 1.1) out.push(`${He} made ${L.longer} of ${n} longer. ${His} version usually runs about ${pct}% of the draft's length${you ? '.' : ', so the drafts leave things out.'}`);
+  if (L.greetCut >= 2 && L.greetCut * 2 >= L.greetFrom) out.push(`${He} deleted the greeting from ${L.greetCut} of the ${L.greetFrom} drafts that opened with one.`);
+  if (L.greetAdded >= 2 && share(L.greetAdded) >= 0.15) out.push(`${He} added a greeting to ${L.greetAdded} drafts that had none.`);
+  if (L.qCut >= 2 && share(L.qCut) >= 0.15) out.push(`${He} took the question out of ${L.qCut} drafts.${you ? '' : " Don't tack one on when nothing needs asking."}`);
+  if (L.qAdded >= 2 && share(L.qAdded) >= 0.15) out.push(`${He} added a question to ${L.qAdded} drafts that ended without one.${you ? '' : ' End on the next step or one question.'}`);
+  if (L.exclCut >= 2 && share(L.exclCut) >= 0.2) out.push(`${He} took exclamation points out of ${L.exclCut} drafts.`);
+  if (L.exclAdded >= 2 && share(L.exclAdded) >= 0.2) out.push(`${He} added exclamation points to ${L.exclAdded} drafts.`);
+  if (L.signCut >= 2 && share(L.signCut) >= 0.15) out.push(`${He} cut the sign-off from ${L.signCut} drafts.`);
+  if (L.signAdded >= 2 && share(L.signAdded) >= 0.15) out.push(`${He} added a sign-off to ${L.signAdded} drafts.`);
+  const list = (rows) => rows.map(([g, k]) => `"${g}" (${k})`).join(', ');
+  if (L.cut.length) out.push(`Words ${his === 'his' ? 'he deletes' : 'you delete'} from drafts most: ${list(L.cut)}.${you ? '' : ' Leave them out.'}`);
+  if (L.added.length) out.push(`Words ${his === 'his' ? 'he adds' : 'you add'} most: ${list(L.added)}.${you ? '' : ' These are his. Use them where they fit.'}`);
+  return out;
+}
+function editLessonsContext(L) {
+  const out = editLessonLines(L, false);
+  if (!out.length) return '';
+  return `WHAT MIKEY CHANGES IN THE AI'S DRAFTS (counted from the last ${L.n} drafts he edited before sending. Do these yourself, so he doesn't have to):\n` +
+    out.map((x) => '- ' + x).join('\n') + '\n\n';
+}
+
+// GET /api/ai/edits: the edit log and what it adds up to. Read-only. The log
+// was the one piece of the AI's training nobody could look at, which made
+// "why does it keep writing that" a question with no way to answer it.
+async function apiAiEdits() {
+  const list = (await loadEdits()).filter((e) => e && e.from && e.to);
+  const L = editLessons(list);
+  return json({ ok: true, n: list.length, lessons: L, lines: editLessonLines(L, true), edits: list.slice(0, 100) });
+}
+
 // ===========================================================================
 // VOICE — sounding like Mikey instead of like an assistant
 // ===========================================================================
@@ -16239,6 +16966,16 @@ const AI_TELLS = [
   /\bcircling back\b/i, /\b(would )?mean(s)? the world\b/i, /\bno pressure\b/i,
   /\bjust following up\b/i, /\breach out (to us|anytime)\b/i, /\bwe('| a)re here (for you|to help)\b/i,
   /\blooking forward to (serving|assisting)\b/i, /\bvalued customer\b/i,
+  // The rest of his guide's "never write these" (section 6) and the phrases
+  // section 11 found in every AI-shaped text he sent (2026-12-01). They were
+  // rules in the prompt and nothing more, so a draft could still say them.
+  /^\s*absolutely[!,.]/i, /\bi'?d be delighted\b/i, /\bthank you for your business\b/i,
+  /\byour service window\b/i, /\bsee what'?s coming up\b/i, /\bit doesn'?t expire\b/i,
+  /\ball i need on your end\b/i, /\bwhat day (are|were) you (thinking|looking)\b/i,
+  /^\s*hi there\b/i, /^\s*dear\b/i, /^\s*greetings\b/i, /\bbest regards\b/i, /\bsincerely\b/i,
+  /\bwarm(ly|est)( regards)?[,.]?\s*$/i, /\bfurthermore\b/i, /\badditionally\b/i, /\bour team\b/i,
+  /\bi want to be upfront\b/i, /\bso there are no surprises\b/i, /\bquick thing so i'?ve got this right\b/i,
+  /\bthank you for telling me straight\b/i,
 ];
 function findTell(text, cfg) {
   // His own "never say this" list is checked first: a phrase he banned by hand
@@ -16341,14 +17078,41 @@ function recentTranscript(thread) {
   }
   return out;
 }
-function findInventedReplyTime(text, sources) {
+function findInventedReplyTime(text, sources, opts) {
   const src = (sources || []).join('\n');
   const okT = replyTimeKeys(src, true), okD = replyDayKeys(src);
   for (const k of replyTimeKeys(text, false)) if (!okT.has(k)) return k.replace(/:00$/, '');
+  // A weekday the conversation already names may carry its own date (his guide,
+  // section 3: "Thursday the 15th"), when that really is the date of that
+  // weekday in the next two weeks. The prompt tells the model those dates now
+  // (THE CLOCK), and without this the gate would refuse the date it was told.
+  const named = (opts && opts.now) ? replyNamedDates(text, src, opts.now, opts.tz) : new Set();
   const ord = /\b(\d{1,2})(st|nd|rd|th)\b/gi;
   let m;
-  while ((m = ord.exec(String(text || '')))) if (!okD.has(Number(m[1]))) return m[0];
+  while ((m = ord.exec(String(text || '')))) if (!okD.has(Number(m[1])) && !named.has(Number(m[1]))) return m[0];
   return '';
+}
+// The dates a draft gives to weekdays the conversation named, kept only where
+// the date is right: "Thursday the 3rd" when Thursday is the 3rd.
+const REPLY_WEEKDAY_SAID = {
+  monday: /\bmon(?:day)?\b/, tuesday: /\btue(?:s|sday)?\b/, wednesday: /\bwed(?:nesday)?\b/,
+  thursday: /\bthu(?:r|rs|rsday)?\b/, friday: /\bfri(?:day)?\b/, saturday: /\bsat(?:urday)?\b/, sunday: /\bsunday\b/,
+};
+function replyNamedDates(text, src, now, tz) {
+  const out = new Set();
+  const said = String(src || '').toLowerCase();
+  const re = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday),?\s+(?:the\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(\d{1,2})(?:st|nd|rd|th)\b/gi;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    const day = m[1].toLowerCase();
+    if (!REPLY_WEEKDAY_SAID[day].test(said)) continue;
+    const n = Number(m[2]);
+    for (let i = 0; i < 14; i++) {
+      const p = clockParts(now + i * 86400000, tz);
+      if (p.weekday.toLowerCase() === day && p.day === n) { out.add(n); break; }
+    }
+  }
+  return out;
 }
 
 function findInventedPrice(text, sources) {
@@ -16362,7 +17126,9 @@ function findInventedPrice(text, sources) {
 // emoji when he almost never uses one, "Hi Sarah," when he never opens with a
 // greeting. Measured against his own counts, so the bar is his habits and not some
 // generic idea of a good text. Returns a fixable instruction, or ''.
-function styleViolation(text, st, bucket) {
+// opts.greetOk: the clock says a greeting belongs here (a first text, or a day
+// of quiet), so his low greeting rate is no reason to refuse one.
+function styleViolation(text, st, bucket, opts) {
   if (!st || !text) return '';
   const t = String(text).trim();
   const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
@@ -16380,7 +17146,7 @@ function styleViolation(text, st, bucket) {
   if (st.emojiPct <= 5 && EMOJI.test(t)) {
     return 'it uses an emoji, and he essentially never does. Remove it';
   }
-  if (st.greetPct <= 15 && /^(hey|hi|hello|good (morning|afternoon|evening))\b[\s,!]*[A-Z][a-z]+[,!]/i.test(t)) {
+  if (!(opts && opts.greetOk) && st.greetPct <= 15 && /^(hey|hi|hello|good (morning|afternoon|evening))\b[\s,!]*[A-Z][a-z]+[,!]/i.test(t)) {
     return 'it opens by greeting them by name, and he almost never does. Start with the actual answer';
   }
   const sentences = (t.match(/[.!?]+(\s|$)/g) || []).length || 1;
@@ -16871,10 +17637,15 @@ async function apiVoiceStats() {
   // word for word. Windowed at 30 days and split by provider so a stretch on the
   // paid model can be compared against a stretch on the free one.
   const kept = rollUpDraftVerdicts(await loadDraftVerdicts(), 30);
+  // What his edits add up to, in his words, for the screen (see editLessons).
+  // The same counts reach every draft prompt; this is so he can see them.
+  const editLog = (await loadEdits()).filter((e) => e && e.from && e.to);
+  const lessons = { n: editLog.length, lines: editLessonLines(editLessons(editLog), true) };
 
   return json({
     ok: true,
     kept,
+    lessons,
     built: !!(v && v.builtAt), builtAt: (v && v.builtAt) || 0,
     fingerprint: (v && v.fingerprint) || '',
     style: (v && v.style) || null,
@@ -18383,6 +19154,15 @@ async function apiDrafterQueue() {
     if (s && s.manual) continue;
     if (s && s.by === DRAFTER_BY && s.forTs === last.ts) continue;
     if (thread.drafterSkip && thread.drafterSkip.forTs === last.ts) continue;
+    const tz = cfg.tz || 'America/Los_Angeles';
+    // What the instant drafter knows and this one didn't (2026-12-01): the
+    // date, how long they've waited, whether a greeting belongs, and which of
+    // the facts a booking needs are still missing. One readable string, so the
+    // task's existing prompt reads it without being told a new field exists.
+    const missing = missingFacts(thread, voiceBucket(String(last.body || '')));
+    const context = timingContext(thread, cfg, now) +
+      (thread.appointmentAt ? `Booked appointment: ${clockAppt(thread.appointmentAt, tz)}.\n` : '') +
+      (missing.length ? `Mikey still doesn't know ${missing.join(', or ')}. If it fits, end by asking for the one that moves the job forward fastest.\n` : '');
     out.push({
       id: await drafterId(e.phone, cfg),
       forTs: last.ts,
@@ -18390,20 +19170,44 @@ async function apiDrafterQueue() {
       waitingMinutes: Math.max(0, Math.round((now - last.ts) / 60000)),
       car: e.vehicleLabel || '',
       appointment: thread.appointmentAt ? new Date(thread.appointmentAt).toISOString() : '',
+      context,
       instantDraft: (s && s.text && s.forTs === last.ts) ? s.text : '',
-      messages: msgs.slice(-14).map((m) => ({
-        from: m.dir === 'in' ? 'customer' : 'mikey',
-        at: new Date(m.ts).toISOString(),
-        text: (String(m.body || '') + (m.transcript ? ` [voicemail transcript: ${m.transcript}]` : '')).slice(0, 1500),
-      })),
+      messages: msgs.slice(-14).map((m) => {
+        const p = clockParts(m.ts, tz);
+        return {
+          from: m.dir === 'in' ? 'customer' : 'mikey',
+          at: new Date(m.ts).toISOString(),
+          when: `${p.weekday} ${p.month} ${p.day}, ${clockTime(p)}`,
+          text: (String(m.body || '') + (m.transcript ? ` [voicemail transcript: ${m.transcript}]` : '')).slice(0, 1500),
+        };
+      }),
     });
   }
+  // How he edits drafts, counted and as examples. The hourly drafter never
+  // learned from his edits: they only ever reached the instant drafter's prompt,
+  // and on the live counter (2026-12-01) none of its 6 drafts went out
+  // unchanged. Appended to "playbook" because the task's prompt already says to
+  // read that in full. Scrubbed first: this reader gets first names and nothing
+  // that reaches a person (numbers, emails, links, street addresses).
+  const editLog = await loadEdits();
   return json({
     ok: true,
+    now: clockAppt(Date.now(), cfg.tz),
     guide: WRITING_STYLE_GUIDE,
-    playbook: businessContext(cfg) + (await rulesContext()) + sayNeverPrompt(cfg),
+    playbook: businessContext(cfg) + (await rulesContext()) + sayNeverPrompt(cfg) +
+      '\n' + editLessonsContext(editLessons(editLog)) + editsContextFrom(editLog, '', drafterScrub),
     conversations: out,
   });
+}
+
+// Contact details out of anything the hourly drafter reads that came from
+// other conversations.
+function drafterScrub(s) {
+  return String(s || '')
+    .replace(/https?:\/\/\S+|www\.\S+|\b[\w.-]+\.(?:com|net|org|io|us|me|co)\/\S*/gi, '[link]')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
+    .replace(/\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[phone]')
+    .replace(/\b\d{2,6}\s+(?:[NSEW]\.?\s+)?(?:[A-Za-z0-9.']+\s+){0,4}?(?:st|street|ave|avenue|rd|road|dr|drive|ln|lane|ct|court|way|pl|place|blvd|hwy|highway|loop|cir|circle|pkwy|parkway|ter|terrace)\b\.?(?:\s+(?:[NSEW]{1,2})\b)?/gi, '[address]');
 }
 
 // POST /api/drafter/draft {id, forTs, text}, or {id, forTs, skip:true, reason}
@@ -18432,16 +19236,22 @@ async function apiDrafterDraft(request) {
     await saveThread(thread);
     return json({ ok: true, skipped: true });
   }
-  const text = cleanReply(String(d.text || '')).slice(0, 640).trim();
+  // Opus gets the same mechanical half of his checklist as the instant drafts
+  // (THE CHECKER): capitals, end marks, no dash, his two emoji only, and no
+  // greeting in the middle of a conversation.
+  const now = Date.now();
+  const tz = cfg.tz || 'America/Los_Angeles';
+  const raw = cleanReply(String(d.text || '')).slice(0, 640).trim();
+  const text = tidyText(raw, { mode: 'draft', greetOk: greetAllowed(replyTiming(thread, now)), morningOk: morningOfJob(thread, now, tz) });
   if (!text) return json({ ok: false, error: 'empty' }, 422);
   const price = findInventedPrice(text, [businessContext(cfg), transcript(thread)]);
   if (price) return json({ ok: false, error: 'invented_price', detail: price }, 422);
-  const time = findInventedReplyTime(text, [recentTranscript(thread)]);
+  const time = findInventedReplyTime(text, [recentTranscript(thread)], { now, tz });
   if (time) return json({ ok: false, error: 'invented_time', detail: time }, 422);
   thread.suggested = { text, ts: Date.now(), forTs, by: DRAFTER_BY };
   await saveThread(thread);
   await updateIndexEntry(thread);
-  return json({ ok: true });
+  return json({ ok: true, tidied: text !== raw });
 }
 
 function helperName(cfg) { return String((cfg && cfg.helperName) || '').trim() || 'Helper'; }
@@ -26989,7 +27799,11 @@ async function detConfirmDraft(rec, cfg, kind) {
     const clean = jdStr(out, 600);
     // Only trust it if it reads like a sentence; a stray JSON blob falls back.
     if (clean.length < 15 || !/[a-z]{3}/i.test(clean) || /^[[{]/.test(clean)) return tpl;
-    return clean;
+    // A phrase he'd never use, or one he banned, and his template goes instead.
+    // Otherwise the mechanical half of his checklist (THE CHECKER), keeping
+    // the "- Mikey" it was asked to sign with.
+    if (findTell(clean, cfg)) return tpl;
+    return tidyText(cleanReply(clean), { mode: 'draft', greetOk: true }) || tpl;
   } catch { return tpl; }
 }
 

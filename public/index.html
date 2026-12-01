@@ -1965,6 +1965,8 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   .tai-why{font-size:12.5px;color:var(--muted2);line-height:1.5;margin-top:9px;text-align:center}
   /* per-situation bars */
   .tai-sec{margin-top:22px}
+  .tai-learn{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--txt2,var(--text))}
+  .tai-learn li{margin:3px 0}
   .tai-sec>h4{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted2);font-weight:800;margin:0 0 10px}
   .tai-bar{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px}
   .tai-bar .nm{width:118px;flex:none;color:var(--txt2,var(--text));line-height:1.25}
@@ -4793,7 +4795,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-11-27·clear-grammar";
+  var APP_BUILD="2026-12-01·texts-like-mikey";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -10736,11 +10738,15 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
       } else {
         kh+='<div class="tai-why">'+k.kept+' of '+k.sent+' so far. Needs a few more sends before the number means anything.</div>';
       }
+      // "Sent as written" can't tell a draft that needed one word from one he
+      // threw out. This line can (2026-12-01): kept three words in four.
+      if(k.light)kh+='<div class="tai-why" id="taiLight">'+esc(String(k.light))+' more only needed a word or two changed.</div>';
       // Split by provider, because "is the paid model worth it" is a question
       // only this comparison can answer — and answering it by feel costs real
-      // money every month.
-      var names={claude:"Claude",gemini:"Free model"};
-      var bp=k.byProvider||{}, both=["claude","gemini"].filter(function(n){return bp[n]&&bp[n].sent});
+      // money every month. The hourly drafts on his own Claude plan are their
+      // own row, so they can be held up against the instant ones.
+      var names={claude:"Claude",opus:"Hourly drafts",gemini:"Free model"};
+      var bp=k.byProvider||{}, both=["claude","opus","gemini"].filter(function(n){return bp[n]&&bp[n].sent});
       if(both.length){
         // Same bar as the per-situation rows below, so the two comparisons read
         // as the same kind of thing rather than two inventions.
@@ -10754,6 +10760,16 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
         if(both.length<2)kh+='<div class="tai-why" style="text-align:left;margin-top:8px">Only one model has written enough to score. Run the other for a week and this becomes a straight comparison.</div>';
       }
       h+=kh+'</div>';
+    }
+
+    // What his edits add up to (2026-12-01): the counts every draft is now
+    // written against, shown so he can see what it learned instead of taking
+    // it on trust. Nothing to show until a few edits agree on something.
+    var ls=d.lessons||null;
+    if(ls&&ls.lines&&ls.lines.length){
+      h+='<div class="tai-sec" id="taiLearned"><h4>What it learned from your edits</h4>'+
+        '<div class="tai-why" style="text-align:left;margin-top:0">From the last '+esc(String(ls.n))+' drafts you changed before sending. Every draft is now written to do these itself.</div>'+
+        '<ul class="tai-learn">'+ls.lines.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul></div>';
     }
 
     // Per-situation: the whole point of the screen. A global 78% hides that pricing

@@ -46,7 +46,7 @@ function liftConst(name) {
 const ctx = {};
 const NAMES = [
   'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto',
-  'assistStripQuoted', 'assistRefPhone', 'emailAddr', 'normalizePhone',
+  'assistStripQuoted', 'unwrapEmail', 'assistRefPhone', 'emailAddr', 'normalizePhone',
   'alertHtml', 'mailShell', 'mailCard', 'mailLabel', 'mailShout', 'mailBtn',
   'htmlEsc', 'mailLines', 'mailBody',
 ];
