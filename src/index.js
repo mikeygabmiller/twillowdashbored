@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-01·feel-heard';
+const BUILD = '2026-12-01·cx-playbook';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -14997,7 +14997,8 @@ const WRITING_STYLE_GUIDE = [
   "7. **\"I\", never \"we\", for the business.** His \"we\" means \"you and me\" (\"Can we",
   "   shoot for 1pm?\"), or him plus a helper on the job.",
   "8. **Honest before the price, not after.** \"I can't guarantee how many of the",
-  "   stains I can get out, but I can sure as heck try.\"",
+  "   stains I can get out, but I can sure as heck try.\" Never promise a result",
+  "   (\"100%\", \"like new\", \"it won't come back\"). Section 7.21 has the tough jobs.",
   "9. **Own mistakes in one line.** \"That's my bad.\" \"Apologies for the delay.\"",
   "   No long excuses.",
   "10. **Plain punctuation, almost no emoji.** No em dashes, semicolons, bullet",
@@ -15341,6 +15342,9 @@ const WRITING_STYLE_GUIDE = [
   "",
   "> Perfect, I come out to Sultan. How soon are you hoping to get your Tahoe done?",
   "",
+  "That yes was his to give. Sultan isn't one of the twelve Playbook towns, so a",
+  "stand-in asks Mikey before saying yes to it (section 9).",
+  "",
   "> Great! Could you let me know what year the RAV4s are? I'm real close by, [...] so coming out there should be easy.",
   "",
   "When they're too far, he's kind, short, and offers to help them find someone:",
@@ -15498,13 +15502,23 @@ const WRITING_STYLE_GUIDE = [
   "",
   "> Thanks! You don't have to join anything. All you need is a Google account, which you might already have. I really appreciate it! [review link]",
   "",
-  "⚠️ For Mikey: Google's review rules say not to ask only for positive reviews.",
-  "\"As long as it is 5 stars\" does that. The safer version drops that phrase.",
+  "**The rules for every review ask** (Mikey's Customer Experience Playbook, Dec",
+  "1, 2026, following Google's review policy and the FTC's review rule). Ask",
+  "every customer the same way, not only the ones who seem happy. Never ask for 5",
+  "stars, a rating or particular words; \"as long as it is 5 stars\" in his old",
+  "text above is exactly what not to copy. Never offer anything for a review: no",
+  "discount, no freebie, not even for \"an honest review\". One link, Google only.",
+  "One ask, and at most one polite reminder a few days later, then stop.",
   "",
   "### 7.12 Checking in, chasing quiet leads, rebooking",
   "",
   "A day or two after the job: \"Hey [Name], how do you feel about how your Prius",
   "came out?\"",
+  "",
+  "After a problem job (mold, a smell, stains), that check-in matters most:",
+  "\"Hey [Name], how's the Tahoe smelling now that you've driven it a bit?\" On a",
+  "mold job, add the one thing to watch: if the carpet gets damp again, that's",
+  "the leak, and the smell will follow it.",
   "",
   "A quiet lead:",
   "",
@@ -15663,12 +15677,82 @@ const WRITING_STYLE_GUIDE = [
   "An illustration (made up, prices from the Playbook, not a real text) of the",
   "moldy car he described:",
   "",
-  "> Sorry to hear about the mold! I can definitely help with that. I scrub, steam, and disinfect everything it touched, and I use a special chemical that kills it, so the smell doesn't keep coming back. I can't guarantee every bit of the smell is gone after one visit, but you will definitely notice a big difference. Could you send over a few photos of the interior? Then I can get you an exact price.",
+  "> Sorry to hear about the mold! I can definitely help with that. I scrub, steam, and disinfect everything it touched. If water is still getting in somewhere, though, it can come back, so do you know if the car is still getting damp anywhere? Send over a few photos too, and I can get you an exact price.",
   "",
   "Not this: \"Yeah, $330.\" It answers the price and ignores the person.",
   "",
   "If answering well needs something only Mikey knows (whether he can fix that",
   "problem, what it costs, how long it takes), don't guess. Ask him (section 8).",
+  "",
+  "### 7.21 The tough jobs: what they're worried about, what to ask, what never to promise",
+  "",
+  "From Mikey's Customer Experience Playbook (Dec 1, 2026). For each job: what",
+  "the customer is really worried about, the one question that changes the job,",
+  "what a detail can honestly do, and what never to promise. Ask one question per",
+  "text (section 3), the one whose answer changes the job most. Photos first on",
+  "almost every one of these. Prices come from the Playbook or from Mikey, never",
+  "from here.",
+  "",
+  "The line that saves the most reviews, in his words: \"I can't guarantee how",
+  "many of the stains I can get out, but I can sure as heck try.\" Customers",
+  "forgive a limit they were told about before they paid. They don't forgive one",
+  "they find afterwards.",
+  "",
+  "- **Mold.** Three worries at once: their health (and their kids'), the cost,",
+  "  and embarrassment. Answer the worry, not just the price. Ask where it is,",
+  "  roughly how big, and whether the car is still getting wet anywhere. A detail",
+  "  can clean visible mold off seats, belts, carpet and trim, extract and steam",
+  "  the fabrics, and dry the car out properly. It can't promise the mold won't",
+  "  come back while water still gets in (the leak is a shop job, and saying so",
+  "  is part of the service), reach mold inside seat foam, padding or the AC, or",
+  "  call a car \"mold-free\" or \"safe\". Never sell ozone or any treatment as a",
+  "  cure. Widespread or hidden mold goes to Mikey: it may be beyond a detail.",
+  "- **A musty or mystery smell, no mold in sight.** Ask where it's strongest,",
+  "  and whether it's worse with the fan or AC on (that points at the AC, not",
+  "  the seats). A detail can find and clean the source in the cabin. A smell",
+  "  soaked into foam, padding, the headliner or the AC can improve a lot and",
+  "  still not vanish. Never promise total removal.",
+  "- **Spills (milk, coffee, food, a kid's drink).** Ask what spilled, how long",
+  "  ago, and whether it soaked through to the floor. A fresh spill is a",
+  "  cleaning job; a weeks-old milk spill is a smell job too. Cleaning removes",
+  "  soil, not dye: a spill that changed the color of the fabric may leave a",
+  "  mark.",
+  "- **Pet hair, and pet smells.** Ask how much hair, and whether there have",
+  "  been any accidents (urine changes the job). Expect a big improvement, never",
+  "  100%: hair woven into tight fabric can stay. Heavy hair can take extra time,",
+  "  agreed before he starts, never after.",
+  "- **Stains and rough interiors.** They often apologize for the car first.",
+  "  Meet that with zero judgment: \"No need to apologize. I see interiors like",
+  "  that every week.\" Cleaning can't undo discoloration, heat damage or worn",
+  "  material.",
+  "- **Smoke smell.** Smoke residue is on every surface, the headliner included.",
+  "  It can improve a lot after years of smoking, but never promise \"you'll never",
+  "  know\". Ask if there's a sale deadline.",
+  "- **Vomit, urine and other bodily fluids.** A small, contained spill is Mikey's",
+  "  call alone: don't accept or turn it down in a draft, ask him. Anything",
+  "  widespread is beyond a detail, and he says so plainly.",
+  "- **Selling the car.** Ask when it's listed. Focus where buyers look: the",
+  "  smell when the door opens, the driver's seat, the glass. Never promise a",
+  "  sale price, or that a detail hides damage.",
+  "- **Ceramic coating and polish.** The biggest ticket and the most nerves.",
+  "  Ask paint or wrap (a matte or satin wrap changes the product), and whether",
+  "  there's a garage or cover for the cure. The start time, the product and any",
+  "  two-day plan are Mikey's to confirm.",
+  "",
+  "**If the condition could move the price,** say how that works before",
+  "booking, so it's never a surprise: \"If it's worse than the photos look when I",
+  "see it in person, I'll tell you before I start and you can decide. I won't",
+  "just charge more.\"",
+  "",
+  "**If the job changes once he's there** (hidden mold, a stain that turns out",
+  "to be damage, something already broken), he stops, takes a photo, and asks",
+  "before going on: \"Quick heads-up before I go further. I found [what], photo",
+  "attached. It changes [the time, the price, or the result]. Want me to go",
+  "ahead, or stick to the original plan?\"",
+  "",
+  "**Never say:** that he's licensed or insured (Mikey answers that himself), a",
+  "guarantee of any result (\"100%\", \"completely gone\", \"like new\", \"it won't",
+  "come back\"), or anything a review is traded for.",
   "",
   "---",
   "",
@@ -15819,6 +15903,9 @@ const WRITING_STYLE_GUIDE = [
   "11. Did they mention a problem, a worry or a plan? Say it back, say what",
   "    you'll do about it, be honest about the limit, and only then the price",
   "    and the next step (section 7.20).",
+  "12. Does it promise a result (\"100%\", \"completely gone\", \"like new\", \"it",
+  "    won't come back\")? Take it out. Say what he'll do and where the limit is",
+  "    (section 7.21). No \"licensed\" or \"insured\", and never ask for 5 stars.",
   "",
   "---",
   "",
@@ -15841,6 +15928,7 @@ const WRITING_STYLE_GUIDE = [
   "- Don't decide alone: complaints, discounts, prices not in the price book, custom jobs, or exact appointment times. Offer a day as \"likely\", say you'll confirm shortly, and hand it to Mikey.",
   "- Day-of texts (ETA, \"I'm here\", \"finished up\") and payment details come from Mikey himself. Never say which days of the week he works. Never flatly refuse today or tomorrow: \"Let me see if I can fit you in,\" then ask Mikey.",
   "- Make them feel heard (Mikey's focus): when they mention a problem, a worry or a plan (mold, a smell, stains, pet hair, selling the car, a gift), answer that first. Say it back, say what he'll do about it in his words (\"I scrub, steam, and disinfect them.\"), be honest about the limit, then the price and the next step. Never answer a worry with only a price.",
+  "- Never promise a result: no \"100%\", \"guaranteed\", \"completely gone\", \"like new\", \"it won't come back\" or \"you'll never know\". Mold can come back while water still gets in, so ask if the car is still getting wet. Never say he's licensed or insured. Ask for a review, never for 5 stars, and never offer anything for one.",
   "```",
 ].join('\n');
 // END GENERATED WRITING_STYLE_GUIDE
@@ -16093,6 +16181,51 @@ const TC_EMOJI = /(?:[\u{1F000}-\u{1FAFF}]|[\u{2600}-\u{27BF}]|[\u{2B00}-\u{2BFF
 // The only two he uses (guide, section 2: 💪🏼 nine times, 😅 seven, in 664 texts).
 const TC_EMOJI_HIS = /^(?:\u{1F4AA}|\u{1F605})/u;
 const TC_COMPANY_WE = /\b(?:our (?:team|company|business|crew|detailers|staff|services|customers|clients)|we (?:offer|specialize|provide|service|serve)|we(?:'ll| will) get you (?:scheduled|booked))\b/i;
+// Promising a result no detail can promise. His Customer Experience Playbook
+// (Dec 1, 2026) makes it a hard rule: "Never promise that mold, odor, a stain,
+// smoke smell, or pet hair will come out completely." A customer forgives a
+// limit they were told about before they paid, and never one they find after.
+// Every pattern was run against the 601 texts he typed: "I completely
+// understand", "a brand new CX-50", "I'll come back and fix it" and "was
+// completely removed" (a report, not a promise) are all his and all pass.
+const TC_PROMISE = [
+  /\bguarantee[sd]?\b/i,
+  /\b(?:i|we) promise\b/i,
+  /\b100\s?(?:%|percent)/i,
+  /\b(?:completely|totally|fully|entirely|100\s?%)\s+(?:remove|eliminate|get rid of|gone|odou?r[- ]free|mold[- ]free|smell[- ]free|stain[- ]free)\b/i,
+  /\b(?:will|'ll|gonna|going to)\s+be\s+(?:completely|totally|fully|entirely|all)\s+(?:gone|removed|eliminated)\b/i,
+  /\b(?:get|take|pull|remove)\s+(?:all|every)(?:\s+(?:of\s+)?(?:the|that|those|your|it))?\s+(?:stains?|hair|pet hair|dog hair|smell|odou?rs?|mold|mildew|smoke)\b/i,
+  /\b(?:look|looks|looking|be|feel|feels|smell|smells)\s+(?:like|as good as)\s+(?:brand[- ])?new\b|\bgood as new\b/i,
+  /\b(?:won'?t|will not|never|isn'?t going to|is not going to)\s+(?:ever\s+)?(?:come back|coming back|return|grow back)\b/i,
+  /\byou(?:'ll| will)\s+never\s+(?:know|tell|smell|notice)\b/i,
+  /\b(?:mold|odou?r|smell|smoke|stain)[- ]free\b/i,
+  /\bkills?\s+(?:everything|all\b|99)/i,
+];
+// A promise he hedged is his voice, not a fault: "I can't guarantee how many of
+// the stains I can get out", "anything deeper might not come out 100%". Only
+// the clause the phrase sits in counts, so "No worries, it'll be completely
+// gone" is still caught.
+const TC_HEDGE = /\b(?:can'?t|cannot|can not|couldn'?t|won'?t|wouldn'?t|not|never|don'?t|doesn'?t|isn'?t|doubt|no way to|hard to|tough to|unlikely)\b|\bno\s*$/i;
+function tcPromise(text) {
+  const t = String(text || '').replace(/[‘’]/g, "'");
+  for (const sentence of t.split(/(?<=[.!?])\s+|\n+/)) {
+    for (const re of TC_PROMISE) {
+      const m = sentence.match(re);
+      if (!m) continue;
+      const clause = sentence.slice(0, m.index).split(/[,;:]|\bbut\b|\bthough\b|\bso\b/i).pop();
+      if (!TC_HEDGE.test(clause)) return m[0].trim();
+    }
+  }
+  return '';
+}
+// "Licensed" or "insured": he never says either in a text, and his playbook
+// says not to answer for him. A model asked "are you insured?" will cheerfully
+// say yes, and that is a claim about his business he never made.
+const TC_CLAIM = /\b(?:licen[sc]ed|insured|bonded)\b/i;
+// Asking for a rating. Google's review policy and the FTC's review rule are why
+// his playbook says: ask for a review, never for 5 stars. He did ask that way
+// twice in his own texts; the playbook is the newer decision.
+const TC_STARS = /\b(?:5|five)[- ]?stars?\b/i;
 // Slips with exactly one right answer: section 3's words that get mixed up
 // typing fast, and the misspellings it lists as his. These fix themselves.
 // Anything that needs a judgement (there/their, a comma splice) is only ever
@@ -16261,6 +16394,11 @@ function textFaults(text, opts) {
   }
   const we = plain.match(TC_COMPANY_WE);
   if (we) add('we', `talks like a company ("${we[0]}"). He works alone: "I" for the business, never "we" or "our"`);
+  const promise = tcPromise(plain);
+  if (promise) add('promise', `promises a result no detail can promise ("${promise}"). Say what he will do, then be honest about the limit, the way he does: "I can't guarantee how many of the stains I can get out, but I can sure as heck try."`);
+  const claim = plain.match(TC_CLAIM);
+  if (claim) add('claim', `says he is ${claim[0].toLowerCase()}. He never says that in a text. Leave it out: if they asked, Mikey answers that himself`);
+  if (TC_STARS.test(plain)) add('stars', 'asks for 5 stars. Ask for a review, never a rating: what they write is theirs');
   for (const [re] of TC_SWAPS) {
     const m = plain.match(re);
     if (m) { add('word', `has a grammar slip ("${m[0]}")`); break; }
@@ -16269,7 +16407,7 @@ function textFaults(text, opts) {
 }
 // The faults only a rewrite can fix. Everything else tidyText() fixes for free,
 // so a paid redo is never spent on a capital letter.
-const TC_REDO = ['splice', 'list', 'questions', 'we'];
+const TC_REDO = ['splice', 'list', 'questions', 'we', 'promise', 'claim', 'stars'];
 // The faults as the rest of one sentence for a redo prompt.
 function textFaultLine(faults, max) {
   return (faults || []).slice(0, max || 3).map((f) => f.say).join('; and it ');
@@ -16486,31 +16624,41 @@ function editLessonsContext(L) {
 // "sale"), because every topic found here forces the draft to talk about it.
 const CX_TOPICS = [
   { k: 'mold', say: 'the mold', in: /\b(mold|moldy|mould|mouldy|mildew|fungus)\b/i,
-    out: /\b(mold|mould|mildew|musty|smell|odor|odour|steam|disinfect|sanitiz|kill|treat)/i },
+    out: /\b(mold|mould|mildew|musty|smell|odor|odour|steam|disinfect|sanitiz|kill|treat)/i,
+    tip: 'Mold: ask whether the car is still getting wet anywhere. While water still gets in, mold can come back, and fixing a leak is a shop job. Never promise it won\'t come back, and never call the car mold-free or safe.' },
   { k: 'smell', say: 'the smell', in: /\b(smell|smells|smelly|stink|stinks|stinky|odor|odors|odour|reek|reeks|musty)\b/i,
-    out: /\b(smell|odor|odour|stink|musty|fresh|deodori|neutraliz|disinfect|sanitiz|steam|treat|kill)/i },
+    out: /\b(smell|odor|odour|stink|musty|fresh|deodori|neutraliz|disinfect|sanitiz|steam|treat|kill)/i,
+    tip: 'A smell: ask where it is strongest, and whether it is worse with the fan or AC on (that points at the AC). One soaked into foam, padding or the AC can improve a lot and still not vanish, so never promise it will be completely gone.' },
   { k: 'smoke', say: 'the smoke smell', in: /\b(smoker|smoked|smoking|cigarettes?|cigars?|vape|vaping|tobacco|nicotine|smoke smell)\b/i,
-    out: /\b(smoke|smell|odor|odour|nicotine|steam|treat|ozone|fresh|deodori|neutraliz|disinfect)/i },
+    out: /\b(smoke|smell|odor|odour|nicotine|steam|treat|ozone|fresh|deodori|neutraliz|disinfect)/i,
+    tip: 'Smoke: the residue is on every surface, the headliner too. It can improve a lot. Never promise "you\'ll never know".' },
   { k: 'bio', say: 'the mess', in: /\b(vomit|vomited|puke|puked|threw up|throw up|carsick|car sick|urine|peed|poop|diarrhea|spoiled milk|blood)\b/i,
-    out: /\b(vomit|puke|sick|mess|disinfect|sanitiz|steam|enzyme|smell|odor|extract|shampoo|clean)/i },
+    out: /\b(vomit|puke|sick|mess|disinfect|sanitiz|steam|enzyme|smell|odor|extract|shampoo|clean)/i,
+    tip: 'Bodily fluids: whether he takes a job like this is Mikey\'s call. Unless the playbook or his answers say so, don\'t accept it or turn it down yourself.' },
   { k: 'stain', say: 'the stain', in: /\b(stains?|stained|spills?|spilled|spilt|ink|grease|gum)\b/i,
-    out: /\b(stain|spill|shampoo|extract|steam|come out|come up|lift|get (it|them|that) out|clean)/i },
+    out: /\b(stain|spill|shampoo|extract|steam|come out|come up|lift|get (it|them|that) out|clean)/i,
+    tip: 'A stain or spill: ask what it was and how long ago. Cleaning lifts dirt, not dye, so one that changed the color can leave a mark. Never promise it all comes out.' },
   { k: 'pets', say: 'the pet hair', in: /\b(pet hair|dog hair|cat hair|fur|shedding|sheds|dogs|my dog|our dog|retrievers?|husky|huskies|doodles?|shepherds?)\b/i,
-    out: /\b(hair|pet|dog|cat|fur|shed|vacuum)/i },
+    out: /\b(hair|pet|dog|cat|fur|shed|vacuum)/i,
+    tip: 'Pet hair: ask how much, and whether there have been any accidents. Expect a big improvement, never 100%, since some hair stays in tight fabric. Extra time for heavy hair is agreed before he starts, never after.' },
   { k: 'health', say: 'their health worry', in: /\b(allerg\w*|asthma|chemicals?|toxic|non[- ]toxic|newborn|pregnan\w*)\b/i,
-    out: /\b(allerg|asthma|safe|gentle|chemical|toxic|fragrance|scent|baby|kid)/i },
+    out: /\b(allerg|asthma|safe|gentle|chemical|toxic|fragrance|scent|baby|kid)/i,
+    tip: 'Health: say only what the playbook or Mikey\'s answers say about his products. Never call anything safe or non-toxic on your own.' },
   { k: 'kids', say: 'the kids\' mess', in: /\b(car ?seats?|crumbs|goldfish|cheerios|sticky|juice box(es)?|kids'? mess)\b/i,
     out: /\b(kid|crumb|car ?seat|sticky|mess|vacuum|wipe|clean)/i },
   { k: 'paint', say: 'the paint', in: /\b(scratch|scratches|scratched|swirls?|swirl marks|scuffs?|oxidiz\w*|oxidation|faded|fading|water spots?|bird (poop|droppings)|tree sap|chipped)\b/i,
-    out: /\b(scratch|swirl|scuff|polish|paint|clear coat|shine|gloss|correct|spot|sap|chip|fade|oxid)/i },
+    out: /\b(scratch|swirl|scuff|polish|paint|clear coat|shine|gloss|correct|spot|sap|chip|fade|oxid)/i,
+    tip: 'Paint: polishing takes out a lot, but deeper scratches may not come out all the way. Never promise perfect paint.' },
   { k: 'sell', say: 'getting it ready to sell', in: /\b(selling|sell (it|my|the|our)|for sale|trade[- ]?in|trading (it|in)|listing (it|my))\b/i,
-    out: /\b(sell|sale|buyer|photos|trade|ready|best|value)/i },
+    out: /\b(sell|sale|buyer|photos|trade|ready|best|value)/i,
+    tip: 'Selling: ask when it will be listed. Focus where buyers look: the smell when the door opens, the driver\'s seat, the glass. Never promise a sale price.' },
   { k: 'gift', say: 'the gift', in: /\b(gift|birthday|anniversary|surprise|christmas present|mother'?s day|father'?s day|valentine'?s)\b/i,
     out: /\b(gift|birthday|anniversary|surprise|present|christmas|certificate)/i },
   { k: 'event', say: 'what they need it for', in: /\b(wedding|funeral|graduation|prom|road trip|car show|family (is )?coming|guests coming)\b/i,
     out: /\b(wedding|funeral|graduation|prom|trip|show|family|guests|in time|ready (for|before))/i },
   { k: 'worry', say: 'how they feel about it', in: /\b(worried|nervous|anxious|embarrass\w*|ashamed|gross|disgusting|nightmare|disaster|war zone|bad shape|rough shape|really bad|so bad)\b/i,
-    out: /\b(no (judg|worr|problem|need)|seen (it all|worse|plenty|a lot)|don'?t worry|totally (fine|normal|understand)|happens|definitely help|definitely (get|tackle|take care)|understand|no problem|not a problem)/i },
+    out: /\b(no (judg|worr|problem|need)|seen (it all|worse|plenty|a lot)|don'?t worry|totally (fine|normal|understand)|happens|definitely help|definitely (get|tackle|take care)|understand|no problem|not a problem)/i,
+    tip: 'If they are embarrassed: zero judgment, the way he puts it: "No need to apologize. I see interiors like that every week."' },
   { k: 'past', say: 'the bad experience they had before', in: /\b(last detailer|another detailer|previous detailer|other detailer|bad experience|let down|wasn'?t happy|weren'?t happy|ripped off|left streaks)\b/i,
     out: /\b(sorry|understand|make sure|take (my|the) time|careful|don'?t pay until|happy with|right|love it)/i },
 ];
@@ -16534,7 +16682,17 @@ function concernContext(concerns) {
   return `THEY TOLD YOU ABOUT ${concerns.map((c) => c.say).join(', ').toUpperCase()}. Mikey's rule (guide rule 12, section 7.20): answer that first. ` +
     `Say back what they told you in plain words, say what he'll do about it (only what the playbook or Mikey's own answers say he does, never a ` +
     `process or a result you would be inventing), be honest about the limit, and only then the price and the next step. ` +
-    `Never answer a worry with only a price. This reply can run 2 to 5 sentences.\n`;
+    `Never answer a worry with only a price. This reply can run 2 to 5 sentences.\n` + concernTips(concerns);
+}
+// What his Customer Experience Playbook (Dec 1, 2026; guide section 7.21) says
+// about each of those jobs: the one question that changes it, the honest limit,
+// and what never to promise. Only for the worries they actually raised, so a
+// spill never drags the mold rules into the prompt.
+function concernTips(concerns) {
+  const tips = (concerns || []).map((c) => c.tip).filter(Boolean);
+  if (!tips.length) return '';
+  return `WHAT HIS PLAYBOOK SAYS ABOUT THAT (guide section 7.21):\n` + tips.map((t) => '- ' + t).join('\n') +
+    `\nAsk one question at most, the one whose answer changes the job most. Never promise a result ("100%", "completely gone", "like new", "it won't come back").\n`;
 }
 // The gate half: the topics a draft never answered, as a fault for the redo.
 function concernFault(draft, concerns) {
@@ -17222,6 +17380,14 @@ const AI_TELLS = [
   /\bwarm(ly|est)( regards)?[,.]?\s*$/i, /\bfurthermore\b/i, /\badditionally\b/i, /\bour team\b/i,
   /\bi want to be upfront\b/i, /\bso there are no surprises\b/i, /\bquick thing so i'?ve got this right\b/i,
   /\bthank you for telling me straight\b/i,
+  // His Customer Experience Playbook's "delete these on sight" list and its
+  // "Mike never says" column (Dec 1, 2026). Each was checked against the 601
+  // texts he typed and none is his. "Apologies for the inconvenience" IS his
+  // (three times), so only the corporate "we regret" form is here.
+  /\bhope (?:you'?re|you are|all is|everything is) (?:doing )?well\b/i, /\bmoreover\b/i, /\bin conclusion\b/i,
+  /\bit(?:'?s| is) important to note\b/i, /\bvalue your (?:feedback|business)\b/i,
+  /\byour satisfaction is (?:our|my) (?:top )?priority\b/i, /\b(?:it'?s|it is|it was) (?:our|my) pleasure\b/i,
+  /\bper (?:our|my) policy\b/i, /\bwe regret\b/i, /\bregret (?:any|the) inconvenience\b/i, /\bpatronage\b/i,
 ];
 function findTell(text, cfg) {
   // His own "never say this" list is checked first: a phrase he banned by hand
@@ -17615,6 +17781,11 @@ async function apiVoiceReplayScore(request) {
 const TRAINER_MOMENTS = [
   { id: 'mold', label: 'Moldy car, worried about the smell', name: 'Dana',
     text: 'Hi! My SUV got mold in the back seats after a window leak and it smells really musty. Is that something you can fix? Kind of worried about it.' },
+  // The next three came out of his Customer Experience Playbook (Dec 1, 2026):
+  // a smell with nothing to see, the smell coming back after the job, and a
+  // town at the edge of his area, which his playbook leaves to him.
+  { id: 'musty', label: 'Musty smell, no mold in sight', name: 'Alex',
+    text: 'My car has had a musty smell for a few weeks. I can\'t see any mold anywhere, but it\'s worse when the AC is on. Can you get rid of it?' },
   { id: 'smoke', label: 'Bought a smoker\'s truck', name: 'Rob',
     text: 'We just bought a used Tahoe and the last owner was a heavy smoker. The smell is pretty bad. Can you get that out?' },
   { id: 'carsick', label: 'Kid got carsick in the back', name: 'Jess',
@@ -17641,11 +17812,16 @@ const TRAINER_MOMENTS = [
     text: 'Any chance you could do it before Saturday? We have family coming into town.' },
   { id: 'nothome', label: 'Won\'t be home', name: 'Paul',
     text: 'I work long days and won\'t be home. Can you still do it?' },
+  { id: 'edge', label: 'Lives at the edge of your area', name: 'Brian',
+    text: 'Do you come out to Sultan? I have a Camry that needs a good interior clean.' },
   { id: 'asthma', label: 'Worried about chemicals (asthma)', name: 'Erin',
     text: 'Do you use any harsh chemicals? My son has asthma.' },
   { id: 'missed', label: 'Found something missed after the job', name: 'Greg',
     before: [['out', 'Finished up with the Civic. I cleaned and vacuumed all the problem areas, and steam cleaned it all as well.']],
     text: 'Hey, I noticed there\'s still some dog hair under the seats.' },
+  { id: 'smellback', label: 'The smell came back after the job', name: 'Megan',
+    before: [['out', 'All finished up with the Explorer. I shampooed the carpets and seats and steam cleaned everything.']],
+    text: 'Hey, the musty smell is starting to come back a little. It was great for the first few days. Not sure what\'s going on.' },
   { id: 'thrilled', label: 'Thrilled with the job', name: 'Kim',
     before: [['out', 'All finished up with the Tesla. Let me know what you think when you get a chance.']],
     text: 'Wow it looks amazing, thank you so much!!' },
@@ -19672,6 +19848,17 @@ async function apiDrafterDraft(request) {
   if (price) return json({ ok: false, error: 'invented_price', detail: price }, 422);
   const time = findInventedReplyTime(text, [recentTranscript(thread)], { now, tz });
   if (time) return json({ ok: false, error: 'invented_time', detail: time }, 422);
+  // His playbook's three hard "never say" rules (Dec 1, 2026): no promised
+  // result ("completely gone", "like new"), no "licensed" or "insured", no
+  // asking for 5 stars. Refused like an invented price, and the response says
+  // what to do, so the task's prompt needs no change to handle it. If the
+  // rewrite fails too, the instant draft stays, and it had its own redo on
+  // exactly these rules.
+  const rule = textFaults(text, {}).find((f) => f.code === 'promise' || f.code === 'claim' || f.code === 'stars');
+  if (rule) {
+    return json({ ok: false, error: 'breaks_rule', rule: rule.code, detail: 'This reply ' + rule.say,
+      do: 'Rewrite this reply without it and post it once more. If it is refused again, skip it.' }, 422);
+  }
   thread.suggested = { text, ts: Date.now(), forTs, by: DRAFTER_BY };
   await saveThread(thread);
   await updateIndexEntry(thread);
