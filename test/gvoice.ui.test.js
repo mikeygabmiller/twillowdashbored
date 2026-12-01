@@ -393,6 +393,29 @@ section('Laptop: a question only Mikey can answer');
   await ctx.close();
 }
 
+// Mikey, 2026-12-01: "give the option to write my own answer to the question
+// to gain context". His answer to the QUESTION, in his words; the AI still
+// writes the text from it, and "Remember this" keeps it for every later draft.
+section('Laptop: his own answer to the question, and "Remember this"');
+{
+  const { ctx, page, errs, posted } = await open({ width: 1280, height: 800 }, '/voice?c=%2B14255550304');
+  await page.waitForTimeout(500);
+  ok('"Type my answer" is offered next to the taps', (await page.locator('#nyType').count()) === 1);
+  ok('…and "Remember this for next time", off unless he ticks it', (await page.locator('#nyRem').count()) === 1 && !(await page.locator('#nyRem').isChecked()));
+  await page.locator('#nyType').click();
+  ok('it opens a box for his answer, ready to type', (await page.locator('#nyText').count()) === 1 && await page.locator('#nyText').evaluate((n) => n === document.activeElement));
+  await page.locator('#nyText').fill('$420, it has the third row');
+  await page.locator('#nyRem').check();
+  await page.locator('#nyText').press('Enter');
+  await page.waitForTimeout(400);
+  const a = posted.filter((x) => x.path === '/api/ai/answer').pop();
+  ok('his typed answer goes to the server as the answer', a && a.body.choice === '$420, it has the third row' && a.body.phone === '+14255550304', a);
+  ok('…with "Remember this"', a && a.body.remember === true, a);
+  ok('the reply written from it lands in the box', (await page.locator('#msg').inputValue()) === 'For your Tahoe it would be $409.');
+  ok('no errors on the page', errs.length === 0, errs);
+  await ctx.close();
+}
+
 section('Phone: hold to select, and Voice\'s sizes (his screenshots, 2026-11-23)');
 {
   const { ctx, page, errs, posted } = await open({ width: 384, height: 749 });

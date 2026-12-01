@@ -67,6 +67,11 @@ one drafter that never learned from his edits. The queue now also carries:
   before-and-after examples. Phone numbers, emails, links and street addresses
   are scrubbed out of those first, since they come from other conversations.
 
+Since the second change that day, `context` also names any worry the customer
+mentioned ("THEY TOLD YOU ABOUT THE MOLD, THE SMELL", guide rule 12), and
+`playbook` carries "WHAT MIKEY HAS TOLD YOU": the answers he kept with
+"Remember this" when the dashboard asked him something.
+
 These ride inside fields the task's prompt already tells it to read, so the
 prompt below works unchanged. Adding one line to step 2 makes it explicit:
 "Also read each conversation's `context` and follow it."
