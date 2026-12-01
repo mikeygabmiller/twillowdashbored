@@ -47,10 +47,20 @@ const section = (s) => console.log('\n' + s);
 // it was handed is captured so we can assert the playbook actually got in front
 // of it (a question asked without the playbook would ask him things the playbook
 // already answers).
+// A multi-line const (an array of objects), lifted whole.
+function liftBlock(startStr, endStr) {
+  const s = SRC.indexOf(startStr);
+  if (s < 0) throw new Error(`${startStr} not found`);
+  return SRC.slice(s, SRC.indexOf(endStr, s) + endStr.length);
+}
+
 let queued = null, prompts = [], opts = [], calls = 0;
+// The gate also reads the customer's worries (concernsIn, 2026-12-01), and the
+// question gets his kept answers (factsContext) behind the playbook.
 const build = () => new Function(
-  'aiGenerate', 'businessContext', 'transcript', 'AI_CLASSIFY_TURNS',
+  'aiGenerate', 'businessContext', 'transcript', 'AI_CLASSIFY_TURNS', 'factsContext',
   `${liftConst('VEHICLE_MAKES')}\n${lift('mentionsVehicle')}\n${lift('voiceBucket')}\n` +
+  `${liftBlock('const CX_TOPICS = [', '\n];')}\n${lift('concernsIn')}\n${lift('theirLastWords')}\n` +
   `${liftConst('OWNER_DECISION_RE')}\n${lift('ownerDecisionLikely')}\n${lift('askOwnerChoices')}\n` +
   `return { askOwnerChoices, ownerDecisionLikely, voiceBucket, OWNER_DECISION_RE };`,
 )(
@@ -58,6 +68,7 @@ const build = () => new Function(
   () => 'PLAYBOOK: full detail $250-$450. Serves Snohomish.\n\n',
   (t) => (t.messages || []).map((m) => `${m.dir === 'in' ? 'Customer' : 'You'}: ${m.body}`).join('\n'),
   6,
+  async () => '',
 );
 const { askOwnerChoices, ownerDecisionLikely, voiceBucket, OWNER_DECISION_RE } = build();
 // What the live callers pass: the message and the situation it was filed under.

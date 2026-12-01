@@ -1967,6 +1967,16 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   .tai-sec{margin-top:22px}
   .tai-learn{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--txt2,var(--text))}
   .tai-learn li{margin:3px 0}
+  .tai-chip.pt-good{border-color:var(--green,#31c46b);color:var(--text)}
+  .tai-chip.pt-off{border-color:var(--accent);color:var(--text)}
+  button.tai-chip{font-family:inherit;cursor:pointer}
+  .tai-chip.pt-why.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pt-opts{display:flex;flex-wrap:wrap;gap:7px}
+  .pt-rem{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted2);margin-top:9px}
+  .tai-facts{list-style:none;padding-left:0}
+  .tai-facts li{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .tai-facts li span{flex:1;min-width:0}
+  .tai-facts .fact-x{border:none;background:none;color:var(--muted2);font-size:14px;cursor:pointer;padding:2px 6px;font-family:inherit}
   .tai-sec>h4{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted2);font-weight:800;margin:0 0 10px}
   .tai-bar{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px}
   .tai-bar .nm{width:118px;flex:none;color:var(--txt2,var(--text));line-height:1.25}
@@ -4795,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-01·texts-like-mikey";
+  var APP_BUILD="2026-12-01·feel-heard";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -10725,6 +10735,22 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     h+='<div class="tai-why">'+esc(cta[1])+'</div>';
     h+=bnote;
 
+    // The easiest judge there is (Mikey, 2026-12-01): the moments that decide a
+    // review, one tap each. High on the screen because it's the one place he can
+    // teach it what it has no examples of. The chips are the map: ✓ it gets that
+    // moment right now, ✗ it didn't last time, plain not tried yet.
+    var pr=d.practice||null;
+    if(pr&&pr.moments&&pr.moments.length){
+      h+='<div class="tai-sec" id="taiPracticeSec"><h4>Practice the tough moments</h4>'+
+        '<div class="tai-why" style="text-align:left;margin-top:0">'+
+          (pr.judged?'<b style="color:var(--text)" id="taiPracticeScore">It gets '+pr.good+' of the '+pr.judged+' you\'ve checked right.</b> ':'')+
+          'A moldy car, a smoker\'s truck, a nervous customer: see what it would send, and say yes or no with one tap. Your fixes become its examples.</div>'+
+        '<div class="tai-chips" style="margin-top:9px">'+pr.moments.map(function(m){
+          return '<span class="tai-chip pt-'+(m.last||"new")+'">'+(m.last==="good"?"✓ ":m.last==="off"?"✗ ":"")+esc(m.label)+'</span>'}).join("")+'</div>'+
+        '<div style="display:flex;gap:8px;margin-top:11px"><button class="tai-cta" id="taiPractice" style="margin-top:0;flex:1">'+(pr.judged?"Keep practicing":"Start practicing")+'</button>'+
+        '<button class="btn" id="taiOwn" style="flex:none">Try my own</button></div></div>';
+    }
+
     // The number that isn't a proxy. Everything else on this screen is a
     // judgement he made sitting still; this one is what actually happened at the
     // composer. A draft sent word for word saved him writing a text. A draft he
@@ -10771,6 +10797,19 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
         '<div class="tai-why" style="text-align:left;margin-top:0">From the last '+esc(String(ls.n))+' drafts you changed before sending. Every draft is now written to do these itself.</div>'+
         '<ul class="tai-learn">'+ls.lines.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul></div>';
     }
+
+    // What he has taught it outright (2026-12-01): his kept answers to its
+    // questions, plus anything he types here. Every draft reads these, so a
+    // wrong one has to be one tap to remove.
+    var fs=d.facts||[];
+    h+='<div class="tai-sec" id="taiFacts"><h4>What you\'ve taught it</h4>'+
+      '<div class="tai-why" style="text-align:left;margin-top:0">'+(fs.length
+        ?'Every draft knows these. Remove any that change.'
+        :'When it asks you something, tick "Remember this" and your answer lands here. Every draft after that knows it.')+'</div>'+
+      (fs.length?'<ul class="tai-learn tai-facts">'+fs.map(function(f){
+        return '<li><span>'+(f.q?'<b>'+esc(f.q)+'</b> ':'')+esc(f.a)+'</span><button class="fact-x" data-fact="'+esc(f.id)+'" aria-label="Remove">✕</button></li>'}).join("")+'</ul>':'')+
+      '<div style="display:flex;gap:8px;margin-top:9px"><input id="taiFactNew" class="pb-ta" style="flex:1;min-height:0;height:40px;padding:8px 11px" maxlength="400" placeholder="Teach it something, e.g. I don\'t do boats">'+
+      '<button class="btn" id="taiFactAdd" style="flex:none">Add</button></div></div>';
 
     // Per-situation: the whole point of the screen. A global 78% hides that pricing
     // is the part that's wrong, and pricing is the part worth fixing.
@@ -10822,6 +10861,12 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     el("taiBuild").onclick=taBuild;
     el("taiImport").onclick=taImport;
     el("taiPlaybook").onclick=function(){closeTrainAI();openPlaybook()};
+    if(el("taiPractice"))el("taiPractice").onclick=ptStart;
+    if(el("taiOwn"))el("taiOwn").onclick=ptOwn;
+    if(el("taiFactAdd"))el("taiFactAdd").onclick=ptFactAdd;
+    Array.prototype.forEach.call(body.querySelectorAll("[data-fact]"),function(b){
+      b.onclick=function(){ptFactRemove(b.getAttribute("data-fact"))};
+    });
   }
   function taAct(id,icon,title,sub){
     return '<button class="tai-act" id="'+id+'"><span class="ic" data-ic="'+icon+'"></span>'+
@@ -10939,6 +10984,137 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     if(TA.judged>=TA_GOAL&&TA.queue.length){taDoneRound();return}
     taCard();
   }
+  // ---- practice the tough moments (2026-12-01) ---------------------------
+  // One moment at a time: what they text, then what it would send, or what it
+  // needs to ask him first. Then one tap. A miss can carry his own wording,
+  // which is exactly the example it didn't have. Rounds of six, untried
+  // moments first, then the misses, so each round is short and worth doing.
+  var PT={queue:[],n:0,good:0,card:null,item:null,reasons:{}},PT_ROUND=6;
+  function ptStart(){
+    var pr=(TA.stats&&TA.stats.practice)||{moments:[]};
+    var rank=function(m){return !m.last?0:m.last==="off"?1:2};
+    PT.queue=pr.moments.slice().sort(function(a,b){return rank(a)-rank(b)}).slice(0,PT_ROUND).map(function(m){return {id:m.id}});
+    PT.n=0;PT.good=0;
+    ptNext();
+  }
+  function ptOwn(){
+    var body=el("taiBody");if(!body)return;
+    body.innerHTML='<div class="tai-sec" style="margin-top:0"><h4>Try your own</h4>'+
+      '<div class="tai-why" style="text-align:left;margin-bottom:10px">Type something a customer might text you. You\'ll see what it would send, and you say if it\'s right.</div>'+
+      '<textarea id="ptOwnText" rows="4" class="pb-ta" maxlength="400" placeholder="e.g. My car smells like wet dog, can you help?"></textarea>'+
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="ptOwnBack" style="flex:none">Back</button>'+
+      '<button class="tai-cta" id="ptOwnGo" style="margin-top:0;flex:1">See what it would send</button></div></div>';
+    el("ptOwnText").focus();
+    el("ptOwnBack").onclick=taHome;
+    el("ptOwnGo").onclick=function(){
+      var t=el("ptOwnText").value.trim();
+      if(!t){toast("Type what they might text first",{bad:true});return}
+      PT.queue=[{text:t}];PT.n=0;PT.good=0;ptNext();
+    };
+  }
+  function ptNext(){
+    var item=PT.queue.shift();
+    if(!item){ptDone();return}
+    ptFetch(item,{});
+  }
+  function ptFetch(item,extra){
+    taSpin(extra.answer?"Writing it with your answer…":"Writing what it would send…");
+    post("/api/ai/practice",Object.assign({},item.text?{text:item.text}:{id:item.id},extra)).then(function(d){
+      if(!(d&&d.ok&&d.card)){
+        toast((d&&d.error)==="ai_not_configured"?"No AI key set on the server":"Couldn't write that one",{bad:true});
+        ptNext();return;
+      }
+      PT.card=d.card;PT.item=item;PT.reasons={};
+      if(d.card.ask)ptAsk();else ptShow();
+    }).catch(function(){toast("Network error",{bad:true});taHome()});
+  }
+  function ptTop(c){
+    var total=PT.n+PT.queue.length+1,pct=Math.round((PT.n/total)*100);
+    var h='<div class="tc-prog"><span>'+esc(c.label||"")+'</span><span class="tr"><i style="width:'+pct+'%"></i></span>'+
+      '<button class="btn" id="ptStop" style="padding:4px 9px;font-size:11.5px">Stop</button></div>';
+    (c.before||[]).forEach(function(m){
+      h+='<div class="tc-box"><div class="cap" style="color:var(--muted2)">'+(m.dir==="out"?"You sent earlier":"They texted earlier")+'</div><div class="bd">'+esc(m.body)+'</div></div>';
+    });
+    return h+'<div class="tc-box"><div class="cap" style="color:var(--muted2)">They text</div><div class="bd">'+esc(c.customer)+'</div></div>';
+  }
+  // It decided it would be guessing, so it asks, exactly as it would on a real
+  // text. "Remember this" starts ticked here: practice questions are about what
+  // he does in general, which is what every later draft should know.
+  function ptAsk(){
+    var c=PT.card,a=c.ask,body=el("taiBody");if(!body)return;
+    body.innerHTML='<div id="ptBox">'+ptTop(c)+
+      '<div class="tc-box"><div class="cap" style="color:var(--accent-text)">It would ask you first</div><div class="bd"><b id="ptQ">'+esc(a.question)+'</b></div></div>'+
+      '<div class="pt-opts">'+(a.options||[]).map(function(o,i){return '<button class="btn" data-pto="'+i+'">'+esc(o)+'</button>'}).join("")+'</div>'+
+      '<div style="display:flex;gap:8px;margin-top:9px"><input id="ptAns" class="pb-ta" style="flex:1;min-height:0;height:40px;padding:8px 11px" maxlength="300" placeholder="Or type your answer, in your words">'+
+      '<button class="btn" id="ptAnsGo" style="flex:none">Use</button></div>'+
+      '<label class="pt-rem"><input type="checkbox" id="ptRem" checked> Remember this for next time</label>'+
+      '<div class="tai-why" style="text-align:left">Asking instead of guessing is the right call when the answer is yours to give. Your answer is how it learns what you do.</div></div>';
+    el("ptStop").onclick=taLoad;
+    var go=function(ans){if(ans)ptFetch(PT.item,{question:a.question,answer:ans,remember:!!el("ptRem").checked})};
+    Array.prototype.forEach.call(body.querySelectorAll("[data-pto]"),function(b){
+      b.onclick=function(){go(a.options[+b.getAttribute("data-pto")])};
+    });
+    el("ptAnsGo").onclick=function(){go(el("ptAns").value.trim())};
+    el("ptAns").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();go(el("ptAns").value.trim())}};
+  }
+  function ptShow(){
+    var c=PT.card,body=el("taiBody");if(!body)return;
+    body.innerHTML='<div id="ptBox">'+ptTop(c)+
+      (c.answered?'<div class="tc-box"><div class="cap" style="color:var(--muted2)">Your answer</div><div class="bd">'+esc(c.answered)+'</div></div>':'')+
+      '<div class="tc-box"><div class="cap" style="color:var(--accent-text)">It would send</div><div class="bd" id="ptAi">'+esc(c.ai||"")+'</div></div>'+
+      '<div class="tc-vs"><button id="ptOff">Not right</button><button id="ptGood" class="yes">I\'d send this</button></div>'+
+      '<div id="ptWhy"></div></div>';
+    body.scrollTop=0;
+    el("ptStop").onclick=taLoad;
+    el("ptGood").onclick=function(){ptJudge("good")};
+    el("ptOff").onclick=ptWhy;
+  }
+  function ptWhy(){
+    var labels=(TA.stats&&TA.stats.reasonLabels)||{},w=el("ptWhy");if(!w)return;
+    el("ptOff").disabled=true;el("ptGood").disabled=true;
+    w.innerHTML='<div class="tai-sec" style="margin-top:14px"><h4>What\'s wrong with it?</h4><div class="tai-chips">'+
+      Object.keys(labels).map(function(k){return '<button class="tai-chip pt-why" data-ptwhy="'+k+'">'+esc(labels[k])+'</button>'}).join("")+'</div>'+
+      '<textarea id="ptMine" rows="4" class="pb-ta" style="margin-top:10px" maxlength="800" placeholder="What you\'d send instead (optional, but this teaches it the most)"></textarea>'+
+      '<button class="tai-cta" id="ptSave">Save and next</button></div>';
+    Array.prototype.forEach.call(w.querySelectorAll("[data-ptwhy]"),function(b){
+      b.onclick=function(){var k=b.getAttribute("data-ptwhy");PT.reasons[k]=!PT.reasons[k];b.classList.toggle("on",!!PT.reasons[k])};
+    });
+    el("ptSave").onclick=function(){ptJudge("off")};
+    if(w.scrollIntoView)w.scrollIntoView({block:"start",behavior:"smooth"});
+  }
+  // Advance at once and save in the background, like the other trainer: the
+  // verdict is bookkeeping and waiting on it is what makes a trainer tedious.
+  function ptJudge(verdict){
+    var c=PT.card;if(!c)return;
+    var reasons=Object.keys(PT.reasons).filter(function(k){return PT.reasons[k]});
+    var mine=el("ptMine")?el("ptMine").value.trim():"";
+    PT.n++;if(verdict==="good")PT.good++;
+    post("/api/ai/practice/judge",{key:c.key,label:c.label,customer:c.customer,ai:c.ai,verdict:verdict,reasons:reasons,mine:mine})
+      .then(function(d){if(d&&d.ok&&d.practice&&TA.stats)TA.stats.practice=d.practice})
+      .catch(function(){ /* a lost verdict is not worth interrupting him for */ });
+    PT.card=null;
+    ptNext();
+  }
+  function ptDone(){
+    var body=el("taiBody");if(!body)return;
+    body.innerHTML='<div class="tai-empty" id="ptDone"><b style="color:var(--text);font-size:16px">'+PT.good+' of '+PT.n+' right.</b><br>'+
+      (PT.n>PT.good?'Every "Not right" with your wording is now an example it learns from.':'It knew what to say every time.')+
+      '<div style="display:flex;gap:8px;justify-content:center;margin-top:20px"><button class="btn" id="ptAgain">Try my own</button>'+
+      '<button class="tai-cta" id="ptBack" style="margin-top:0;width:auto;padding:12px 20px">Back to Train AI</button></div></div>';
+    el("ptAgain").onclick=ptOwn;el("ptBack").onclick=taLoad;
+  }
+  function ptFactAdd(){
+    var i=el("taiFactNew"),v=i?i.value.trim():"";
+    if(!v){toast("Type what it should know",{bad:true});return}
+    post("/api/ai/facts",{a:v}).then(function(d){
+      if(d&&d.ok){TA.stats.facts=d.facts;taHome();toast("Every draft knows that now")}
+      else toast("Couldn't save that",{bad:true});
+    }).catch(function(){toast("Network error",{bad:true})});
+  }
+  function ptFactRemove(id){
+    post("/api/ai/facts",{remove:id}).then(function(d){if(d&&d.ok){TA.stats.facts=d.facts;taHome()}});
+  }
+
   function taDoneRound(){
     var body=el("taiBody"); if(!body)return;
     body.innerHTML='<div class="tai-empty"><b style="color:var(--text);font-size:16px">'+TA.judged+' checked.</b><br>'+

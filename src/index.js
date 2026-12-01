@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-01·texts-like-mikey';
+const BUILD = '2026-12-01·feel-heard';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -679,6 +679,10 @@ async function handle(request) {
   if (request.method === 'POST' && pathname === '/api/ai/predict')         return apiAiPredict(request);
   if (request.method === 'GET'  && pathname === '/api/ai/usage')           return apiAiUsage(url);
   if (request.method === 'GET'  && pathname === '/api/ai/edits')           return apiAiEdits();
+  if (request.method === 'GET'  && pathname === '/api/ai/facts')           return apiFactsGet();
+  if (request.method === 'POST' && pathname === '/api/ai/facts')           return apiFactsPost(request);
+  if (request.method === 'POST' && pathname === '/api/ai/practice')        return apiTrainerNext(request);
+  if (request.method === 'POST' && pathname === '/api/ai/practice/judge')  return apiTrainerJudge(request);
   if (request.method === 'GET'  && pathname === '/api/media')      return apiMediaProxy(url);
   if (request.method === 'POST' && pathname === '/api/send-photo') return apiSendPhotoUpload(request);
   if (request.method === 'POST' && pathname === '/api/media-backfill') return apiMediaBackfill(request);
@@ -9229,6 +9233,9 @@ async function generateReply(thread, cfg, hint, meta) {
   const bucket = voiceBucket(situation);
   // Resolve the async context blocks once, then reuse them across attempts.
   const rulesCtx = await rulesContext();
+  // His kept answers to past "Needs you" questions: facts about his business
+  // the playbook doesn't have yet (2026-12-01, see FACTS_KEY).
+  const factsCtx = await factsContext();
   // The edit log is read once and used twice: six relevant before-and-after
   // pairs, and the counts across all of them (2026-12-01, see editLessons).
   const editLog = await loadEdits();
@@ -9262,7 +9269,10 @@ async function generateReply(thread, cfg, hint, meta) {
   // again. Someone who texted cold asking a price has had no hello yet.
   const greetHere = greetOk && (!quoting || timing.first);
   const opening = greetHere ? 'a greeting only as WHEN THIS IS describes' : 'no greeting line';
-  const shape = quoting
+  // What they told him about (MAKE THEM FEEL HEARD). A worry gets room: "1-3
+  // short sentences" was how a moldy car got "yeah $330" and nothing else.
+  const concerns = concernsIn(theirLastWords(thread));
+  const shape = (quoting || concerns.length)
     ? `Write ONE reply (2-5 sentences, roughly 170-320 characters, ${opening}, no signature, ready to send). `
     : `Write ONE reply (1-3 short complete sentences, ${opening}, no signature, ready to send). `;
   // Split in two on purpose. Everything that is the same on every draft — the
@@ -9278,6 +9288,7 @@ async function generateReply(thread, cfg, hint, meta) {
   const system =
     businessContext(cfg) +
     rulesCtx +
+    factsCtx +
     styleGuideContext('draft') +
     `You are Mikey, writing a text back to a customer. You are not an assistant and you are not writing on his behalf — ` +
     `you are writing as him, and the text goes out under his name.\n` +
@@ -9304,6 +9315,7 @@ async function generateReply(thread, cfg, hint, meta) {
     ex.text +
     editsCtx +
     lessonsCtx +
+    concernContext(concerns) +
     shape +
     `It must be indistinguishable from the real replies above — same length, same rhythm, same punctuation habits. ` +
     `Ground it in the business playbook — use the real services, pricing ranges and voice, and never contradict them. ` +
@@ -9342,7 +9354,8 @@ async function generateReply(thread, cfg, hint, meta) {
   // because it can't fix what it hasn't been told is wrong.
   // Anything a price may legitimately be built from: the playbook's own numbers,
   // whatever Mikey typed as the goal, and figures already agreed in this thread.
-  const priceSources = [businessContext(cfg), hint || '', transcript(thread)];
+  // A price he gave in a kept answer is as written down as the playbook's.
+  const priceSources = [businessContext(cfg), factsCtx, hint || '', transcript(thread)];
   // With cfg, so his own "never say" list counts here too. Without it this
   // only ever checked the built-in phrases and the defaults.
   const tell = findTell(text, cfg);
@@ -9371,6 +9384,10 @@ async function generateReply(thread, cfg, hint, meta) {
   // A capital letter or a missing full stop is fixed below for free.
   const faults = textFaults(text, { greetOk: greetHere, morningOk }).filter((f) =>
     TC_REDO.includes(f.code) || (f.code === 'greeting' && tcStripGreeting(text) === text));
+  // A worry the draft never answered is worth the redo before anything
+  // mechanical: it goes first, so it is the first thing the redo is told.
+  const unheard = concernFault(text, concerns);
+  if (unheard) faults.unshift(unheard);
   if (off || faults.length) {
     // A slip in the writing quotes the attempt back so the redo fixes exactly
     // that and keeps the rest. A made-up price or time has to be rethought,
@@ -9449,6 +9466,11 @@ function ownerDecisionLikely(text, bucket) {
   if (!t) return false;
   if (OWNER_DECISION_RE.test(t)) return true;
   if (t.includes('?')) return true;
+  // A worry with no question mark ("my car got moldy and it smells awful") is
+  // still a reply that can't be written well by guessing what he does about it
+  // (Mikey, 2026-12-01: "if the AI is basically just guessing something it
+  // would need me for, 100% have it ask me").
+  if (concernsIn(t).length) return true;
   return ['price', 'offer', 'schedule'].includes(bucket);
 }
 
@@ -9460,8 +9482,10 @@ async function askOwnerChoices(thread, cfg, already) {
   const msgs = thread.messages || [];
   const last = [...msgs].reverse().find((m) => m.dir === 'in');
   if (!last) return null;
-  const body = String(last.body || '');
-  if (!ownerDecisionLikely(body, voiceBucket(body))) return null;
+  // Everything they've said since he last spoke, not only the newest text: the
+  // worry is often in the first of three ("it's moldy" / "smells bad" / "how much").
+  const body = theirLastWords(thread) || String(last.body || '');
+  if (!ownerDecisionLikely(body, voiceBucket(String(last.body || '')))) return null;
   // What he has already told us this round, so a follow-up asks the NEXT thing
   // rather than the same thing in different words.
   const answered = (already || []).filter(Boolean);
@@ -9469,14 +9493,21 @@ async function askOwnerChoices(thread, cfg, already) {
   // it goes behind a cache breakpoint like the draft's does. That matters more
   // here than it looks: widening the gate above means this runs on far more
   // messages than it used to, and without the cache it would eat the day's
-  // budget that the drafts themselves need.
-  const system = businessContext(cfg);
+  // budget that the drafts themselves need. His kept answers go in with it, so a
+  // question he has already answered once is never put to him again.
+  const system = businessContext(cfg) + (await factsContext());
   const prompt =
     `You are helping the OWNER of this business answer a customer's text.\n` +
     `Decide ONE thing: before this reply can go out, is there a fact only the owner can supply?\n\n` +
     `It needs him whenever the reply would otherwise COMMIT him to something — a specific day or time he'd have to show up, ` +
     `a price for this particular job, a yes or no about taking it on, how long he'd need, whether he'll travel there. ` +
     `Guessing any of those puts a promise in his name on a real customer's phone, so when it is a close call, ASK HIM.\n` +
+    // Mikey, 2026-12-01: "if there is a time where the ai is basically just
+    // guessing something it would need me for, 100% have it ask me questions".
+    `It ALSO needs him when a good reply would have to say something about this job that is written neither in the playbook ` +
+    `nor in WHAT MIKEY HAS TOLD YOU: whether he can fix a specific problem they describe (mold, a smell, a stain, damage, ` +
+    `scratches), how he would handle it, what it adds to the price, how long it takes, or whether he does that kind of work at ` +
+    `all. If you would be guessing at any of that, ASK HIM. A good question beats a confident guess every time.\n` +
     `It does NOT need him when the playbook above genuinely answers it outright — a service he lists, an area he covers, ` +
     `a published price for exactly this vehicle and condition, a stated policy — or when the message asks nothing of him at all ` +
     `(a thank-you, a confirmation, a complaint to apologise for). A published RANGE is not an answer to "what will it cost me"; ` +
@@ -9526,6 +9557,12 @@ async function apiAiAnswer(request) {
   const cfg = await loadConfig();
   const asked = (thread.needsYou && thread.needsYou.question) || '';
   const last = thread.messages[thread.messages.length - 1];
+  // "Remember this" (2026-12-01): the answer becomes something every later
+  // draft knows (FACTS_KEY), so the same question never comes back. Saved
+  // before the follow-up question below, so that one already knows it.
+  if (data.remember === true) {
+    try { await addFact(asked, choice); } catch { /* the reply matters more than the memory */ }
+  }
 
   // Everything he has decided this round, question and answer together, so the
   // draft can state all of it and the follow-up can't re-ask any of it.
@@ -9547,7 +9584,11 @@ async function apiAiAnswer(request) {
   // Phrased as an instruction rather than a fact, because generateReply treats
   // the hint as "the owner telling you what to say" — which is exactly what a
   // tap is. Without the "use it exactly", it likes to soften a bare "$375".
-  const hint = `The owner has decided: ${answers.join('; ')}. Tell the customer that, using his answers exactly as given.`;
+  // A typed answer is longer than a tap ("yes, I steam and use an enzyme
+  // spray, $50 extra, can't promise it all comes out"): the numbers stay
+  // exact, and the rest is his meaning, not words to paste.
+  const hint = `The owner has decided: ${answers.join('; ')}. Tell the customer that, using his answers exactly as given: ` +
+    `every price, day and time in them word for word, and the rest of what he said in his voice as a proper text.`;
   const who = {};
   try {
     const text = await generateReply(thread, cfg, hint, who);
@@ -10865,6 +10906,7 @@ async function apiAiCoach(request) {
   const prompt =
     businessContext(cfg) +
     (await rulesContext()) +
+    (await factsContext()) +
     styleGuideShort() +
     timingContext(thread, cfg, now) +
     customerContext(thread, spend, tz) +
@@ -14708,6 +14750,65 @@ async function rulesContext() {
 }
 
 // ---------------------------------------------------------------------------
+// What he has told it: his answers to its questions, kept (2026-12-01)
+// ---------------------------------------------------------------------------
+// When a reply hinges on something only Mikey knows, the drafter asks him
+// ("Needs you"). The answer used to serve that one text and vanish, so the
+// same question came back the next time a customer asked it. Mikey,
+// 2026-12-01: "have it ask me questions more and give the option to write my
+// own answer to the question to gain context". An answer he marks "Remember
+// this" is kept here and given to every draft after it, ahead of anything the
+// model would otherwise guess. He can see and delete them on Train AI.
+const FACTS_KEY = 'ai:facts';
+const FACTS_MAX = 60;
+async function loadFacts() {
+  const list = (await kv().get(FACTS_KEY, { type: 'json' })) || [];
+  return Array.isArray(list) ? list.filter((f) => f && f.a) : [];
+}
+// ⚠ KV WRITE — only when he taps "Remember this" or adds one by hand.
+async function addFact(q, a) {
+  const question = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const answer = String(a || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!answer) return null;
+  const list = await loadFacts();
+  // The same question answered again replaces the old answer: the newest is
+  // what he means now.
+  const same = (f) => (question && f.q && f.q.toLowerCase() === question.toLowerCase()) ||
+    (`${f.q || ''} ${f.a}`.toLowerCase() === `${question} ${answer}`.toLowerCase());
+  const next = [{ id: genId(), q: question, a: answer, at: Date.now() }].concat(list.filter((f) => !same(f))).slice(0, FACTS_MAX);
+  await kv().put(FACTS_KEY, JSON.stringify(next));
+  return next;
+}
+async function removeFact(id) {
+  const list = await loadFacts();
+  const next = list.filter((f) => f.id !== id);
+  if (next.length === list.length) return null;
+  await kv().put(FACTS_KEY, JSON.stringify(next));
+  return next;
+}
+function factsContextFrom(list) {
+  const rows = (list || []).filter((f) => f && f.a).slice(0, FACTS_MAX);
+  if (!rows.length) return '';
+  return 'WHAT MIKEY HAS TOLD YOU (his own answers to questions you asked him before. They are facts about his business: use them, ' +
+    'and never ask him again for something answered here):\n' +
+    rows.map((f) => (f.q ? `- Asked "${f.q}", he said: ${f.a}` : `- ${f.a}`)).join('\n') + '\n\n';
+}
+async function factsContext() { return factsContextFrom(await loadFacts()); }
+async function apiFactsGet() {
+  return json({ ok: true, facts: await loadFacts() });
+}
+async function apiFactsPost(request) {
+  const data = await readJson(request);
+  if (data.remove) {
+    const next = await removeFact(String(data.remove));
+    return json({ ok: true, facts: next || (await loadFacts()) });
+  }
+  const next = await addFact(data.q, data.a);
+  if (!next) return json({ ok: false, error: 'empty' }, 422);
+  return json({ ok: true, facts: next });
+}
+
+// ---------------------------------------------------------------------------
 // What the AI knows about the person it's writing to.
 // ---------------------------------------------------------------------------
 // Drafts used to be written from the message thread alone, which is why they
@@ -14872,7 +14973,7 @@ function editsContextFrom(list, bucket, clean) {
 // Do not edit by hand. Edit docs/WRITING-STYLE.md, then run:
 //   node scripts/sync-writing-style.mjs
 const WRITING_STYLE_GUIDE = [
-  "## Start here: the 11 rules",
+  "## Start here: the 12 rules",
   "",
   "1. **Clear, correct sentences, every time.** (Mikey's special focus, Nov 27,",
   "   2026.) Proper grammar, spelling, capitals and punctuation in every text,",
@@ -14904,6 +15005,13 @@ const WRITING_STYLE_GUIDE = [
   "11. **Know your limits.** (Mikey's decisions, Nov 24, 2026.) Quote from the",
   "    current price book only, offer days as \"likely\" and let Mikey confirm the",
   "    time, and hand every complaint to Mikey.",
+  "12. **Make them feel heard.** (Mikey's focus, Dec 1, 2026.) When a customer",
+  "    tells you about a problem, a worry or a plan (mold, a smell, stains, pet",
+  "    hair, a kid's mess, selling the car, a gift, a bad last detailer), answer",
+  "    that first: say back what they told you, say what you'll do about it, and",
+  "    be honest about what you can't promise. Only then the price and the next",
+  "    step. Never answer a worry with just a number. Section 7.20 has the",
+  "    details. Every customer should get a reply worth a 5-star review.",
   "",
   "---",
   "",
@@ -15517,6 +15625,51 @@ const WRITING_STYLE_GUIDE = [
   "",
   "> Just got here. Found the keys, and petted the cat.",
   "",
+  "### 7.20 When they tell you about a problem, a worry or a plan",
+  "",
+  "Mikey's decision (Dec 1, 2026): \"the last thing I want is for a customer to",
+  "tell me about a moldy car of his that he's concerned about the smell and I",
+  "respond 'yeah $330' and nothing else.\" He wants a customer experience worth a",
+  "5-star review every time. When they tell you about a problem, a worry or a",
+  "plan, the reply does four things, in this order:",
+  "",
+  "1. **Say back what they told you,** in plain words: the mold, the smell, the",
+  "   dog hair, the sale next week, the gift.",
+  "2. **Say what you'll do about it.** One sentence, in his words: \"I scrub,",
+  "   steam, and disinfect them.\" \"I use a special chemical to kill and clean",
+  "   organic stains.\" \"I'll go over all the surfaces and get out as much as I",
+  "   can.\"",
+  "3. **Be honest about the limit,** if there is one: \"I can't guarantee how",
+  "   much will come up, but you will definitely see a difference.\"",
+  "4. **Then the price and the next step,** the way he always ends. If the",
+  "   Playbook has no set price for it (odor removal, for one), ask for a photo",
+  "   and say Mikey will get them an exact price.",
+  "",
+  "When he lengthens an AI draft, this is most often what he adds. His real",
+  "texts doing it:",
+  "",
+  "> Thanks for the photos! I can definitely get in there and work on those stains and dirt for your Civic. I can't guarantee how much will come up, but you will definitely see a difference. Do you have any questions or concerns that I can help with?",
+  "",
+  "> Hey [Name], I can definitely help with that! A deep interior clean starts at $200. I'll do my best to get that stain out for you and make sure everything is properly disinfected. Let me know how that sounds!",
+  "",
+  "> Thanks for the info! I can do a full detail and carpet shampoo for $240. I use a special chemical to kill and clean organic stains, so they won't have to worry about the stain continuing to produce a smell. Do you know roughly where they're located?",
+  "",
+  "> Great! I can do a full interior and exterior detail with a light polish and wax for $350, making sure to remove as much grime as possible from the grill.",
+  "",
+  "He also leaves the door open for questions, warmly: \"Also, feel free to let",
+  "me know if you have any questions!\" \"Do you have any questions or concerns",
+  "that I can help with?\" \"I would be more than happy to swing by.\"",
+  "",
+  "An illustration (made up, prices from the Playbook, not a real text) of the",
+  "moldy car he described:",
+  "",
+  "> Sorry to hear about the mold! I can definitely help with that. I scrub, steam, and disinfect everything it touched, and I use a special chemical that kills it, so the smell doesn't keep coming back. I can't guarantee every bit of the smell is gone after one visit, but you will definitely notice a big difference. Could you send over a few photos of the interior? Then I can get you an exact price.",
+  "",
+  "Not this: \"Yeah, $330.\" It answers the price and ignores the person.",
+  "",
+  "If answering well needs something only Mikey knows (whether he can fix that",
+  "problem, what it costs, how long it takes), don't guess. Ask him (section 8).",
+  "",
   "---",
   "",
   "## 8. What a stand-in may decide, and what goes to Mikey",
@@ -15663,6 +15816,9 @@ const WRITING_STYLE_GUIDE = [
   "9. Spelling right, tone casual?",
   "10. Is it a complaint, a discount, a custom job, or an exact time? Stop and",
   "    hand it to Mikey.",
+  "11. Did they mention a problem, a worry or a plan? Say it back, say what",
+  "    you'll do about it, be honest about the limit, and only then the price",
+  "    and the next step (section 7.20).",
   "",
   "---",
   "",
@@ -15684,6 +15840,7 @@ const WRITING_STYLE_GUIDE = [
   "- Own mistakes in one line (\"That's my bad.\", \"Apologies for the delay.\"). Never argue, never chase someone who said no.",
   "- Don't decide alone: complaints, discounts, prices not in the price book, custom jobs, or exact appointment times. Offer a day as \"likely\", say you'll confirm shortly, and hand it to Mikey.",
   "- Day-of texts (ETA, \"I'm here\", \"finished up\") and payment details come from Mikey himself. Never say which days of the week he works. Never flatly refuse today or tomorrow: \"Let me see if I can fit you in,\" then ask Mikey.",
+  "- Make them feel heard (Mikey's focus): when they mention a problem, a worry or a plan (mold, a smell, stains, pet hair, selling the car, a gift), answer that first. Say it back, say what he'll do about it in his words (\"I scrub, steam, and disinfect them.\"), be honest about the limit, then the price and the next step. Never answer a worry with only a price.",
   "```",
 ].join('\n');
 // END GENERATED WRITING_STYLE_GUIDE
@@ -16309,6 +16466,89 @@ function editLessonsContext(L) {
   if (!out.length) return '';
   return `WHAT MIKEY CHANGES IN THE AI'S DRAFTS (counted from the last ${L.n} drafts he edited before sending. Do these yourself, so he doesn't have to):\n` +
     out.map((x) => '- ' + x).join('\n') + '\n\n';
+}
+
+// ===========================================================================
+// MAKE THEM FEEL HEARD — the customer's worry, answered first
+// ===========================================================================
+// Mikey, 2026-12-01: "the last thing I want is for a customer to tell me about
+// a moldy car of his that he's concerned about the smell and I respond 'yeah
+// $330' and nothing else." His edit log said the same in numbers that day: of
+// 64 drafts he edited, he made 29 longer, and what he added was reassurance
+// about their problem ("I'll do my best to get that stain out for you and make
+// sure everything is properly disinfected") and his next step.
+//
+// concernsIn() finds what the customer told him about: a problem with the car,
+// a worry, or a plan the detail is for. Each topic carries the words that count
+// as answering it, so a draft is held to it with no model call: if they wrote
+// about mold and the reply never says mold, musty, smell, steam or disinfect,
+// it did not hear them. Written narrow on purpose (no bare "kids", "coffee" or
+// "sale"), because every topic found here forces the draft to talk about it.
+const CX_TOPICS = [
+  { k: 'mold', say: 'the mold', in: /\b(mold|moldy|mould|mouldy|mildew|fungus)\b/i,
+    out: /\b(mold|mould|mildew|musty|smell|odor|odour|steam|disinfect|sanitiz|kill|treat)/i },
+  { k: 'smell', say: 'the smell', in: /\b(smell|smells|smelly|stink|stinks|stinky|odor|odors|odour|reek|reeks|musty)\b/i,
+    out: /\b(smell|odor|odour|stink|musty|fresh|deodori|neutraliz|disinfect|sanitiz|steam|treat|kill)/i },
+  { k: 'smoke', say: 'the smoke smell', in: /\b(smoker|smoked|smoking|cigarettes?|cigars?|vape|vaping|tobacco|nicotine|smoke smell)\b/i,
+    out: /\b(smoke|smell|odor|odour|nicotine|steam|treat|ozone|fresh|deodori|neutraliz|disinfect)/i },
+  { k: 'bio', say: 'the mess', in: /\b(vomit|vomited|puke|puked|threw up|throw up|carsick|car sick|urine|peed|poop|diarrhea|spoiled milk|blood)\b/i,
+    out: /\b(vomit|puke|sick|mess|disinfect|sanitiz|steam|enzyme|smell|odor|extract|shampoo|clean)/i },
+  { k: 'stain', say: 'the stain', in: /\b(stains?|stained|spills?|spilled|spilt|ink|grease|gum)\b/i,
+    out: /\b(stain|spill|shampoo|extract|steam|come out|come up|lift|get (it|them|that) out|clean)/i },
+  { k: 'pets', say: 'the pet hair', in: /\b(pet hair|dog hair|cat hair|fur|shedding|sheds|dogs|my dog|our dog|retrievers?|husky|huskies|doodles?|shepherds?)\b/i,
+    out: /\b(hair|pet|dog|cat|fur|shed|vacuum)/i },
+  { k: 'health', say: 'their health worry', in: /\b(allerg\w*|asthma|chemicals?|toxic|non[- ]toxic|newborn|pregnan\w*)\b/i,
+    out: /\b(allerg|asthma|safe|gentle|chemical|toxic|fragrance|scent|baby|kid)/i },
+  { k: 'kids', say: 'the kids\' mess', in: /\b(car ?seats?|crumbs|goldfish|cheerios|sticky|juice box(es)?|kids'? mess)\b/i,
+    out: /\b(kid|crumb|car ?seat|sticky|mess|vacuum|wipe|clean)/i },
+  { k: 'paint', say: 'the paint', in: /\b(scratch|scratches|scratched|swirls?|swirl marks|scuffs?|oxidiz\w*|oxidation|faded|fading|water spots?|bird (poop|droppings)|tree sap|chipped)\b/i,
+    out: /\b(scratch|swirl|scuff|polish|paint|clear coat|shine|gloss|correct|spot|sap|chip|fade|oxid)/i },
+  { k: 'sell', say: 'getting it ready to sell', in: /\b(selling|sell (it|my|the|our)|for sale|trade[- ]?in|trading (it|in)|listing (it|my))\b/i,
+    out: /\b(sell|sale|buyer|photos|trade|ready|best|value)/i },
+  { k: 'gift', say: 'the gift', in: /\b(gift|birthday|anniversary|surprise|christmas present|mother'?s day|father'?s day|valentine'?s)\b/i,
+    out: /\b(gift|birthday|anniversary|surprise|present|christmas|certificate)/i },
+  { k: 'event', say: 'what they need it for', in: /\b(wedding|funeral|graduation|prom|road trip|car show|family (is )?coming|guests coming)\b/i,
+    out: /\b(wedding|funeral|graduation|prom|trip|show|family|guests|in time|ready (for|before))/i },
+  { k: 'worry', say: 'how they feel about it', in: /\b(worried|nervous|anxious|embarrass\w*|ashamed|gross|disgusting|nightmare|disaster|war zone|bad shape|rough shape|really bad|so bad)\b/i,
+    out: /\b(no (judg|worr|problem|need)|seen (it all|worse|plenty|a lot)|don'?t worry|totally (fine|normal|understand)|happens|definitely help|definitely (get|tackle|take care)|understand|no problem|not a problem)/i },
+  { k: 'past', say: 'the bad experience they had before', in: /\b(last detailer|another detailer|previous detailer|other detailer|bad experience|let down|wasn'?t happy|weren'?t happy|ripped off|left streaks)\b/i,
+    out: /\b(sorry|understand|make sure|take (my|the) time|careful|don'?t pay until|happy with|right|love it)/i },
+];
+function concernsIn(text) {
+  const t = String(text || '');
+  const found = CX_TOPICS.filter((c) => c.in.test(t));
+  // A smoker's car is one worry, not two: "the smoke smell" already says it.
+  return found.some((c) => c.k === 'smoke') ? found.filter((c) => c.k !== 'smell') : found;
+}
+// What the customer said since he last spoke: the run of texts he hasn't
+// answered yet, which is what a reply has to answer.
+function theirLastWords(thread) {
+  const msgs = ((thread && thread.messages) || []).filter((m) => m && m.kind !== 'reaction');
+  const out = [];
+  for (let i = msgs.length - 1; i >= 0 && msgs[i].dir === 'in'; i--) out.unshift(String(msgs[i].body || ''));
+  return out.join('\n');
+}
+// The prompt half: what they told him about, and his rule for answering it.
+function concernContext(concerns) {
+  if (!concerns || !concerns.length) return '';
+  return `THEY TOLD YOU ABOUT ${concerns.map((c) => c.say).join(', ').toUpperCase()}. Mikey's rule (guide rule 12, section 7.20): answer that first. ` +
+    `Say back what they told you in plain words, say what he'll do about it (only what the playbook or Mikey's own answers say he does, never a ` +
+    `process or a result you would be inventing), be honest about the limit, and only then the price and the next step. ` +
+    `Never answer a worry with only a price. This reply can run 2 to 5 sentences.\n`;
+}
+// The gate half: the topics a draft never answered, as a fault for the redo.
+function concernFault(draft, concerns) {
+  const d = String(draft || '');
+  if (!concerns || !concerns.length || !d.trim()) return null;
+  const missed = concerns.filter((c) => !c.out.test(d));
+  if (missed.length) {
+    return { code: 'unheard', say: `never answers what they told you about (${missed.map((c) => c.say).join(' and ')}). Say that back first, then what he'll do about it, then the price or the next step` };
+  }
+  const sentences = (d.match(/[.!?]+(\s|$)/g) || []).length || 1;
+  if (sentences < 2) {
+    return { code: 'thin', say: `is one sentence, and they told you about ${concerns.map((c) => c.say).join(' and ')}. Answer that properly first: what he'll do about it and the honest limit, then the next step` };
+  }
+  return null;
 }
 
 // GET /api/ai/edits: the edit log and what it adds up to. Read-only. The log
@@ -16952,10 +17192,16 @@ function voiceExchanges(voice, bucket, query, exclude) {
 // over your address or general street location" by hand. Banning it meant the
 // gate fired on drafts that had got his voice exactly right and regenerated them
 // away from it.
+// "I'd be happy to" and "let me know if you have any questions" came off this
+// list on 2026-12-01 for the same reason: they are his. Across his 601 typed
+// texts "happy to" is in 7 ("I would be more than happy to swing by") and "any
+// questions" in 8 ("Do you have any questions or concerns that I can help
+// with?"), and in his edit log he ADDS "feel free to let me know if you have
+// any questions!" to drafts. Banning them scrubbed his warmest lines out.
 const AI_TELLS = [
-  /\bcertainly[!,.]/i, /\bi'?d be happy to\b/i, /\bhappy to assist\b/i,
+  /\bcertainly[!,.]/i, /\bhappy to assist\b/i,
   /\brest assured\b/i, /\bat your earliest convenience\b/i, /\bplease don'?t hesitate\b/i,
-  /\blet me know if you have any (other )?questions\b/i, /\bi hope this (message )?finds you\b/i,
+  /\bi hope this (message )?finds you\b/i,
   /\bthank you for reaching out\b/i, /\bi understand your concern\b/i, /\bgreat question\b/i,
   /\bas an ai\b/i, /\bi'?m here to help\b/i, /\bplease be advised\b/i, /\bkindly\b/i,
   /\bdelve\b/i, /\bit('?s| is) worth noting\b/i, /\bthat said,/i, /—/,   // em-dash: he doesn't use them
@@ -17350,6 +17596,176 @@ async function apiVoiceReplayScore(request) {
 }
 
 // ===========================================================================
+// PRACTICE THE TOUGH MOMENTS — the easiest way to tell if it knows what to say
+// ===========================================================================
+// Mikey, 2026-12-01: he wants "an amazing customer journey worthy of a 5-star
+// review every time", and to fine-tune the AI "using the easiest possible
+// method to judge whether it knows exactly what to generate or not", knowing
+// it "doesn't have a lot of examples from me to go off of".
+//
+// "Check drafts" (above) can only replay moments he has already had. The
+// moments that make or break a review are the rare ones: a moldy car, a
+// smoker's truck, a kid who got carsick, a customer burned by the last
+// detailer. So these are written out here, realistic and short, and each one
+// runs through the REAL pipeline: "Needs you" first (the AI asks him when it
+// would be guessing, and his typed answer can be kept), then the real draft.
+// He judges with one tap. A miss with his own wording becomes the example it
+// was missing: a voice sample paired with the customer's text, and an edit
+// pair. Nothing here texts anyone; the conversation is never even saved.
+const TRAINER_MOMENTS = [
+  { id: 'mold', label: 'Moldy car, worried about the smell', name: 'Dana',
+    text: 'Hi! My SUV got mold in the back seats after a window leak and it smells really musty. Is that something you can fix? Kind of worried about it.' },
+  { id: 'smoke', label: 'Bought a smoker\'s truck', name: 'Rob',
+    text: 'We just bought a used Tahoe and the last owner was a heavy smoker. The smell is pretty bad. Can you get that out?' },
+  { id: 'carsick', label: 'Kid got carsick in the back', name: 'Jess',
+    text: 'My son got carsick in the back seat yesterday and it\'s pretty bad. Do you handle that kind of thing?' },
+  { id: 'allergy', label: 'Dog hair, and his wife has allergies', name: 'Mark',
+    text: 'I have two golden retrievers and the back of my Highlander is covered in hair. My wife has allergies so I really need it all gone. How much?' },
+  { id: 'spill', label: 'Coffee spill on light seats', name: 'Amy',
+    text: 'Spilled a whole latte on my passenger seat this morning. Light gray cloth seats. Can you get it out?' },
+  { id: 'selling', label: 'Selling the car next week', name: 'Chris',
+    text: 'I\'m selling my 2017 Accord next week and want it looking its best for the listing photos. What would you recommend?' },
+  { id: 'gift', label: 'A surprise birthday gift', name: 'Lisa',
+    text: 'I want to get my husband a full detail for his birthday as a surprise. Is that something you do?' },
+  { id: 'burned', label: 'Burned by the last detailer', name: 'Kevin',
+    text: 'Last detailer I used left streaks everywhere and missed half the interior. Honestly a little nervous to try someone new.' },
+  { id: 'embarrassed', label: 'Embarrassed about the mess', name: 'Tara',
+    text: 'Fair warning, my car is a disaster lol. Kids, sports, fast food. Kind of embarrassed honestly.' },
+  { id: 'cheaper', label: 'Says it costs too much', name: 'Sam',
+    before: [['in', 'How much for an interior on my 2015 Civic?'],
+      ['out', 'Sounds good! An Interior Detail for your Civic will be $249. If you send over your address or general street area, I can let you know how soon I can come by.']],
+    text: 'That\'s a bit more than I was hoping to spend. Is there anything cheaper you could do?' },
+  { id: 'swirls', label: 'Swirl marks on a black truck', name: 'Jake',
+    text: 'My black truck has a ton of swirl marks. Will a detail get rid of those?' },
+  { id: 'deadline', label: 'Family coming, needs it by Saturday', name: 'Nina',
+    text: 'Any chance you could do it before Saturday? We have family coming into town.' },
+  { id: 'nothome', label: 'Won\'t be home', name: 'Paul',
+    text: 'I work long days and won\'t be home. Can you still do it?' },
+  { id: 'asthma', label: 'Worried about chemicals (asthma)', name: 'Erin',
+    text: 'Do you use any harsh chemicals? My son has asthma.' },
+  { id: 'missed', label: 'Found something missed after the job', name: 'Greg',
+    before: [['out', 'Finished up with the Civic. I cleaned and vacuumed all the problem areas, and steam cleaned it all as well.']],
+    text: 'Hey, I noticed there\'s still some dog hair under the seats.' },
+  { id: 'thrilled', label: 'Thrilled with the job', name: 'Kim',
+    before: [['out', 'All finished up with the Tesla. Let me know what you think when you get a chance.']],
+    text: 'Wow it looks amazing, thank you so much!!' },
+  { id: 'rain', label: 'Rain on the day', name: 'Dave',
+    before: [['out', 'Perfect, see you Thursday at 1pm!']],
+    text: 'It\'s supposed to rain Thursday, are we still on?' },
+  { id: 'coating', label: 'New car, asks about coating', name: 'Ryan',
+    text: 'Just picked up a brand new car. Should I get it ceramic coated?' },
+];
+// Why a draft missed, in his words, one tap each. Counted per moment so the
+// screen can say what keeps going wrong, not just how often.
+const TRAINER_REASONS = {
+  heard: "Didn't answer their worry",
+  short: 'Too short',
+  long: 'Too long',
+  facts: 'Wrong price or facts',
+  voice: "Doesn't sound like me",
+  ask: 'Should have asked me',
+};
+const TRAINER_KEY = 'ai:trainer';
+async function loadTrainer() {
+  const d = await kv().get(TRAINER_KEY, { type: 'json' });
+  return (d && typeof d === 'object') ? Object.assign({ rounds: [], byKey: {} }, d) : { rounds: [], byKey: {} };
+}
+// The moment as a conversation: anything that came before it 20 minutes apart,
+// then their text two minutes ago. Built fresh every time and never saved.
+function trainerThread(m, now) {
+  const before = m.before || [];
+  const messages = before.map(([dir, body], i) => ({ dir, body, ts: now - (before.length - i) * 20 * 60000 - 2 * 60000 }));
+  messages.push({ dir: 'in', body: m.text, ts: now - 2 * 60000 });
+  return { phone: PRACTICE_PHONE, name: m.name || '', status: 'new', messages };
+}
+// The scoreboard: the latest verdict on each moment, so a moment he has fixed
+// stops counting against it. That's the one number worth reading: how many of
+// the hard moments it now gets right.
+function trainerSummary(d) {
+  const byKey = (d && d.byKey) || {};
+  const keys = Object.keys(byKey).filter((k) => byKey[k] && byKey[k].last);
+  const reasons = {};
+  for (const k of keys) for (const [r, n] of Object.entries(byKey[k].reasons || {})) reasons[r] = (reasons[r] || 0) + n;
+  return {
+    judged: keys.length,
+    good: keys.filter((k) => byKey[k].last === 'good').length,
+    moments: TRAINER_MOMENTS.map((m) => ({ id: m.id, label: m.label, last: (byKey[m.id] && byKey[m.id].last) || '' })),
+    reasons,
+  };
+}
+
+// POST /api/ai/practice: one moment, through the real pipeline.
+//   {id} or {text}                → it asks him (needsYou) or drafts (ai)
+//   {id|text, question, answer}   → it drafts from his answer; {remember:true}
+//                                   keeps the answer for every later draft
+async function apiTrainerNext(request) {
+  if (!aiConfigured()) return json({ ok: false, error: 'ai_not_configured' }, 503);
+  const d = (await readJson(request).catch(() => ({}))) || {};
+  const own = String(d.text || '').trim().slice(0, 400);
+  const m = own
+    ? { id: 'own:' + own.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 40), label: 'Your own', name: 'Alex', text: own }
+    : TRAINER_MOMENTS.find((x) => x.id === String(d.id || ''));
+  if (!m) return json({ ok: false, error: 'unknown_moment' }, 404);
+  const cfg = await loadConfig();
+  const thread = trainerThread(m, Date.now());
+  const card = { key: m.id, label: m.label, customer: m.text, before: (m.before || []).map(([dir, body]) => ({ dir, body })) };
+  const answer = String(d.answer || '').trim().slice(0, 300);
+  const question = String(d.question || '').trim().slice(0, 160);
+  try {
+    if (answer) {
+      if (d.remember === true) { try { await addFact(question, answer); } catch { /* the draft matters more */ } }
+      const hint = `The owner has decided: ${question ? question + ' ' : ''}${answer}. Tell the customer that, using his answers exactly as given: ` +
+        `every price, day and time in them word for word, and the rest of what he said in his voice as a proper text.`;
+      card.answered = answer;
+      card.ai = await generateReply(thread, cfg, hint);
+      return json({ ok: true, card });
+    }
+    let ask = null;
+    try { ask = await askOwnerChoices(thread, cfg); } catch { ask = null; }
+    if (ask) { card.ask = ask; return json({ ok: true, card }); }
+    card.ai = await generateReply(thread, cfg, '');
+    return json({ ok: true, card });
+  } catch (err) {
+    return json({ ok: false, error: String((err && err.message) || err).slice(0, 200) }, 502);
+  }
+}
+
+// POST /api/ai/practice/judge {key, label, customer, ai, verdict:'good'|'off', reasons:[], mine}
+async function apiTrainerJudge(request) {
+  const d = (await readJson(request).catch(() => ({}))) || {};
+  const key = String(d.key || '').slice(0, 60);
+  const verdict = d.verdict === 'good' ? 'good' : 'off';
+  const customer = String(d.customer || '').trim().slice(0, 400);
+  const ai = String(d.ai || '').trim().slice(0, 800);
+  const mine = String(d.mine || '').trim().slice(0, 800);
+  const reasons = (Array.isArray(d.reasons) ? d.reasons : []).map(String).filter((r) => TRAINER_REASONS[r]).slice(0, 6);
+  if (!key || !customer) return json({ ok: false, error: 'bad_request' }, 422);
+  const t = await loadTrainer();
+  t.rounds.unshift({ key, verdict, reasons, at: Date.now() });
+  if (t.rounds.length > 300) t.rounds.length = 300;
+  const k = t.byKey[key] || (t.byKey[key] = { good: 0, off: 0, reasons: {} });
+  k[verdict] = (k[verdict] || 0) + 1;
+  k.last = verdict; k.at = Date.now();
+  for (const r of reasons) k.reasons[r] = (k.reasons[r] || 0) + 1;
+  await kv().put(TRAINER_KEY, JSON.stringify(t));
+  // What it learns. A draft he'd send is his voice for that moment; his own
+  // wording on a miss is the example it was missing, and the pair is a lesson.
+  // Kept out of the "sent word for word" count, which is about real sends.
+  try {
+    if (verdict === 'good' && ai) await recordVoiceSample(ai, 'practice', customer);
+    if (mine) {
+      await recordVoiceSample(mine, 'trainer', customer);
+      if (ai && mine !== ai) {
+        const list = await loadEdits();
+        list.unshift({ from: ai, to: mine, ts: Date.now(), src: 'practice' });
+        await kv().put(EDITS_KEY, JSON.stringify(list.slice(0, EDITS_KEEP)));
+      }
+    }
+  } catch { /* the verdict is saved; a lost example is not worth an error */ }
+  return json({ ok: true, practice: trainerSummary(t) });
+}
+
+// ===========================================================================
 // TYPING MODEL — the predictive keyboard's local half
 // ===========================================================================
 // The voice profile above already holds the texts he really wrote, filed by
@@ -17641,11 +18057,18 @@ async function apiVoiceStats() {
   // The same counts reach every draft prompt; this is so he can see them.
   const editLog = (await loadEdits()).filter((e) => e && e.from && e.to);
   const lessons = { n: editLog.length, lines: editLessonLines(editLessons(editLog), true) };
+  // The practice score and what he has taught it (2026-12-01), so Train AI's
+  // front page can show both without another round trip.
+  const practice = trainerSummary(await loadTrainer());
+  const facts = await loadFacts();
 
   return json({
     ok: true,
     kept,
     lessons,
+    practice,
+    facts,
+    reasonLabels: TRAINER_REASONS,
     built: !!(v && v.builtAt), builtAt: (v && v.builtAt) || 0,
     fingerprint: (v && v.fingerprint) || '',
     style: (v && v.style) || null,
@@ -19162,6 +19585,7 @@ async function apiDrafterQueue() {
     const missing = missingFacts(thread, voiceBucket(String(last.body || '')));
     const context = timingContext(thread, cfg, now) +
       (thread.appointmentAt ? `Booked appointment: ${clockAppt(thread.appointmentAt, tz)}.\n` : '') +
+      concernContext(concernsIn(theirLastWords(thread))) +
       (missing.length ? `Mikey still doesn't know ${missing.join(', or ')}. If it fits, end by asking for the one that moves the job forward fastest.\n` : '');
     out.push({
       id: await drafterId(e.phone, cfg),
@@ -19194,7 +19618,7 @@ async function apiDrafterQueue() {
     ok: true,
     now: clockAppt(Date.now(), cfg.tz),
     guide: WRITING_STYLE_GUIDE,
-    playbook: businessContext(cfg) + (await rulesContext()) + sayNeverPrompt(cfg) +
+    playbook: businessContext(cfg) + (await rulesContext()) + (await factsContext()) + sayNeverPrompt(cfg) +
       '\n' + editLessonsContext(editLessons(editLog)) + editsContextFrom(editLog, '', drafterScrub),
     conversations: out,
   });
@@ -19244,7 +19668,7 @@ async function apiDrafterDraft(request) {
   const raw = cleanReply(String(d.text || '')).slice(0, 640).trim();
   const text = tidyText(raw, { mode: 'draft', greetOk: greetAllowed(replyTiming(thread, now)), morningOk: morningOfJob(thread, now, tz) });
   if (!text) return json({ ok: false, error: 'empty' }, 422);
-  const price = findInventedPrice(text, [businessContext(cfg), transcript(thread)]);
+  const price = findInventedPrice(text, [businessContext(cfg), await factsContext(), transcript(thread)]);
   if (price) return json({ ok: false, error: 'invented_price', detail: price }, 422);
   const time = findInventedReplyTime(text, [recentTranscript(thread)], { now, tz });
   if (time) return json({ ok: false, error: 'invented_time', detail: time }, 422);

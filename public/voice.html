@@ -215,6 +215,11 @@ body{margin:0}
 .gv-sug .opts button{height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--gv-line);color:var(--gv-ink);font-size:14px}
 .gv-sug .opts button:hover{background:var(--gv-soft)}
 .gv-sug .opts button[disabled]{opacity:.5}
+.gv-sug .nyown{flex-basis:100%;display:flex;gap:8px;padding:6px 0 0 24px}
+.gv-sug .nyown input{flex:1;min-width:0;height:36px;border:1px solid var(--gv-line);border-radius:18px;padding:0 14px;font-size:14px;background:transparent;color:var(--gv-ink)}
+.gv-sug .nyown button{height:36px;padding:0 16px;border-radius:18px;background:var(--gv-blue);color:#fff;font-size:14px}
+.gv-sug .nyown [disabled]{opacity:.5}
+.gv-sug .nyrem{flex-basis:100%;display:flex;align-items:center;gap:6px;padding:6px 0 2px 24px;font-size:13px;color:var(--gv-muted)}
 .gv-info{max-height:min(80vh,640px);overflow:auto}
 .gv-info h3{margin:16px 0 4px;font-size:12px;font-weight:500;color:var(--gv-muted);text-transform:uppercase;letter-spacing:.6px}
 .gv-info h3:first-of-type{margin-top:0}
@@ -1239,20 +1244,37 @@ function renderSug(t){
   if (!box) return hide();                                   // opted out: no box to fill
   if (ny && ny.question && last && last.dir === "in" && !(s && s.manual)) {
     if (S.sugGone === "n:" + ny.ts) return hide();
+    // Mikey, 2026-12-01: "give the option to write my own answer to the
+    // question to gain context". "Type my answer" is his answer to the QUESTION
+    // (the AI still writes the text from it); "Something else" is still there
+    // for when he'd rather write the whole text himself. "Remember this" keeps
+    // the answer for every later draft (Train AI lists them, and can drop one).
     var hq = ic("sparkle")+'<span class="t">'+esc(ny.question)+'</span>'+
       '<button class="ib" id="sugX" aria-label="Dismiss" title="Dismiss">'+ic("close")+'</button>'+
       '<div class="opts">'+(ny.options || []).map(function(o, i){ return '<button data-ny="'+i+'">'+esc(o)+'</button>'; }).join('')+
-      '<button data-ny="-1">Something else</button></div>';
+      '<button id="nyType">Type my answer</button>'+
+      '<button data-ny="-1">Something else</button></div>'+
+      '<label class="nyrem"><input type="checkbox" id="nyRem"> Remember this for next time</label>';
     if (bar._h === hq && !bar.hidden) return;
     bar.className = "gv-sug ny"; bar.innerHTML = hq; bar._h = hq; bar.hidden = false;
+    var rem = function(){ var r = el("nyRem"); return !!(r && r.checked); };
     el("sugX").onclick = function(){ dropSug(t.phone, "n:" + ny.ts, true); };
     bar.querySelectorAll("[data-ny]").forEach(function(b){
       b.onclick = function(){
         var i = +b.dataset.ny;
         if (i < 0) { dropSug(t.phone, "n:" + ny.ts, true); var m = el("msg"); if (m) m.focus(); return; }
-        answerNy(t.phone, ny.options[i]);
+        answerNy(t.phone, ny.options[i], rem());
       };
     });
+    el("nyType").onclick = function(){
+      var row = bar.querySelector(".opts"); if (!row) return;
+      row.outerHTML = '<div class="nyown"><input id="nyText" maxlength="300" placeholder="Your answer, in your words" autocomplete="off">'+
+        '<button id="nyGo">Use</button></div>';
+      var inp = el("nyText"), go = function(){ var v = inp.value.trim(); if (v) answerNy(t.phone, v, rem()); };
+      el("nyGo").onclick = go;
+      inp.onkeydown = function(e){ if (e.key === "Enter") { e.preventDefault(); go(); } };
+      inp.focus();
+    };
     return;
   }
   if (!(s && s.text && last && (last.dir === "in" || s.manual))) return hide();
@@ -1293,11 +1315,11 @@ function dropSug(phone, key, ny){
   var bar = el("sug"); if (bar) { bar.hidden = true; bar.innerHTML = ""; bar._h = ""; }
   A.post("/api/meta", ny ? { phone:phone, clearNeedsYou:true } : { phone:phone, clearSuggested:true });
 }
-function answerNy(phone, choice){
+function answerNy(phone, choice, remember){
   var bar = el("sug"); if (!bar) return;
-  bar.querySelectorAll("button").forEach(function(b){ b.disabled = true; });
+  bar.querySelectorAll("button, input").forEach(function(b){ b.disabled = true; });
   var q = bar.querySelector(".t"); if (q) q.textContent = 'Writing it with "' + choice + '"…';
-  A.post("/api/ai/answer", { phone:phone, choice:choice }).then(function(d){
+  A.post("/api/ai/answer", { phone:phone, choice:choice, remember:!!remember }).then(function(d){
     if (phone !== S.phone) return;
     if (d && d.ok && d.thread) { S.thread = d.thread; bar._h = ""; renderSug(S.thread); return; }
     if (d && d.ok && d.draft && S.thread) { S.thread.needsYou = null; S.thread.suggested = { text:d.draft, ts:Date.now(), by:d.by || "" }; bar._h = ""; renderSug(S.thread); return; }
