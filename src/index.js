@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-02·his-answers';
+const BUILD = '2026-12-02·wall-morning';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -878,6 +878,10 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/brief')          return apiBrief();
   // Rain check — the week's forecast read against the jobs on the books
   if (request.method === 'GET'  && pathname === '/api/weather/outlook') return apiWeatherOutlook(url);
+  // The wall screen: one read for everything it shows, one write for his setup.
+  if (request.method === 'GET'  && pathname === '/api/wall')           return apiWall();
+  if (request.method === 'POST' && pathname === '/api/wall')           return apiWallSave(request);
+  if ((request.method === 'GET' || request.method === 'POST') && pathname === '/api/wall/meditation') return apiWallMeditation(request, url);
 
   // Static assets (the dashboard at "/") are served by Cloudflare's asset
   // layer before the Worker, so anything reaching here is an unknown route.
@@ -27332,6 +27336,274 @@ async function apiWeatherOutlook(url) {
     // the widget says so and everything else on the screen still renders.
     return json({ ok: false, error: 'weather_unavailable', detail: String(e && e.message || e) });
   }
+}
+
+// ---------------------------------------------------------------------------
+// The wall screen (/wall.html)
+// ---------------------------------------------------------------------------
+// A Frameo photo frame on Mikey's bedroom wall (2026-12-02), sideways. He first
+// pictured a work board, then turned it personal the same day: "the first thing
+// I look at in the morning". So it shows the day's feast on the 1962 calendar
+// ("always do traditional 1962": he serves the Latin Mass) with a picture of the
+// saint, his meditation for the day, a morning offering, today's events off his
+// own calendar, the weather, his countdowns and only the texts he hasn't read.
+// From 9 PM to 5 AM it turns into a night page: night prayers and tomorrow.
+//
+// Everything comes from one call, /api/wall, so a frame refreshing every couple
+// of minutes costs a few KV reads. Its settings live under their own key,
+// 'wall', never in the main config: a bug in a picture frame must not be able
+// to break the dashboard's settings. The feast and its picture are fetched once
+// a day and kept in KV, so two outside services being down only blanks the
+// feast card, never the screen.
+
+const WALL_THEMES = ['church', 'night', 'huge', 'garage', 'dash', 'white', 'paper', 'ember'];
+const WALL_SECTIONS = ['feast', 'events', 'clock', 'weather', 'countdowns', 'texts', 'meditation',
+  'morning', 'rosary', 'nightprayer', 'tomorrow', 'todo', 'upcoming'];
+function wallDefault() {
+  return {
+    pages: [
+      { name: 'Morning', theme: 'church', s: ['feast', 'weather', 'events', 'countdowns', 'texts'] },
+      { name: 'Pray', theme: 'church', s: ['meditation', 'morning', 'rosary'] },
+      { name: 'Coming up', theme: 'church', s: ['upcoming', 'countdowns', 'todo'] },
+      { name: 'Night', theme: 'night', s: ['nightprayer', 'tomorrow'] },
+    ],
+    todo: [],
+    countdowns: [{ name: 'Christmas', date: '2026-12-25' }],
+    // Titles to keep off the screen. His routine (prayers and so on) is on the
+    // same calendar but marked free, which the feed already drops; this is the
+    // backstop if one isn't.
+    hide: [],
+    // 9 PM to 5 AM is the night page (Mikey, 2026-12-02: "start at 9:00 and run
+    // until 5:00"; 5 AM is the earliest he wakes). At 5 it goes back to page 1.
+    night: { mode: 'page', from: '21:00', to: '05:00' },
+  };
+}
+async function loadWall() {
+  let raw = null;
+  try { raw = await kv().get('wall', { type: 'json' }); } catch { raw = null; }
+  const d = wallDefault();
+  // The first version stored business pages and an 'off' night. Those are
+  // dropped on read rather than migrated, so nothing stored is rewritten until
+  // he saves his own setup from the frame.
+  if (!raw || !Array.isArray(raw.pages) || raw.pages.some((p) => !(p.s || []).every((k) => WALL_SECTIONS.includes(k)))) {
+    return Object.assign(d, raw && Array.isArray(raw.todo) ? { todo: raw.todo } : {});
+  }
+  return Object.assign(d, raw);
+}
+function wallHm(v, dflt) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : dflt; }
+function wallLine(v, n) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n); }
+// Only what the page can draw gets stored: known themes and sections, short
+// names, capped lists. It is read back on every refresh, so it stays small.
+function wallClean(data, cur) {
+  const out = Object.assign({}, cur);
+  if (Array.isArray(data.pages)) {
+    const pages = data.pages.slice(0, 10).map((p) => ({
+      name: wallLine(p && p.name, 24) || 'Page',
+      theme: WALL_THEMES.includes(p && p.theme) ? p.theme : 'church',
+      s: (Array.isArray(p && p.s) ? p.s : []).filter((k, i, a) => WALL_SECTIONS.includes(k) && a.indexOf(k) === i).slice(0, 8),
+    }));
+    if (pages.length) out.pages = pages;
+  }
+  if (Array.isArray(data.todo)) {
+    out.todo = data.todo.slice(0, 30).map((t) => ({ text: wallLine(t && t.text, 80), done: !!(t && t.done) })).filter((t) => t.text);
+  }
+  if (Array.isArray(data.countdowns)) {
+    out.countdowns = data.countdowns.slice(0, 8)
+      .map((c) => ({ name: wallLine(c && c.name, 30), date: /^\d{4}-\d{2}-\d{2}$/.test(String(c && c.date)) ? c.date : '' }))
+      .filter((c) => c.name && c.date);
+  }
+  if (Array.isArray(data.hide)) out.hide = data.hide.slice(0, 20).map((h) => wallLine(h, 40)).filter(Boolean);
+  if (data.night && typeof data.night === 'object') {
+    out.night = {
+      mode: ['page', 'off', 'none'].includes(data.night.mode) ? data.night.mode : 'page',
+      from: wallHm(data.night.from, '21:00'),
+      to: wallHm(data.night.to, '05:00'),
+    };
+  }
+  return out;
+}
+
+// The day on the 1962 Roman calendar, from Missale Meum (missalemeum.com), a
+// free 1962 missal whose calendar follows the 1960 rubrics (checked 2026-12-02:
+// Dec 2 St. Bibiana, Dec 3 St. Francis Xavier, Dec 8 the Immaculate
+// Conception). The year's calendar is one call, kept 30 days.
+const WALL_COLORS = { w: 'white', r: 'red', g: 'green', v: 'violet', b: 'black', p: 'rose' };
+// Today's and tomorrow's feast are looked up side by side, so the two share
+// one fetch of the year instead of racing each other to Missale Meum.
+const WALL_YEAR_P = {};
+function wallYear(year) {
+  if (!WALL_YEAR_P[year]) WALL_YEAR_P[year] = wallYearLoad(year).catch((e) => { delete WALL_YEAR_P[year]; throw e; });
+  return WALL_YEAR_P[year];
+}
+async function wallYearLoad(year) {
+  const key = 'wall:cal1962:' + year;
+  try { const hit = await kv().get(key, { type: 'json' }); if (hit && hit.length) return hit; } catch { /* refetch */ }
+  const res = await fetch('https://www.missalemeum.com/en/api/v5/calendar/' + year, { cf: { cacheTtl: 86400 } });
+  if (!res.ok) throw new Error('missal ' + res.status);
+  const list = (await res.json()).map((d) => ({ id: d.id, title: d.title, rank: d.rank, colors: d.colors || [],
+    comm: (d.commemorations || []).map((c) => c.title || c).filter(Boolean) }));
+  await kv().put(key, JSON.stringify(list), { expirationTtl: 30 * 86400 });
+  return list;
+}
+// A picture for the feast: the lead image of the saint's Wikipedia article,
+// which for a saint is nearly always an old painting. Looked up once per title
+// and kept. Ferias, Sundays and days of the season get no picture: the page
+// draws the season instead (an Advent wreath with this week's candles lit).
+function wallNeedsPicture(title) {
+  return !/^(feria|sunday|\w+ sunday|ember|vigil|saturday of our lady|\w+day (of|after|in)|.*octave)/i.test(String(title || '')) &&
+    !/(sunday|feria|week|ember)/i.test(String(title || ''));
+}
+async function wallPicture(title) {
+  if (!wallNeedsPicture(title)) return null;
+  const key = 'wall:img:' + title.toLowerCase().slice(0, 120);
+  try { const hit = await kv().get(key, { type: 'json' }); if (hit) return hit.src ? hit : null; } catch { /* look up */ }
+  let found = { src: '' };
+  try {
+    const q = title.replace(/^Ss?t\.\s+/i, 'Saint ').replace(/^SS\.\s+/i, 'Saints ').replace(/,.*$/, '');
+    const res = await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1' +
+      '&prop=pageimages|info&piprop=thumbnail&pithumbsize=800&inprop=url&gsrsearch=' + encodeURIComponent(q),
+      // Wikimedia asks automated callers to name themselves and a way to reach them.
+      { headers: { 'User-Agent': 'MikeyWallScreen/1.0 (https://texting.mikeysdetailingsnohomish.workers.dev/wall.html)' } });
+    if (!res.ok) throw new Error('wiki ' + res.status);
+    const pg = Object.values(((await res.json()).query || {}).pages || {})[0];
+    if (pg && pg.thumbnail && pg.thumbnail.source) found = { src: pg.thumbnail.source, page: pg.fullurl || '', name: pg.title || '' };
+  } catch {
+    // Refused or down: remember that for an hour, so a frame refreshing every
+    // two minutes doesn't keep knocking on a service that just said no.
+    await kv().put(key, JSON.stringify({ src: '' }), { expirationTtl: 3600 });
+    return null;
+  }
+  await kv().put(key, JSON.stringify(found), { expirationTtl: 180 * 86400 });
+  return found.src ? found : null;
+}
+// The Gospel reference for the day's Mass, so the card can say "Luke 21:25-33".
+async function wallGospel(date) {
+  const key = 'wall:gospel:' + date;
+  try { const hit = await kv().get(key); if (hit !== null) return hit; } catch { /* fetch */ }
+  let ref = '';
+  try {
+    const res = await fetch('https://www.missalemeum.com/en/api/v5/proper/' + date, { cf: { cacheTtl: 86400 } });
+    const p = (await res.json())[0] || {};
+    const ev = (p.sections || []).find((s) => s.id === 'Evangelium');
+    const first = ev && ev.body && ev.body[0] ? [].concat(ev.body[0]).join(' ') : '';
+    const m = first.match(/\*([^*]{3,40})\*/);
+    ref = m ? m[1].trim().replace(/\.$/, '') : '';
+  } catch { return ''; }
+  await kv().put(key, ref, { expirationTtl: 3 * 86400 });
+  return ref;
+}
+// First Sunday of Advent is the Sunday on or after Nov 27.
+function wallAdventWeek(date) {
+  const y = +date.slice(0, 4);
+  const a = new Date(Date.UTC(y, 10, 27));
+  a.setUTCDate(27 + ((7 - a.getUTCDay()) % 7));
+  const start = a.toISOString().slice(0, 10);
+  const xmas = y + '-12-25';
+  if (date < start || date >= xmas) return 0;
+  return Math.min(4, Math.floor((Date.parse(date + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / (7 * 86400000)) + 1);
+}
+async function wallFeast(date) {
+  let day = null;
+  try { day = (await wallYear(date.slice(0, 4))).find((d) => d.id === date) || null; } catch { day = null; }
+  if (!day) return { date, title: '', color: '', rank: 0, comm: [], advent: wallAdventWeek(date) };
+  const [img, gospel] = await Promise.all([wallPicture(day.title), wallGospel(date)]);
+  return { date, title: day.title, rank: day.rank, color: WALL_COLORS[day.colors[0]] || '', comm: day.comm.slice(0, 2),
+    img, gospel, advent: wallAdventWeek(date) };
+}
+
+// His meditation book, typed in from his photos a few weeks at a time. The
+// book is copyrighted and this repo is public, so the text lives in KV only,
+// one key per date, and is never written into the code or a test fixture.
+function wallMedKey(date) { return 'wall:med:' + date; }
+async function apiWallMeditation(request, url) {
+  if (request.method === 'GET') {
+    const date = url.searchParams.get('date');
+    if (date) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ ok: false, error: 'bad_date' }, 400);
+      return json({ ok: true, meditation: await kv().get(wallMedKey(date), { type: 'json' }) });
+    }
+    const keys = []; let cursor;
+    do { const r = await kv().list({ prefix: 'wall:med:', cursor }); keys.push(...r.keys.map((k) => k.name.slice(9))); cursor = r.list_complete ? null : r.cursor; } while (cursor);
+    return json({ ok: true, dates: keys.sort() });
+  }
+  const d = await readJson(request) || {};
+  const items = Array.isArray(d.items) ? d.items : [d];
+  const saved = [];
+  for (const it of items.slice(0, 62)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(it && it.date))) continue;
+    const med = { title: wallLine(it.title, 120), verse: String(it.verse || '').trim().slice(0, 600),
+      text: String(it.text || '').replace(/\r/g, '').trim().slice(0, 6000), prayer: String(it.prayer || '').trim().slice(0, 1500) };
+    if (!med.text) continue;
+    await kv().put(wallMedKey(it.date), JSON.stringify(med));
+    saved.push(it.date);
+  }
+  return json({ ok: true, saved });
+}
+
+// His own events, from the same secret iCal feed the booking page reads.
+// Events he marked free are already left out there, which is where his routine
+// lives; anything matching his hide list goes too.
+async function wallEvents(dates, hide) {
+  const cfg = await loadBookingConfig();
+  if (!(cfg.calendar && cfg.calendar.enabled && cfg.calendar.icalUrl)) return null;
+  let events;
+  try { events = await bkFetchCal(cfg.calendar.icalUrl); } catch { return null; }
+  const low = (hide || []).map((h) => h.toLowerCase());
+  const out = {};
+  for (const date of dates) {
+    out[date] = [];
+    for (const ev of events) {
+      const title = jdStr(ev.title, 120);
+      if (low.some((h) => title.toLowerCase().includes(h))) continue;
+      const iv = bkEventBusyOnDate(ev, date);
+      if (!iv) continue;
+      const allDay = iv.s <= 0 && iv.e >= 1440;
+      out[date].push({ title, allDay, start: allDay ? '' : bkMin2hm(iv.s), end: allDay ? '' : (iv.e >= 1440 ? '24:00' : bkMin2hm(iv.e)) });
+    }
+    out[date].sort((a, b) => (a.allDay ? '' : a.start).localeCompare(b.allDay ? '' : b.start));
+  }
+  return out;
+}
+
+async function apiWall() {
+  const cfg = await loadConfig();
+  const setup = await loadWall();
+  const today = jdToday(cfg);
+  const tomorrow = wxNextDay(today);
+  const dates = [today];
+  for (let i = 1; i < 14; i++) dates.push(wxNextDay(dates[i - 1]));
+
+  const [wx, feast, feastTomorrow, events, med] = await Promise.all([
+    fetchWeather(3).catch(() => null),
+    wallFeast(today).catch(() => null),
+    wallFeast(tomorrow).catch(() => null),
+    wallEvents(dates, setup.hide).catch(() => null),
+    kv().get(wallMedKey(today), { type: 'json' }).catch(() => null),
+  ]);
+
+  let weather = null;
+  if (wx && wx.daily) {
+    const at = (i) => ({ code: wx.daily.weather_code[i], desc: WX_TEXT[wx.daily.weather_code[i]] || '',
+      hi: wx.daily.temperature_2m_max[i], lo: wx.daily.temperature_2m_min[i], pop: wx.daily.precipitation_probability_max[i] || 0 });
+    weather = { now: wx.current ? Math.round(wx.current.temperature_2m) : null, nowCode: wx.current ? wx.current.weather_code : null,
+      today: at(0), tomorrow: at(1) };
+  }
+
+  // Only the texts he hasn't read, newest first. Reading one on the frame
+  // marks it read, the way his Voice screen does.
+  const rows = filedView(await loadIndex(), cfg, Date.now()).filter((r) => !r.archived && r.unread);
+  const texts = rows.sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0)).slice(0, 6)
+    .map((r) => ({ phone: r.phone, name: r.name || '', body: jdStr(r.lastBody, 140), ts: r.lastTs || 0 }));
+
+  return json({ ok: true, now: Date.now(), today, tomorrow, sun: jrSun(today), weather, feast, feastTomorrow,
+    events, meditation: med, texts, unread: rows.length, setup });
+}
+
+async function apiWallSave(request) {
+  const data = await readJson(request);
+  const next = wallClean(data || {}, await loadWall());
+  await kv().put('wall', JSON.stringify(next));
+  return json({ ok: true, setup: next });
 }
 
 async function buildBrief() {
