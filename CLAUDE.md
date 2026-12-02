@@ -164,8 +164,10 @@ counter showed 1 of his last 20 drafts sent word for word). Three pieces in
   knowledge, and each `CX_TOPICS` worry carries its question and limit
   (`tip`). Held by `test/cxplaybook.test.js`. **Not adopted, on purpose:** its
   "loose punctuation, sometimes lowercase" voice note (his Nov 27 grammar
-  decision wins) and its em dashes. **Waiting on his call:** "never Sultan"
-  and "never mention a Clean Club" contradict the live dashboard playbook.
+  decision wins) and its em dashes. **Overruled by him** (yes/no answers,
+  2026-12-02, saved as 39 kept facts in `ai:facts`): he DOES go to Sultan, the
+  Clean Club MAY be mentioned, he takes widespread mold and small vomit/urine
+  jobs (extra charge), uses ozone, and picks who gets a review ask.
 
 **Make them feel heard, and ask instead of guessing** (Mikey, 2026-12-01: never
 "yeah $330" to a customer worried about a moldy car's smell; "a customer
