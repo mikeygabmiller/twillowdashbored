@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-02·his-answers';
+const BUILD = '2026-12-02·his-own-words';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -3041,12 +3041,22 @@ function assistPickTarget(index, token) {
   return null;
 }
 
-// A bare yes or no answering the reply we wrote out in the alert. Kept tight on
-// purpose: anything with more in it is him telling us what to say instead, and
-// should go through the normal path rather than firing off a draft.
-const ASSIST_YES = /^(y|ya|yes+|yep|yeah|yup|ok|okay|k|sure|send|send it|send that|do it|go|go ahead|perfect|sounds good|looks good|that works|👍|👌|✅)[\s.!]*$/i;
+// A bare yes or no answering the reply we wrote out in the alert. Only the words
+// the alert itself tells him to use (YES / NO, the "Send it" button, "send it")
+// count. Everything else is his own answer and goes to the customer as typed.
+//
+// It used to also take "sounds good", "ok", "perfect", "sure", "yep", 👍 and the
+// like as a YES. Those are exactly what he texts customers, so on 2026-12-02 a
+// customer wrote "I'll be in a meeting, Joel will have my keys", he replied to
+// the alert "sounds good" meaning those two words, and the AI draft went out
+// instead, with a plan in it nobody had made ("Joel can meet me and I'll let him
+// know once I'm done"). The alert promises "type your own answer and that goes
+// to them"; a casual word swapping in a sentence he never read breaks that.
+const ASSIST_YES = /^(y|yes|send|send it|send that|send the draft|✅)[\s.!]*$/i;
 const ASSIST_CANCEL = /^(cancel|cancel it|cancel that|undo|nvm|nevermind|never mind|stop that|wait)[\s.!]*$/i;
-const ASSIST_NO = /^(n|no+|nope|nah|don'?t|don'?t send|do not send|no thanks|skip|skip it|scrap it|scrap that|delete|toss it|👎)[\s.!]*$/i;
+// Same rule the other way: "nope" or "no thanks" can be his answer to a customer,
+// so only the plain NO from the alert, or an unmistakable "don't send it", drops.
+const ASSIST_NO = /^(n|no|don'?t send|don'?t send it|do not send|skip it|scrap it|scrap that|toss it|👎)[\s.!]*$/i;
 
 // Which draft is he answering? An email reply is threaded to one customer's
 // alert, so it names itself. A text from his cell means the newest one still
