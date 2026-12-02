@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-01·cx-playbook';
+const BUILD = '2026-12-02·his-answers';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -15342,8 +15342,8 @@ const WRITING_STYLE_GUIDE = [
   "",
   "> Perfect, I come out to Sultan. How soon are you hoping to get your Tahoe done?",
   "",
-  "That yes was his to give. Sultan isn't one of the twelve Playbook towns, so a",
-  "stand-in asks Mikey before saying yes to it (section 9).",
+  "He does go to Sultan (his answer, Dec 2, 2026). For other towns outside the",
+  "twelve, a stand-in asks Mikey before saying yes (section 9).",
   "",
   "> Great! Could you let me know what year the RAV4s are? I'm real close by, [...] so coming out there should be easy.",
   "",
@@ -15503,8 +15503,10 @@ const WRITING_STYLE_GUIDE = [
   "> Thanks! You don't have to join anything. All you need is a Google account, which you might already have. I really appreciate it! [review link]",
   "",
   "**The rules for every review ask** (Mikey's Customer Experience Playbook, Dec",
-  "1, 2026, following Google's review policy and the FTC's review rule). Ask",
-  "every customer the same way, not only the ones who seem happy. Never ask for 5",
+  "1, 2026, following Google's review policy and the FTC's review rule). Mikey",
+  "picks who to ask, not every customer (his answer, Dec 2, 2026), but never",
+  "based on whether they seem happy, and the ask reads the same for everyone. A",
+  "reminder is a draft for him, never sent automatically. Never ask for 5",
   "stars, a rating or particular words; \"as long as it is 5 stars\" in his old",
   "text above is exactly what not to copy. Never offer anything for a review: no",
   "discount, no freebie, not even for \"an honest review\". One link, Google only.",
@@ -15706,7 +15708,8 @@ const WRITING_STYLE_GUIDE = [
   "  come back while water still gets in (the leak is a shop job, and saying so",
   "  is part of the service), reach mold inside seat foam, padding or the AC, or",
   "  call a car \"mold-free\" or \"safe\". Never sell ozone or any treatment as a",
-  "  cure. Widespread or hidden mold goes to Mikey: it may be beyond a detail.",
+  "  cure (he does use an ozone machine). He takes mold jobs, even when it's on",
+  "  the seats, carpet and headliner, and the limits above still apply.",
   "- **A musty or mystery smell, no mold in sight.** Ask where it's strongest,",
   "  and whether it's worse with the fan or AC on (that points at the AC, not",
   "  the seats). A detail can find and clean the source in the cabin. A smell",
@@ -15728,9 +15731,9 @@ const WRITING_STYLE_GUIDE = [
   "- **Smoke smell.** Smoke residue is on every surface, the headliner included.",
   "  It can improve a lot after years of smoking, but never promise \"you'll never",
   "  know\". Ask if there's a sale deadline.",
-  "- **Vomit, urine and other bodily fluids.** A small, contained spill is Mikey's",
-  "  call alone: don't accept or turn it down in a draft, ask him. Anything",
-  "  widespread is beyond a detail, and he says so plainly.",
+  "- **Vomit, urine and other bodily fluids.** He takes small, contained",
+  "  cleanups, and they cost extra. He sets that amount, so never name a number.",
+  "  Anything bigger is his call: ask him.",
   "- **Selling the car.** Ask when it's listed. Focus where buyers look: the",
   "  smell when the door opens, the driver's seat, the glass. Never promise a",
   "  sale price, or that a detail hides damage.",
@@ -15823,8 +15826,8 @@ const WRITING_STYLE_GUIDE = [
   "  for texting.)",
   "- **Area:** the towns in the Playbook: Snohomish, Lake Stevens, Everett, Monroe,",
   "  Mill Creek, Marysville, Bothell, Duvall, Mukilteo, Woodinville, Granite Falls",
-  "  and Arlington. Lynnwood and Edmonds are a kind no. Anywhere else, Mikey",
-  "  decides.",
+  "  and Arlington, plus Sultan. Lynnwood and Edmonds are a kind no. Anywhere",
+  "  else, Mikey decides. There is never a travel fee.",
   "- **Touch-ups:** he offers to come back and touch up anything for free. He has",
   "  put it as \"within the next 3 weeks.\"",
   "- **Helpers:** sometimes a helper works with him. Then \"we\" is fine for the",
