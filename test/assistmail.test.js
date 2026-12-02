@@ -551,20 +551,23 @@ check('and a reply that opens with "On" still sends', assistOutboundBlocked('On 
 check('the cut and the guard read the same pattern, so they cannot drift apart again',
   (SRC.match(/ASSIST_ATTRIB/g) || []).length >= 3, true);
 
-console.log('\n=== only YES sends the draft; his casual words go to the customer as typed ===');
+console.log('\n=== only the word SEND sends the draft; everything else is his own answer ===');
 // 2026-12-02: he answered an alert with "sounds good" meaning those two words, and
-// the AI draft went out instead, with a plan in it he never made. The alert says
-// "type your own answer and that goes to them", so only the words it names for
-// the draft may stand in for it.
+// the AI draft went out instead, with a plan in it he never made. Then: "make the
+// only way to send it the word send." So SEND is the one word, and even "yes"
+// goes to the customer as his own answer.
 const YN = {};
 // eslint-disable-next-line no-new-func
 new Function('YN', ['ASSIST_YES', 'ASSIST_NO'].map(liftConst).join('\n') + 'YN.yes = ASSIST_YES; YN.no = ASSIST_NO;')(YN);
-for (const w of ['yes', 'YES', 'Yes.', 'y', 'send', 'send it', 'Send it!', 'send that', '✅']) {
+for (const w of ['send', 'SEND', 'Send', 'send.', 'Send!', 'send ']) {
   check(`"${w}" sends the written-out draft`, YN.yes.test(w), true);
 }
-for (const w of ['sounds good', 'Sounds good!', 'ok', 'okay', 'k', 'perfect', 'sure', 'yep', 'yeah', 'yup',
-  'looks good', 'that works', 'go ahead', 'do it', '👍', '👌']) {
-  check(`"${w}" is his own answer, not a YES`, YN.yes.test(w) || YN.no.test(w), false);
+for (const w of ['yes', 'YES', 'y', 'send it', 'send that', '✅', 'sounds good', 'Sounds good!', 'ok', 'okay', 'k',
+  'perfect', 'sure', 'yep', 'yeah', 'yup', 'looks good', 'that works', 'go ahead', 'do it', '👍', '👌', 'sending now', 'send me the address']) {
+  check(`"${w}" never sends the AI draft`, YN.yes.test(w), false);
+}
+for (const w of ['sounds good', 'yes', 'ok', 'perfect', '👍']) {
+  check(`"${w}" is not swallowed as a NO either`, YN.no.test(w), false);
 }
 for (const w of ['no', 'NO', 'n', "don't send", 'do not send', 'skip it', 'scrap it', '👎']) {
   check(`"${w}" drops the draft`, YN.no.test(w), true);

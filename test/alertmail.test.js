@@ -88,20 +88,22 @@ check('the plain-text part still leads with the marker', alert.text.startsWith(A
 check('the plain-text part still carries the ref', alert.text.includes(`[ref:${PHONE}]`), true);
 
 console.log('\n=== a reply quoting this alert still parses ===');
-// What Gmail sends back when he types YES above the quoted alert.
-const quoted = `YES\n\nOn Fri, Aug 7, 2026 at 9:58 AM Mikeys Dashboard <alerts@example.com> wrote:\n> ${alert.text.replace(/\n/g, '\n> ')}`;
+// What Gmail sends back when he types SEND above the quoted alert.
+const quoted = `SEND\n\nOn Fri, Aug 7, 2026 at 9:58 AM Mikeys Dashboard <alerts@example.com> wrote:\n> ${alert.text.replace(/\n/g, '\n> ')}`;
 check('the ref is found in the quoted reply', assistRefPhone(quoted), PHONE);
-check('only what he typed survives the strip', assistStripQuoted(quoted), 'YES');
-check('and it reads as a yes', ASSIST_YES.test(assistStripQuoted(quoted).toLowerCase()), true);
+check('only what he typed survives the strip', assistStripQuoted(quoted), 'SEND');
+check('and it reads as a SEND', ASSIST_YES.test(assistStripQuoted(quoted).toLowerCase()), true);
 
 console.log('\n=== the one-tap buttons compose a real reply ===');
 const btn = alert.html.match(/href="mailto:([^"]+)"/);
 check('a mailto button is offered', !!btn, true);
 const composed = decodeURIComponent((btn[1].split('body=')[1] || '').replace(/&amp;/g, '&'));
-check('the button body is a bare YES plus the ref', composed, `YES\n\n[ref:${PHONE}]`);
+check('the button body is a bare SEND plus the ref', composed, `SEND\n\n[ref:${PHONE}]`);
 check('the ref routes it', assistRefPhone(composed), PHONE);
-check('and the ref is stripped back off before it is read as an answer', assistStripQuoted(composed), 'YES');
-check('so the button answers exactly like typing YES', ASSIST_YES.test(assistStripQuoted(composed).toLowerCase()), true);
+check('and the ref is stripped back off before it is read as an answer', assistStripQuoted(composed), 'SEND');
+check('so the button answers exactly like typing SEND', ASSIST_YES.test(assistStripQuoted(composed).toLowerCase()), true);
+
+check('the alert tells him to reply SEND, never YES', /Reply <b>SEND<\/b>|<b>SEND<\/b> sends it|<b>SEND<\/b> or <b>NO<\/b>/.test(alert.html) && !/<b>YES<\/b>/.test(alert.html), true);
 
 console.log('\n=== what he sees first is what they said ===');
 check('their words are in the shout block', /font-weight:800[^<]*">&ldquo;Thank you!/.test(alert.html.replace(/\s+/g, ' ')), true);
