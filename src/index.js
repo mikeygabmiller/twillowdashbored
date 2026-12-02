@@ -878,6 +878,9 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/brief')          return apiBrief();
   // Rain check — the week's forecast read against the jobs on the books
   if (request.method === 'GET'  && pathname === '/api/weather/outlook') return apiWeatherOutlook(url);
+  // The wall screen: one read for everything it shows, one write for his setup.
+  if (request.method === 'GET'  && pathname === '/api/wall')           return apiWall();
+  if (request.method === 'POST' && pathname === '/api/wall')           return apiWallSave(request);
 
   // Static assets (the dashboard at "/") are served by Cloudflare's asset
   // layer before the Worker, so anything reaching here is an unknown route.
@@ -27332,6 +27335,127 @@ async function apiWeatherOutlook(url) {
     // the widget says so and everything else on the screen still renders.
     return json({ ok: false, error: 'weather_unavailable', detail: String(e && e.message || e) });
   }
+}
+
+// ---------------------------------------------------------------------------
+// The wall screen (/wall.html)
+// ---------------------------------------------------------------------------
+// A Frameo photo frame on Mikey's bedroom wall (2026-12-02), sideways, dark,
+// "huge and simple". It shows swipe pages he sets up himself: each page has a
+// theme and a list of sections. He picked the week as the main thing, plus
+// texts, weather, sunset, drive time and a to-do list (questionnaire answers,
+// same day). Everything it shows comes from one call, /api/wall, so a frame
+// refreshing every couple of minutes costs a handful of KV reads, not one per
+// thread. Its own settings live under their own key, 'wall', and never touch
+// the main config doc: a bug in a picture frame must not be able to break the
+// dashboard's settings.
+
+// Minutes by road from his home to the centre of each town (OSRM, no traffic),
+// from the Google Ads area work (mikeysite reports/2026-10-16-muse-ads-locations.md).
+// A city table instead of geocoding each address on purpose: a customer's street
+// address never leaves the dashboard for a third-party routing service, and the
+// screen only has to say "about 20 minutes", not navigate.
+const WALL_DRIVE_MIN = {
+  'monroe': 14, 'snohomish': 14, 'lake stevens': 20, 'everett': 24, 'duvall': 28,
+  'marysville': 29, 'granite falls': 30, 'woodinville': 31, 'bothell': 34,
+  'mukilteo': 35, 'mill creek': 36, 'arlington': 42, 'sultan': 25,
+};
+const WALL_THEMES = ['huge', 'garage', 'dash', 'white', 'paper', 'ember'];
+const WALL_SECTIONS = ['week', 'next', 'texts', 'clock', 'weather', 'sunset', 'drive', 'todo', 'requests', 'opening', 'money'];
+function wallDefault() {
+  return {
+    pages: [
+      { name: 'This week', theme: 'huge', s: ['week', 'weather', 'sunset', 'drive', 'todo'] },
+      { name: 'Next job', theme: 'huge', s: ['next', 'weather', 'sunset', 'todo'] },
+      { name: 'Texts', theme: 'huge', s: ['texts'] },
+      { name: 'Business', theme: 'huge', s: ['requests', 'opening', 'money', 'todo'] },
+      { name: 'Clock', theme: 'huge', s: ['clock', 'weather', 'drive', 'sunset'] },
+    ],
+    todo: [],
+    // Bedroom: screen fully off overnight was the recommendation, he can pick dim.
+    night: { mode: 'off', from: '22:00', to: '06:00' },
+  };
+}
+async function loadWall() {
+  let raw = null;
+  try { raw = await kv().get('wall', { type: 'json' }); } catch { raw = null; }
+  return Object.assign(wallDefault(), raw || {});
+}
+function wallHm(v, dflt) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : dflt; }
+// Only what the page can draw gets stored: known themes and sections, short
+// names, a capped list. The page is his, but the stored copy is read back on
+// every refresh, so it is kept small and boring.
+function wallClean(data, cur) {
+  const out = Object.assign({}, cur);
+  if (Array.isArray(data.pages)) {
+    const pages = data.pages.slice(0, 10).map((p) => ({
+      name: String((p && p.name) || 'Page').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Page',
+      theme: WALL_THEMES.includes(p && p.theme) ? p.theme : 'huge',
+      s: (Array.isArray(p && p.s) ? p.s : []).filter((k, i, a) => WALL_SECTIONS.includes(k) && a.indexOf(k) === i).slice(0, 8),
+    }));
+    if (pages.length) out.pages = pages;
+  }
+  if (Array.isArray(data.todo)) {
+    out.todo = data.todo.slice(0, 30).map((t) => ({
+      text: String((t && t.text) || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+      done: !!(t && t.done),
+    })).filter((t) => t.text);
+  }
+  if (data.night && typeof data.night === 'object') {
+    out.night = {
+      mode: ['off', 'dim', 'none'].includes(data.night.mode) ? data.night.mode : 'off',
+      from: wallHm(data.night.from, '22:00'),
+      to: wallHm(data.night.to, '06:00'),
+    };
+  }
+  return out;
+}
+function wallDrive(city) { return WALL_DRIVE_MIN[String(city || '').trim().toLowerCase()] || null; }
+
+async function apiWall() {
+  const cfg = await loadConfig();
+  const today = jdToday(cfg);
+  // The week, with the forecast on it when the forecast answers. When it
+  // doesn't, the jobs still show: a wall that goes blank because a weather
+  // service hiccuped is worse than one with no rain warnings for an hour.
+  let days = null, weather = true;
+  try { days = (await buildOutlook(7)).days; } catch { days = null; }
+  if (!days) {
+    weather = false;
+    let to = today;
+    for (let i = 0; i < 6; i++) to = wxNextDay(to);
+    const jobs = await outlookJobs(cfg, today, to);
+    days = [];
+    for (let d = today, i = 0; i < 7; i++, d = wxNextDay(d)) {
+      const mine = jobs.filter((j) => j.date === d).sort((a, b) => String(a.slot).localeCompare(String(b.slot)));
+      days.push({ date: d, dow: d === today ? 'Today' : wxDow(d, WX_DOW_SHORT),
+        jobs: mine.map((j) => ({ id: j.id, name: j.name, phone: j.phone, slot: j.slot, city: j.city, service: j.service, price: j.price, pending: j.pending, rainRisk: 0 })),
+        booked: mine.reduce((s, j) => s + (j.price || 0), 0) });
+    }
+  }
+  const week = days.filter((d) => d.date >= today).map((d) => Object.assign({}, d, {
+    jobs: (d.jobs || []).map((j) => Object.assign({}, j, { service: bkTextService(j.service || ''), driveMin: wallDrive(j.city) })),
+  }));
+
+  const now = Date.now();
+  const rows = filedView(await loadIndex(), cfg, now).filter((r) => !r.archived);
+  const unread = rows.filter((r) => r.unread).length;
+  // Held website requests: a time someone picked that he hasn't confirmed or
+  // texted yet (2026-11-13 rule: nothing texts them until he does).
+  const requests = (await loadBookings())
+    .filter((b) => b.status === 'pending' && (b.date || '') >= today)
+    .sort((a, b) => (a.apptAt || 0) - (b.apptAt || 0))
+    .slice(0, 6)
+    .map((b) => ({ name: b.name || '', service: bkTextService(b.serviceName || ''), price: b.estimate || b.base || 0, date: b.date || '', slot: b.slot || '', city: b.city || '' }));
+
+  return json({ ok: true, today, now, sun: jrSun(today), week, weather, unread, requests, setup: await loadWall() });
+}
+
+async function apiWallSave(request) {
+  const data = await readJson(request);
+  const next = wallClean(data || {}, await loadWall());
+  await kv().put('wall', JSON.stringify(next));
+  return json({ ok: true, setup: next });
 }
 
 async function buildBrief() {

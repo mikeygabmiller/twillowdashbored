@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Wall</title>
+<!--
+  The wall screen: a Frameo photo frame on Mikey's bedroom wall (2026-12-02),
+  1280x800 sideways, running this page full screen in a kiosk browser.
+
+  Written for an OLD browser on purpose. A cheap frame may ship a WebView from
+  years ago, so this page uses ES5 only (var, function, no arrows, no template
+  strings, no ?. or ??), flexbox instead of grid, and margins instead of flex
+  gap. Fonts are system fonts: the frame may be offline when it boots, and a
+  missing web font must not leave the screen blank.
+
+  Sizes are in rem, and the root size is set from the screen width (1rem = 16px
+  at 1280 wide), so the same page fills the frame whatever density its browser
+  reports.
+
+  He sets it up himself: swipe pages, each with a theme and a list of sections
+  (his picks from the questionnaire: week, texts, weather, sunset, drive time,
+  to-do; plus next job, clock, requests, next opening, money to choose from).
+  The setup is saved on the server (/api/wall), not in the frame, so a factory
+  reset of the frame loses nothing.
+-->
+<style>
+html{font-size:1.25vw}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+.track{height:100%;white-space:nowrap;-webkit-transition:-webkit-transform .45s ease;transition:transform .45s ease}
+.pg{display:inline-block;vertical-align:top;white-space:normal;width:100vw;height:100%;background:var(--bg);color:var(--ink);font-family:var(--f);position:relative;overflow:hidden}
+.pg.paper{background-image:repeating-linear-gradient(transparent 0,transparent 2.45rem,var(--line) 2.45rem,var(--line) 2.5rem)}
+.top{height:5.25rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 2.1rem;border-bottom:1px solid var(--line)}
+.top h2{font-weight:900;font-size:2.75rem;letter-spacing:-.02em}
+.top .r{display:-webkit-flex;display:flex;-webkit-align-items:baseline;align-items:baseline}
+.top .date{font-weight:700;font-size:1.5rem;color:var(--dim);margin-right:1.5rem}
+.top .ck{font-weight:900;font-size:2.9rem}
+.gear{margin-left:1.5rem;background:transparent;border:0;color:var(--dim);font-size:1.6rem;width:3rem;height:3rem;line-height:3rem;text-align:center}
+.body{position:absolute;top:5.25rem;left:0;right:0;bottom:0;padding:1.25rem 1.4rem 2.2rem 1.9rem;display:-webkit-flex;display:flex}
+.main{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+.main>.c{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
+.main>.c+.c{margin-top:.9rem}
+.side{width:20.6rem;margin-left:.9rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
+.side>.c{-webkit-flex:none;flex:none}
+.side>.c+.c{margin-top:.75rem}
+.side>.c.grow{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
+.tiles{-webkit-flex:1 1 0;flex:1 1 0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-.5rem;-webkit-align-content:stretch;align-content:stretch}
+.tiles>.c{margin:.5rem;-webkit-flex:1 1 20rem;flex:1 1 20rem}
+.c{background:var(--card);border-radius:var(--r);padding:.9rem 1rem;overflow:hidden;position:relative}
+.lab{font-weight:700;font-size:1.06rem;color:var(--dim);margin-bottom:.35rem}
+.big{font-weight:900;font-size:2.25rem;line-height:1;letter-spacing:-.02em}
+.tiles .big{font-size:4rem}.tiles .lab{font-size:1.4rem}.tiles .sub{font-size:1.5rem}
+.tiles .clockv{font-size:9rem;line-height:.9}
+.sub{font-weight:700;font-size:1.12rem;line-height:1.3;opacity:.85;margin-top:.35rem}
+.acc{color:var(--acc)}.warn{color:var(--warn);font-weight:800}
+.week{background:none;padding:0;display:-webkit-flex;display:flex}
+.day{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;border-radius:var(--r);padding:.75rem;background:var(--card);border:.125rem solid transparent;overflow:hidden}
+.day+.day{margin-left:.75rem}
+.day.today{border-color:var(--acc)}
+.dh{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:baseline;align-items:baseline;font-weight:900;font-size:1.75rem;margin-bottom:.6rem}
+.dh span{font-size:1.25rem;color:var(--dim)}
+.today .dh b{color:var(--acc)}
+.job{background:var(--card2);border-radius:var(--r);padding:.75rem;margin-bottom:.6rem}
+.job .t{font-weight:900;font-size:2.1rem;line-height:1;letter-spacing:-.02em}
+.job .t small{font-size:1.1rem;margin-left:.2rem}
+.job .n{font-weight:800;font-size:1.35rem;line-height:1.15;margin-top:.2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .s{font-weight:600;font-size:1.05rem;line-height:1.25;opacity:.85}
+.job .p{font-weight:800;font-size:1.3rem;color:var(--acc)}
+.tag{font-weight:800;font-size:.95rem;color:var(--warn)}
+.open{border:.125rem dashed var(--line);border-radius:var(--r);padding:1rem .75rem;font-weight:800;font-size:1.3rem;color:var(--dim)}
+.todo ul{list-style:none}
+.todo li{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;font-weight:700;font-size:1.2rem;padding:.4rem 0}
+.tiles .todo li{font-size:1.6rem}
+.todo li i{-webkit-flex:none;flex:none;width:1.75rem;height:1.75rem;border-radius:.5rem;border:.16rem solid var(--dim);margin-right:.75rem;text-align:center;line-height:1.4rem;font-style:normal;font-weight:900;color:var(--bg)}
+.todo li.done{opacity:.45;text-decoration:line-through}
+.todo li.done i{background:var(--acc);border-color:var(--acc)}
+.todo .add{display:-webkit-flex;display:flex;margin-top:.4rem}
+.todo .add input{-webkit-flex:1;flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:var(--r);padding:.5rem .6rem;font-size:1.1rem;color:var(--ink)}
+.btn{background:var(--acc);color:var(--onacc);border:0;border-radius:var(--r);font-weight:900;font-size:1.4rem;padding:.8rem 1.2rem}
+.btn.sm{font-size:1.1rem;padding:.5rem .8rem;margin-left:.5rem}
+.btn.ghost{background:var(--card2);color:var(--ink)}
+.hero{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:1.6rem 1.9rem}
+.hero .l{-webkit-flex:1.3 1 0;flex:1.3 1 0;min-width:0}
+.hero .f{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;margin-left:1.25rem}
+.hero .huge{font-weight:900;font-size:7.5rem;line-height:.95;letter-spacing:-.04em}
+.hero .huge small{font-size:3rem}
+.hero .n{font-weight:900;font-size:2.75rem;line-height:1.05;margin-top:.6rem}
+.hero .s{font-weight:700;font-size:1.6rem;opacity:.85;margin-top:.35rem}
+.hero .p{font-weight:900;font-size:2.5rem;color:var(--acc);margin-top:.5rem}
+.hero .fact{background:var(--card2);border-radius:var(--r);padding:.9rem 1rem;font-weight:800;font-size:1.5rem;margin-bottom:.75rem}
+.hero .fact small{display:block;font-size:1rem;color:var(--dim);font-weight:700}
+.hero .acts{margin-top:1.1rem}
+.texts{display:-webkit-flex;display:flex;padding:0}
+.tl{width:20rem;border-right:1px solid var(--line);padding:.6rem;overflow:hidden}
+.ti{display:block;width:100%;background:transparent;border:0;text-align:left;border-radius:var(--r);padding:.75rem;color:var(--ink)}
+.ti.sel{background:var(--card2)}
+.ti b{display:block;font-weight:800;font-size:1.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ti b em{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:var(--acc);margin-left:.5rem}
+.ti span{display:block;color:var(--dim);font-weight:600;font-size:1rem;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+.chat header{padding:1rem 1.4rem .6rem;border-bottom:1px solid var(--line);font-weight:900;font-size:1.75rem}
+.msgs{-webkit-flex:1 1 0;flex:1 1 0;min-height:0;overflow:hidden;padding:1rem 1.4rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end}
+.m{max-width:72%;font-weight:600;font-size:1.3rem;line-height:1.35;padding:.6rem .95rem;border-radius:1rem;background:var(--card2);margin-top:.6rem;-webkit-align-self:flex-start;align-self:flex-start;white-space:pre-wrap;word-wrap:break-word}
+.m.me{-webkit-align-self:flex-end;align-self:flex-end;background:var(--acc);color:var(--onacc)}
+.qr{padding:0 1.4rem .4rem}
+.qr button{background:var(--card2);border:1px solid var(--line);border-radius:2rem;font-weight:700;font-size:1.05rem;padding:.5rem .9rem;margin:0 .4rem .4rem 0;color:var(--ink)}
+.send{display:-webkit-flex;display:flex;padding:.4rem 1.4rem 1.1rem}
+.send input{-webkit-flex:1;flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);font-weight:600;font-size:1.3rem;padding:.75rem .9rem;color:var(--ink)}
+.empty{color:var(--dim);font-weight:700;font-size:1.3rem;padding:1rem}
+.dots{position:fixed;left:0;right:0;bottom:.5rem;text-align:center;pointer-events:none;z-index:3}
+.dots i{display:inline-block;width:.75rem;height:.75rem;border-radius:.4rem;background:#888;opacity:.45;margin:0 .3rem;-webkit-transition:width .3s;transition:width .3s}
+.dots i.on{opacity:1;background:#fff;width:1.9rem;box-shadow:0 0 0 .1rem rgba(0,0,0,.45)}
+.toast{position:fixed;left:50%;bottom:2.2rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:800;font-size:1.25rem;padding:.75rem 1.25rem;border-radius:.75rem;z-index:20;display:none;white-space:nowrap}
+.ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;display:none}
+.ov.on{display:block}
+#night{background:#000}
+#night.dim{background:rgba(0,0,0,.78)}
+#night p{position:absolute;left:0;right:0;top:45%;text-align:center;color:#222;font-weight:700;font-size:1.4rem}
+#login,#setup{background:#0b0b0d;color:#fff;overflow:auto;padding:2rem 2.5rem}
+#login h1,#setup h1{font-size:2.4rem;font-weight:900;margin-bottom:1rem}
+#login input{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.9rem 1rem;font-size:1.6rem;width:24rem;color:#fff}
+.ob{background:#202026;border:1px solid #3a3a42;border-radius:.6rem;font-weight:700;font-size:1.15rem;padding:.65rem .95rem;margin:0 .45rem .45rem 0;color:#fff}
+.ob.on{border-color:#ff2a35;background:#2a1214}
+.ob.red{background:#ff2a35;border-color:#ff2a35}
+.row{margin-bottom:1rem}
+.row .k{display:block;color:#9a9aa3;font-size:1rem;font-weight:700;margin-bottom:.4rem}
+.sw{display:inline-block;width:1.1rem;height:1.1rem;border-radius:.3rem;vertical-align:-.15rem;margin-right:.4rem;border:1px solid rgba(255,255,255,.3)}
+#setup input.name{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.6rem .8rem;font-size:1.2rem;width:18rem;color:#fff}
+#setup select{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.5rem;font-size:1.2rem;color:#fff}
+.err{color:#ffb020;font-weight:700;font-size:1.2rem;margin-top:.8rem}
+</style>
+</head>
+<body>
+<div class="track" id="track"></div>
+<div class="dots" id="dots"></div>
+<div class="toast" id="toast"></div>
+<div class="ov" id="night"><p>Tap to wake</p></div>
+<div class="ov" id="login">
+  <h1>Wall screen</h1>
+  <p style="font-size:1.3rem;color:#9a9aa3;margin-bottom:1rem">Your dashboard password, once. The frame stays signed in.</p>
+  <input id="pw" type="password" autocomplete="current-password"> <button class="ob red" id="pwgo" type="button">Sign in</button>
+  <div class="err" id="pwerr"></div>
+</div>
+<div class="ov" id="setup"></div>
+
+<script>
+(function(){
+'use strict';
+var THEMES={
+ huge:{n:'Huge black and red',bg:'#000',ink:'#fff',dim:'#9a9aa3',card:'#121214',card2:'#1d1d21',line:'#2a2a30',acc:'#ff2a35',onacc:'#fff',warn:'#ffb020',f:'Roboto,Arial,sans-serif',r:'1rem'},
+ garage:{n:'Garage yellow',bg:'#0d0d0d',ink:'#f4f4f4',dim:'#a3a3a3',card:'#1a1a1a',card2:'#262626',line:'#333',acc:'#ffd400',onacc:'#000',warn:'#ff7a1a',f:'"Roboto Condensed","Arial Narrow",Arial,sans-serif',r:'.25rem'},
+ dash:{n:'Night dash',bg:'#05070d',ink:'#d6ecff',dim:'#7f97b3',card:'#0c1322',card2:'#13203a',line:'#1d2c48',acc:'#33d1ff',onacc:'#001018',warn:'#ffb020',f:'Roboto,Arial,sans-serif',r:'.75rem'},
+ white:{n:'Clean white',bg:'#fff',ink:'#111',dim:'#666',card:'#f2f2f4',card2:'#e6e6ea',line:'#dcdce1',acc:'#d4151f',onacc:'#fff',warn:'#b45309',f:'Roboto,Arial,sans-serif',r:'.9rem'},
+ paper:{n:'Paper planner',bg:'#f6f1e7',ink:'#2b2a27',dim:'#7a7468',card:'#fffdf7',card2:'#f1ead9',line:'#e3dccb',acc:'#2f6fd6',onacc:'#fff',warn:'#c2410c',f:'"Comic Sans MS","Comic Neue",cursive,sans-serif',r:'.4rem'},
+ ember:{n:'All red',bg:'#a3000a',ink:'#fff',dim:'#ffc9cc',card:'#8a0009',card2:'#73000a',line:'#c2101b',acc:'#fff',onacc:'#a3000a',warn:'#ffe066',f:'"Roboto Condensed","Arial Narrow",Arial,sans-serif',r:'.6rem'}
+};
+var SECTIONS={week:['Week',1],next:['Next job, big',1],texts:['Texts',1],clock:['Clock',0],weather:['Weather',0],sunset:['Sunset',0],drive:['Drive time',0],todo:['To-do',0],requests:['Website requests',0],opening:['Next opening',0],money:['Money booked',0]};
+var QUICK=["I'll know for sure by EOD tomorrow.","Any chance you can send a photo?","On my way!"];
+var W=null,SET=null,cur=0,threads=[],phone='',chat=null,opening=null,wakeUntil=0,editing=0;
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(t){var el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){el.style.display='none'},2600)}
+function api(path,body){
+  var o={credentials:'same-origin',headers:{'Content-Type':'application/json'}};
+  if(body){o.method='POST';o.body=JSON.stringify(body)}
+  return fetch(path,o).then(function(r){if(r.status===401){showLogin();throw new Error('signed out')}return r.json()});
+}
+function h12(hm){if(!hm)return['',''];var p=hm.split(':'),h=+p[0];return[(h%12||12)+':'+p[1],h<12?'AM':'PM']}
+function minToTime(m){var h=Math.floor(m/60),mm=m%60;return(h%12||12)+':'+(mm<10?'0':'')+mm+' '+(h<12?'AM':'PM')}
+function nowMin(){var d=new Date();return d.getHours()*60+d.getMinutes()}
+function clock(){var d=new Date();return(d.getHours()%12||12)+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
+var DOW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function today(){var d=new Date();return DOW[d.getDay()].slice(0,3)+', '+MON[d.getMonth()]+' '+d.getDate()}
+function dayNum(date){return +String(date).slice(8,10)}
+function money(n){return '$'+Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+function shortName(n){var p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p[p.length-1].charAt(0)+'.':(p[0]||'Someone')}
+
+// The next job: the first one today that hasn't started yet, else the first
+// on a later day. A job that started under 30 minutes ago still counts as
+// "next" so the screen doesn't flip away while he's pulling up.
+function nextJob(){
+  if(!W)return null;var t=W.today,nm=nowMin();
+  for(var i=0;i<W.week.length;i++){var d=W.week[i];
+    for(var k=0;k<d.jobs.length;k++){var j=d.jobs[k];
+      if(d.date>t)return{job:j,day:d};
+      if(d.date===t){var p=(j.slot||'0:0').split(':');if(+p[0]*60+(+p[1])>nm-30)return{job:j,day:d}}
+    }}
+  return null;
+}
+
+var R={
+ week:function(){
+  // Sundays he never works and Mondays are off "for now": an empty one is
+  // left out so the five days he does work get the width. One with a job on
+  // it still shows, because a job is a job.
+  var days=[];for(var i=0;i<W.week.length;i++){var d=W.week[i],wd=new Date(d.date+'T12:00:00').getDay();if(d.jobs.length||(wd!==0&&wd!==1))days.push(d)}
+  days=days.slice(0,6);
+  return '<div class="c week">'+days.map(function(d){
+   return '<div class="day'+(d.date===W.today?' today':'')+'"><div class="dh"><b>'+esc(d.date===W.today?'Today':d.dow)+'</b><span>'+dayNum(d.date)+'</span></div>'+
+    (d.jobs.length?d.jobs.map(function(j){var t=h12(j.slot);
+     return '<div class="job"><div class="t">'+esc(t[0])+'<small>'+t[1]+'</small></div><div class="n">'+esc(shortName(j.name))+'</div><div class="s">'+esc(j.service||'')+(j.city?'<br>'+esc(j.city):'')+'</div>'+(j.price?'<div class="p">'+money(j.price)+'</div>':'')+
+      (j.pending?'<div class="tag">Not confirmed yet</div>':'')+(j.rainRisk>=50?'<div class="tag">Rain '+j.rainRisk+'%</div>':'')+'</div>'}).join('')
+     :'<div class="open">Open</div>')+'</div>'}).join('')+'</div>';
+ },
+ next:function(){
+  var n=nextJob();if(!n)return '<div class="c hero"><div class="l"><div class="lab">Next job</div><div class="n">Nothing booked this week</div></div></div>';
+  var j=n.job,t=h12(j.slot),p=(j.slot||'0:0').split(':'),start=+p[0]*60+(+p[1]);
+  var when=n.day.date===W.today?(start>nowMin()?'in '+Math.floor((start-nowMin())/60)+' h '+((start-nowMin())%60)+' min':'now'):n.day.dow;
+  var facts='';
+  if(j.driveMin)facts+='<div class="fact"><small>Drive from home</small>About '+j.driveMin+' min'+(n.day.date===W.today?', leave by '+minToTime(start-j.driveMin-10):'')+'</div>';
+  if(n.day.desc)facts+='<div class="fact"><small>Weather that day</small>'+esc(n.day.desc)+(n.day.hi!=null?', '+Math.round(n.day.hi)+'°':'')+(n.day.pop?', '+n.day.pop+'% rain':'')+'</div>';
+  if(n.day.date===W.today&&W.sun)facts+='<div class="fact"><small>Sunset</small>'+minToTime(W.sun.set)+'</div>';
+  return '<div class="c hero"><div class="l"><div class="lab">Next job, '+esc(when)+'</div><div class="huge">'+esc(t[0])+'<small> '+t[1]+'</small></div><div class="n">'+esc(shortName(j.name))+'</div><div class="s">'+esc([j.service,j.city].filter(Boolean).join(', '))+'</div>'+(j.price?'<div class="p">'+money(j.price)+'</div>':'')+
+   (j.phone?'<div class="acts"><button class="btn" type="button" data-text="'+esc(j.phone)+'">Text '+esc(shortName(j.name).split(' ')[0])+'</button></div>':'')+'</div><div class="f">'+facts+'</div></div>';
+ },
+ texts:function(){
+  var list=threads.length?threads.slice(0,8).map(function(r){return '<button type="button" class="ti'+(r.phone===phone?' sel':'')+'" data-th="'+esc(r.phone)+'"><b>'+esc(r.name||r.phone)+(r.unread?'<em></em>':'')+'</b><span>'+esc(r.lastBody||'')+'</span></button>'}).join(''):'<div class="empty">Loading texts...</div>';
+  var c;
+  if(!chat)c='<div class="chat"><div class="empty">Tap a conversation.</div></div>';
+  else{var ms=(chat.messages||[]).filter(function(m){return m.body}).slice(-6);
+   c='<div class="chat"><header>'+esc(chat.name||chat.phone)+'</header><div class="msgs">'+ms.map(function(m){return '<div class="m'+(m.dir==='out'?' me':'')+'">'+esc(m.body)+'</div>'}).join('')+'</div>'+
+    '<div class="qr">'+QUICK.map(function(q){return '<button type="button" data-qr="'+esc(q)+'">'+esc(q)+'</button>'}).join('')+'</div>'+
+    '<form class="send" data-send><input id="msg" placeholder="Type a text" autocomplete="off"><button class="btn sm" type="submit">Send</button></form></div>'}
+  return '<div class="c texts"><div class="tl">'+list+'</div>'+c+'</div>';
+ },
+ clock:function(){return '<div class="c"><div class="lab">'+esc(today())+'</div><div class="big clockv">'+clock()+'</div></div>'},
+ weather:function(){
+  if(!W.weather)return '<div class="c"><div class="lab">Weather</div><div class="sub">Forecast not answering right now</div></div>';
+  var d=W.week[0],n=nextJob(),risky=null;
+  for(var i=0;i<W.week.length&&!risky;i++)for(var k=0;k<W.week[i].jobs.length;k++)if(W.week[i].jobs[k].rainRisk>=50){risky={d:W.week[i],j:W.week[i].jobs[k]};break}
+  return '<div class="c"><div class="lab">Today</div><div class="big">'+(d.hi!=null?Math.round(d.hi)+'° ':'')+esc(d.desc||'')+'</div><div class="sub">'+(d.pop||0)+'% chance of rain</div>'+
+   (risky?'<div class="sub warn">Rain '+risky.j.rainRisk+'% for '+esc(shortName(risky.j.name))+', '+esc(risky.d.dow)+'</div>':'')+'</div>';
+ },
+ sunset:function(){
+  if(!W.sun)return '';var left=W.sun.set-nowMin();
+  return '<div class="c"><div class="lab">Sunset today</div><div class="big">'+minToTime(W.sun.set)+'</div><div class="sub">'+(left>0?Math.floor(left/60)+' h '+(left%60)+' min of light left':'Dark now')+'</div></div>';
+ },
+ drive:function(){
+  var n=nextJob();if(!n||!n.job.driveMin)return '<div class="c"><div class="lab">Drive to next job</div><div class="sub">'+(n?'No town on it':'No job coming up')+'</div></div>';
+  return '<div class="c"><div class="lab">Drive to next job</div><div class="big">'+n.job.driveMin+' min</div><div class="sub">'+esc(n.job.city)+', from home</div></div>';
+ },
+ todo:function(){
+  var t=SET.todo||[];
+  return '<div class="c todo grow"><div class="lab">To-do</div><ul>'+t.map(function(x,i){return '<li data-td="'+i+'" class="'+(x.done?'done':'')+'"><i>'+(x.done?'✓':'')+'</i>'+esc(x.text)+'</li>'}).join('')+'</ul>'+
+   '<form class="add" data-todo><input id="todoin" placeholder="Add a to-do" maxlength="80" autocomplete="off"><button class="btn sm" type="submit">Add</button>'+(t.some(function(x){return x.done})?'<button class="btn sm ghost" type="button" data-clear>Clear done</button>':'')+'</form></div>';
+ },
+ requests:function(){
+  var r=W.requests||[];
+  return '<div class="c"><div class="lab">Website requests to answer</div><div class="big acc">'+r.length+'</div><div class="sub">'+r.slice(0,3).map(function(b){return esc(shortName(b.name))+', '+esc(b.service)+(b.price?' '+money(b.price):'')}).join('<br>')+'</div></div>';
+ },
+ opening:function(){
+  var o=opening&&opening[0];
+  return '<div class="c"><div class="lab">Website\'s next opening</div><div class="big">'+(o?esc(o.label)+'</div><div class="sub">'+esc(o.time)+' (Full Detail, sedan)':'...</div><div class="sub">Checking')+'</div></div>';
+ },
+ money:function(){
+  var s=0,n=0;for(var i=0;i<W.week.length;i++){for(var k=0;k<W.week[i].jobs.length;k++){s+=W.week[i].jobs[k].price||0;n++}}
+  return '<div class="c"><div class="lab">Booked, next 7 days</div><div class="big acc">'+money(s)+'</div><div class="sub">'+n+' job'+(n===1?'':'s')+'</div></div>';
+ }
+};
+
+function pageHtml(p,i){
+  var t=THEMES[p.theme]||THEMES.huge;
+  var vars='--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--card2:'+t.card2+';--line:'+t.line+';--acc:'+t.acc+';--onacc:'+t.onacc+';--warn:'+t.warn+';--f:'+t.f+';--r:'+t.r;
+  var wide=[],small=[];(p.s||[]).forEach(function(k){if(!SECTIONS[k])return;(SECTIONS[k][1]?wide:small).push(k)});
+  var body;
+  if(!W)body='<div class="body"><div class="c" style="flex:1"><div class="big">Loading...</div></div></div>';
+  else if(!wide.length&&!small.length)body='<div class="body"><div class="c" style="flex:1"><div class="big">Empty page. Tap the gear to add sections.</div></div></div>';
+  else if(wide.length)body='<div class="body"><div class="main">'+wide.map(function(k){return R[k]()}).join('')+'</div>'+(small.length?'<div class="side">'+small.map(function(k){return R[k]()}).join('')+'</div>':'')+'</div>';
+  else body='<div class="body"><div class="tiles">'+small.map(function(k){return R[k]()}).join('')+'</div></div>';
+  return '<section class="pg '+p.theme+'" style="'+vars+'"><div class="top"><h2>'+esc(p.name)+'</h2><div class="r"><span class="date">'+esc(today())+'</span><span class="ck">'+clock()+'</span><button class="gear" type="button" data-setup aria-label="Set up">⚙</button></div></div>'+body+'</section>';
+}
+
+function draw(){
+  if(!SET)return;
+  // Don't redraw under his thumb while he's typing: the refresh would wipe the box.
+  var a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.value)return;
+  $('track').innerHTML=SET.pages.map(pageHtml).join('');
+  $('dots').innerHTML=SET.pages.map(function(_,i){return '<i class="'+(i===cur?'on':'')+'"></i>'}).join('');
+  move(false);
+}
+function move(anim){
+  var tr=$('track');if(!anim){tr.style.transition='none';tr.style.webkitTransition='none'}
+  var x='translateX('+(-cur*100)+'vw)';tr.style.transform=x;tr.style.webkitTransform=x;
+  if(!anim)setTimeout(function(){tr.style.transition='';tr.style.webkitTransition=''},30);
+  var ds=$('dots').children;for(var i=0;i<ds.length;i++)ds[i].className=i===cur?'on':'';
+  try{localStorage.setItem('wall-page',String(cur))}catch(e){}
+  if(pageHas('texts'))loadThreads();
+  if(pageHas('opening')&&!opening)loadOpening();
+}
+function pageHas(k){var p=SET&&SET.pages[cur];return !!(p&&p.s.indexOf(k)>=0)}
+function go(i){if(!SET)return;cur=Math.max(0,Math.min(SET.pages.length-1,i));move(true)}
+
+// Swipe: a sideways drag of a fifth of the screen turns the page. Done by hand,
+// not with CSS scroll-snap, because an old WebView may not have scroll-snap.
+var sx=0,sy=0,st=0;
+document.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now()},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(editing)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.abs(dx)>window.innerWidth/5&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-st<800){go(cur+(dx<0?1:-1))}
+},{passive:true});
+document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+
+document.addEventListener('click',function(e){
+  wakeUntil=Date.now()+120000;var el=e.target;
+  while(el&&el!==document.body){
+    if(el.hasAttribute&&el.hasAttribute('data-setup')){openSetup();return}
+    if(el.getAttribute&&el.getAttribute('data-th')){openThread(el.getAttribute('data-th'));return}
+    if(el.getAttribute&&el.getAttribute('data-text')){var ph=el.getAttribute('data-text');for(var i=0;i<SET.pages.length;i++)if(SET.pages[i].s.indexOf('texts')>=0){cur=i;move(true);openThread(ph,'On my way!');return}toast('Add a Texts section to a page first');return}
+    if(el.getAttribute&&el.getAttribute('data-qr')){var m=$('msg');if(m){m.value=el.getAttribute('data-qr');m.focus()}return}
+    if(el.getAttribute&&el.getAttribute('data-td')!=null&&el.tagName==='LI'){var k=+el.getAttribute('data-td');SET.todo[k].done=!SET.todo[k].done;saveTodo();return}
+    if(el.hasAttribute&&el.hasAttribute('data-clear')){SET.todo=SET.todo.filter(function(x){return !x.done});saveTodo();return}
+    el=el.parentNode;
+  }
+});
+document.addEventListener('submit',function(e){
+  e.preventDefault();var f=e.target;
+  if(f.hasAttribute('data-todo')){var v=$('todoin').value.trim();if(!v)return;SET.todo.push({text:v,done:false});$('todoin').value='';$('todoin').blur();saveTodo();return}
+  if(f.hasAttribute('data-send')){
+    var b=$('msg').value.trim();if(!b||!chat)return;
+    // He typed it and tapped Send: this is his own text, the same as sending
+    // from his phone. Nothing on this screen ever sends on its own.
+    var to=chat.phone;$('msg').value='';$('msg').blur();
+    api('/api/send',{phone:to,body:b}).then(function(r){
+      if(!r.ok){toast('Not sent: '+(r.error||'try again'));return}
+      toast('Sent');api('/api/read',{phone:to}).catch(function(){});openThread(to);
+    }).catch(function(){toast('Not sent, no connection')});
+  }
+});
+function saveTodo(){draw();api('/api/wall',{todo:SET.todo}).then(function(r){if(r.ok)SET.todo=r.setup.todo}).catch(function(){toast('To-do not saved, no connection')})}
+
+function loadThreads(){api('/api/threads').then(function(r){if(!r.ok)return;threads=(r.threads||[]).filter(function(t){return !t.archived});draw()}).catch(function(){})}
+function openThread(ph,prefill){
+  phone=ph;
+  // Opening a chat here marks it read, the way his Voice screen does.
+  api('/api/thread?phone='+encodeURIComponent(ph)).then(function(r){
+    var t=r.thread||r;chat={phone:ph,name:t.name||'',messages:t.messages||[]};
+    for(var i=0;i<threads.length;i++)if(threads[i].phone===ph)threads[i].unread=0;
+    draw();if(prefill){var m=$('msg');if(m)m.value=prefill}
+  }).catch(function(){toast('Could not open that chat')});
+}
+function loadOpening(){fetch('/api/next-openings?service=full&size=sedan').then(function(r){return r.json()}).then(function(r){opening=(r&&r.openings)||[];draw()}).catch(function(){})}
+
+function load(){
+  api('/api/wall').then(function(r){
+    if(!r.ok)return;W=r;if(!editing)SET=r.setup;
+    if(cur>=SET.pages.length)cur=0;
+    draw();if(pageHas('texts'))loadThreads();if(pageHas('opening'))loadOpening();
+  }).catch(function(){});
+}
+
+// Night: off (black) or dim between his hours. A web page can't switch the
+// backlight off; for that, the kiosk app's own screen schedule does it.
+function inNight(){
+  var n=SET&&SET.night;if(!n||n.mode==='none')return false;
+  var f=n.from.split(':'),t=n.to.split(':'),a=+f[0]*60+(+f[1]),b=+t[0]*60+(+t[1]),m=nowMin();
+  return a<b?(m>=a&&m<b):(m>=a||m<b);
+}
+function tick(){
+  var c=document.querySelectorAll('.ck,.clockv');for(var i=0;i<c.length;i++)c[i].textContent=clock();
+  var ng=$('night'),on=inNight()&&Date.now()>wakeUntil&&!editing;
+  ng.className='ov'+(on?' on':'')+(on&&SET.night.mode==='dim'?' dim':'');
+}
+$('night').addEventListener('click',function(){wakeUntil=Date.now()+120000;tick()});
+
+function showLogin(){$('login').className='ov on';setTimeout(function(){$('pw').focus()},50)}
+$('pwgo').addEventListener('click',function(){
+  fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})})
+  .then(function(r){return r.json()}).then(function(r){
+    if(r.ok&&r.role==='owner'){$('login').className='ov';$('pw').value='';load()}
+    else $('pwerr').textContent=r.error==='locked'?'Too many tries. Wait a few minutes.':'Wrong password.';
+  }).catch(function(){$('pwerr').textContent='No connection.'});
+});
+
+// Setup, on the frame itself. Big buttons, one page at a time.
+var ep=0;
+function openSetup(){editing=1;ep=cur;drawSetup();$('setup').className='ov on'}
+function drawSetup(){
+  var P=SET.pages,p=P[ep],n=SET.night;
+  var hours=[];for(var h=0;h<24;h++)hours.push((h<10?'0':'')+h+':00');
+  function sel(id,v){return '<select id="'+id+'">'+hours.map(function(x){return '<option'+(x===v?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'}
+  $('setup').innerHTML='<h1>Set up your wall</h1>'+
+   '<div class="row"><span class="k">Pages (tap one to change it)</span>'+P.map(function(x,i){return '<button class="ob'+(i===ep?' on':'')+'" data-ep="'+i+'">'+(i+1)+'. '+esc(x.name)+'</button>'}).join('')+(P.length<10?'<button class="ob" data-add>+ Add page</button>':'')+'</div>'+
+   '<div class="row"><span class="k">Page name</span><input class="name" id="pname" maxlength="24" value="'+esc(p.name)+'"></div>'+
+   '<div class="row"><span class="k">Theme</span>'+Object.keys(THEMES).map(function(k){var t=THEMES[k];return '<button class="ob'+(p.theme===k?' on':'')+'" data-theme="'+k+'"><span class="sw" style="background:'+t.bg+';border-color:'+t.acc+';box-shadow:inset -.55rem 0 0 '+t.acc+'"></span>'+t.n+'</button>'}).join('')+'</div>'+
+   '<div class="row"><span class="k">Sections, in the order you tap them. Big ones fill the left, small ones stack on the right. Up to 8.</span>'+Object.keys(SECTIONS).map(function(k){return '<button class="ob'+(p.s.indexOf(k)>=0?' on':'')+'" data-sec="'+k+'">'+SECTIONS[k][0]+(SECTIONS[k][1]?' (big)':'')+'</button>'}).join('')+'</div>'+
+   '<div class="row"><button class="ob" data-mv="-1">Move page left</button><button class="ob" data-mv="1">Move page right</button>'+(P.length>1?'<button class="ob" data-del>Delete page</button>':'')+'</div>'+
+   '<div class="row"><span class="k">At night</span>'+[['off','Screen black'],['dim','Dim'],['none','Same as day']].map(function(m){return '<button class="ob'+(n.mode===m[0]?' on':'')+'" data-night="'+m[0]+'">'+m[1]+'</button>'}).join('')+' from '+sel('nf',n.from)+' to '+sel('nt',n.to)+'</div>'+
+   '<div class="row"><button class="ob red" data-done>Save and close</button><button class="ob" data-cancel>Cancel</button></div><div class="err" id="serr"></div>';
+}
+$('setup').addEventListener('click',function(e){
+  var b=e.target;while(b&&b.tagName!=='BUTTON'&&b!==this)b=b.parentNode;if(!b||b===this)return;
+  var P=SET.pages,p=P[ep];
+  if(b.getAttribute('data-ep')!=null)ep=+b.getAttribute('data-ep');
+  else if(b.hasAttribute('data-add')){P.push({name:'New page',theme:'huge',s:['clock','weather']});ep=P.length-1}
+  else if(b.getAttribute('data-theme'))p.theme=b.getAttribute('data-theme');
+  else if(b.getAttribute('data-sec')){var k=b.getAttribute('data-sec'),i=p.s.indexOf(k);if(i>=0)p.s.splice(i,1);else if(p.s.length<8)p.s.push(k)}
+  else if(b.getAttribute('data-mv')){var j=ep+(+b.getAttribute('data-mv'));if(j<0||j>=P.length)return;var x=P[ep];P[ep]=P[j];P[j]=x;ep=j}
+  else if(b.hasAttribute('data-del')){P.splice(ep,1);ep=Math.min(ep,P.length-1)}
+  else if(b.getAttribute('data-night'))SET.night.mode=b.getAttribute('data-night');
+  else if(b.hasAttribute('data-cancel')){editing=0;$('setup').className='ov';load();return}
+  else if(b.hasAttribute('data-done')){
+    SET.night.from=$('nf').value;SET.night.to=$('nt').value;
+    api('/api/wall',{pages:SET.pages,night:SET.night}).then(function(r){
+      if(!r.ok){$('serr').textContent='Not saved. Try again.';return}
+      SET=r.setup;editing=0;$('setup').className='ov';cur=Math.min(ep,SET.pages.length-1);draw();toast('Saved');
+    }).catch(function(){$('serr').textContent='Not saved, no connection.'});return;
+  }
+  drawSetup();
+});
+$('setup').addEventListener('input',function(e){if(e.target.id==='pname')SET.pages[ep].name=e.target.value});
+
+try{cur=+localStorage.getItem('wall-page')||0}catch(e){cur=0}
+load();
+setInterval(load,120000);
+setInterval(tick,15000);
+setInterval(function(){if(pageHas('texts')&&!editing)loadThreads()},60000);
+})();
+</script>
+</body>
+</html>
