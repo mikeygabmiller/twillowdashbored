@@ -606,7 +606,18 @@ function soundOn(){
     var started=Date.now();audio._r=setInterval(function(){if(audio)audio.volume=Math.min(1,0.15+(Date.now()-started)/60000*0.85)},2000);
   }catch(e){}
 }
-function soundOff(){if(audio){clearInterval(audio._r);try{audio.pause()}catch(e){}audio=null}}
+function soundOff(){if(audio){clearInterval(audio._r);clearTimeout(audio._t);try{audio.pause()}catch(e){}audio=null}}
+// A sound test, from setup. Tapping a sound plays it for four seconds at full
+// volume, so he can hear it and set the frame's volume. A tap always lets a
+// page play sound, though, so that alone can't prove the alarm will sound on
+// its own at 6 AM: "Test in 1 minute" rings it with no tap, the real test.
+function preview(kind){
+  if(ring)return;soundOff();
+  try{audio=new Audio(wav(kind));audio.volume=1;
+    var p=audio.play();if(p&&p.catch)p.catch(function(){toast('No sound. Check the frame volume.')});
+    audio._t=setTimeout(soundOff,4000);
+  }catch(e){toast('This screen cannot play sound')}
+}
 function ringNow(label){
   ring={at:Date.now()};snoozeAt=0;
   var f=W&&W.feast,ft=f&&f.title&&!/^Feria/i.test(f.title)?f.title:'';
@@ -667,7 +678,8 @@ function drawSetup(){
    '<div class="row"><span class="k">Alarm · leave a day empty for none</span>'+[1,2,3,4,5,6,0].map(function(i){return '<label class="al"><small>'+DAY3[i]+'</small><input type="time" data-al="'+i+'" value="'+esc(SET.alarm.days[i])+'"></label>'}).join('')+
    '<div style="margin-top:.4rem"><button class="ob" data-alcopy>Copy Monday to Tue to Fri</button><button class="ob" data-alclear>Clear all</button></div>'+
    '<div style="margin-top:.4rem">'+[['bells','Bells'],['chime','Chime'],['beep','Beep']].map(function(x){return '<button class="ob'+(SET.alarm.sound===x[0]?' on':'')+'" data-snd="'+x[0]+'">'+x[1]+'</button>'}).join('')+
-   '<button class="ob'+(SET.alarm.sunrise?' on':'')+'" data-sun>Sunrise glow first</button><button class="ob" data-snz>Snooze '+SET.alarm.snooze+' min</button><button class="ob" data-altest>Test it</button></div></div>'+
+   '<button class="ob'+(SET.alarm.sunrise?' on':'')+'" data-sun>Sunrise glow first</button><button class="ob" data-snz>Snooze '+SET.alarm.snooze+' min</button><button class="ob" data-altest>Test it now</button><button class="ob" data-alsoon>Test in 1 minute</button></div>'+
+   '<div class="sub" style="margin-top:.4rem;font-size:.95rem;color:#8f8a95">Tap a sound to hear it. Test in 1 minute checks it rings on its own: save, then don\'t touch the screen.</div></div>'+
    '<div class="row"><button class="ob red" data-done>Save and close</button><button class="ob" data-cancel>Cancel</button></div><div class="err" id="serr"></div>';
 }
 $('setup').addEventListener('click',function(e){
@@ -684,10 +696,11 @@ $('setup').addEventListener('click',function(e){
   else if(b.getAttribute('data-night'))SET.night.mode=b.getAttribute('data-night');
   else if(b.hasAttribute('data-alcopy')){readAlarm();for(var d=2;d<=5;d++)SET.alarm.days[d]=SET.alarm.days[1]}
   else if(b.hasAttribute('data-alclear')){SET.alarm.days=['','','','','','','']}
-  else if(b.getAttribute('data-snd')){readAlarm();SET.alarm.sound=b.getAttribute('data-snd')}
+  else if(b.getAttribute('data-snd')){readAlarm();SET.alarm.sound=b.getAttribute('data-snd');preview(SET.alarm.sound)}
   else if(b.hasAttribute('data-sun')){readAlarm();SET.alarm.sunrise=!SET.alarm.sunrise}
   else if(b.hasAttribute('data-snz')){readAlarm();var o=[5,9,10,15];SET.alarm.snooze=o[(o.indexOf(SET.alarm.snooze)+1)%o.length]}
   else if(b.hasAttribute('data-altest')){readAlarm();ringNow('Test');return}
+  else if(b.hasAttribute('data-alsoon')){readAlarm();snoozeAt=Date.now()+60000;toast('Rings in 1 minute. Save, then leave the screen alone.');return}
   else if(b.hasAttribute('data-cancel')){editing=0;$('setup').className='ov';load();return}
   else if(b.hasAttribute('data-done')){
     SET.night.from=$('nf').value;SET.night.to=$('nt').value;
@@ -715,6 +728,19 @@ try{cur=+localStorage.getItem('wall-page')||0}catch(e){cur=0}
 load();
 setInterval(load,120000);
 setInterval(tick,5000);
+// Picks up a new version of this page by itself (Mikey asked whether he'd have
+// to keep restarting it): every 10 minutes it asks which build is live and
+// reloads when that changes. Never while the alarm rings, setup is open, a
+// chat is open or he's typing.
+var liveBuild=null;
+function checkBuild(){
+  fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
+    if(!v||!v.build)return;if(liveBuild===null){liveBuild=v.build;return}
+    var a=document.activeElement,busy=ring||editing||chat||(a&&a.tagName==='INPUT');
+    if(v.build!==liveBuild&&!busy)location.reload();
+  }).catch(function(){});
+}
+checkBuild();setInterval(checkBuild,600000);
 })();
 </script>
 </body>
