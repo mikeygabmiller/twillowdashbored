@@ -7,151 +7,209 @@
 <title>Wall</title>
 <!--
   The wall screen: a Frameo photo frame on Mikey's bedroom wall (2026-12-02),
-  1280x800 sideways, running this page full screen in a kiosk browser. It is
-  the first thing he looks at in the morning: the day's feast on the 1962
-  calendar with a picture, his meditation, a morning offering, his own events,
-  the weather, countdowns and unread texts. From 9 PM to 5 AM it is the night
-  page: night prayers and tomorrow, in dim warm colours.
+  1280x800 sideways, running this page full screen in Fully Kiosk. It is the
+  first thing he looks at in the morning: the day's feast on the 1962 calendar
+  with a painting of the saint, his meditation, a morning offering, his own
+  events, the weather, countdowns and unread texts. From 9 PM to 5 AM it is
+  the night page: night prayers and tomorrow, in dim warm colours.
 
-  Written for an OLD browser on purpose. A cheap frame may ship a WebView from
-  years ago, so this page uses ES5 only (var, function, no arrows, no template
-  strings, no ?. or ??), flexbox instead of grid, margins instead of flex gap,
-  and no color-mix. Fonts are system fonts: the frame may boot offline, and a
-  missing web font must not leave the screen blank.
+  Design (2026-12-03, Mikey: "feel designed, from UI and UX pros"): an
+  editorial look. Cormorant Garamond for anything prayed or read, Inter for
+  labels and numbers, both self-hosted under /fonts (SIL Open Font License)
+  so the frame never waits on a font service. The page is tinted with the
+  Church's colour of the day. The saints are real paintings, never generated
+  images: a made-up saint on a holy image is the wrong kind of mistake. Where
+  there is no painting, the season is drawn (an Advent wreath, a cross).
 
-  Sizes are in rem and the root size follows the screen width (1rem = 16px at
-  1280 wide), so the page fills the frame whatever density its browser reports.
+  Written for an OLD browser on purpose: ES5 only (var, function, no arrows,
+  no template strings, no ?. or ??), flexbox instead of grid, margins instead
+  of flex gap, no color-mix and no backdrop-filter. Accent tints are worked
+  out in JS as rgba() instead. If a font file fails, system fonts take over.
 
-  He sets it up himself: swipe pages, each with a theme and a list of sections.
-  The setup is saved on the server (/api/wall), not in the frame, so a factory
-  reset of the frame loses nothing.
+  Sizes are in rem and the root size follows the screen width (1rem = 16px
+  at 1280 wide). The setup is saved on the server (/api/wall), not in the
+  frame, so a factory reset of the frame loses nothing.
 -->
 <style>
+@font-face{font-family:Cormorant;src:url(/fonts/cormorant-garamond-latin-500-normal.woff2) format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:Cormorant;src:url(/fonts/cormorant-garamond-latin-600-normal.woff2) format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:Cormorant;src:url(/fonts/cormorant-garamond-latin-500-italic.woff2) format('woff2');font-weight:500;font-style:italic;font-display:swap}
+@font-face{font-family:Inter;src:url(/fonts/inter-latin-400-normal.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Inter;src:url(/fonts/inter-latin-600-normal.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Inter;src:url(/fonts/inter-latin-800-normal.woff2) format('woff2');font-weight:800;font-display:swap}
 html{font-size:1.25vw}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-button,input,select{font:inherit;color:inherit}
-.serif{font-family:Georgia,"Noto Serif","Times New Roman",serif}
-.track{height:100%;white-space:nowrap;-webkit-transition:-webkit-transform .45s ease;transition:transform .45s ease}
-.pg{display:inline-block;vertical-align:top;white-space:normal;width:100vw;height:100%;background:var(--bg);color:var(--ink);position:relative;overflow:hidden}
-.top{height:4.5rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 2rem;border-bottom:1px solid var(--line)}
-.top h2{font-weight:800;font-size:2rem;letter-spacing:.01em}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+.serif{font-family:Cormorant,Georgia,"Noto Serif","Times New Roman",serif}
+.track{height:100%;white-space:nowrap;-webkit-transition:-webkit-transform .7s cubic-bezier(.22,.8,.2,1);transition:transform .7s cubic-bezier(.22,.8,.2,1)}
+.pg{display:inline-block;vertical-align:top;white-space:normal;width:100vw;height:100%;color:var(--ink);position:relative;overflow:hidden;background:var(--bg)}
+/* The tint of the day: a soft glow of the liturgical colour from the top left. */
+.pg:before{content:"";position:absolute;left:-20%;top:-40%;width:90%;height:110%;background:radial-gradient(ellipse at center,var(--accA) 0,rgba(0,0,0,0) 62%);pointer-events:none}
+.pg.lt:before{opacity:.5}
+/* Top bar: what page this is, small; the time, quiet. */
+.top{position:relative;height:4.6rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 2.2rem}
+.eyebrow{font-weight:600;font-size:.95rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+.top .eyebrow i{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:var(--acc);margin-right:.7rem;vertical-align:.08rem;box-shadow:0 0 .8rem var(--accB)}
 .top .r{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
-.top .date{font-weight:600;font-size:1.3rem;color:var(--dim);margin-right:1.2rem}
-.top .ck{font-weight:800;font-size:2.1rem}
-.gear{margin-left:1rem;background:transparent;border:0;color:var(--dim);font-size:1.5rem;width:3rem;height:3rem;line-height:3rem;text-align:center}
-.gn{margin-left:1rem;background:var(--card2);border:1px solid var(--line);border-radius:2rem;color:var(--ink);font-weight:700;font-size:1.15rem;padding:.55rem 1.1rem}
-.body{position:absolute;top:4.5rem;left:0;right:0;bottom:0;padding:1.1rem 1.3rem 2rem 1.6rem;display:-webkit-flex;display:flex}
+.top .date{font-weight:400;font-size:1.15rem;color:var(--dim);margin-right:1.1rem}
+.top .ck{font-weight:600;font-size:1.9rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.gear{margin-left:.8rem;background:transparent;border:0;color:var(--dim);font-size:1.35rem;width:2.8rem;height:2.8rem;line-height:2.8rem;text-align:center;opacity:.7}
+.gn{margin-left:1.1rem;background:var(--card);border:1px solid var(--line);border-radius:2rem;color:var(--ink);font-weight:600;font-size:1.05rem;padding:.6rem 1.25rem}
+.body{position:absolute;top:4.6rem;left:0;right:0;bottom:0;padding:.4rem 1.6rem 2.1rem 1.8rem;display:-webkit-flex;display:flex}
 .main{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
 .main>.c{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
-.main>.c+.c{margin-top:.9rem}
-.side{width:25rem;margin-left:.9rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
+.main>.c+.c{margin-top:1rem}
+.side{width:24.5rem;margin-left:1rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
 .side>.c{-webkit-flex:none;flex:none}
-.side>.c+.c{margin-top:.7rem}
+.side>.c+.c{margin-top:.8rem}
 .side>.c.grow{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
-.tiles{-webkit-flex:1 1 0;flex:1 1 0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-.45rem;-webkit-align-content:stretch;align-content:stretch}
-.tiles>.c{margin:.45rem;-webkit-flex:1 1 22rem;flex:1 1 22rem}
-.c{background:var(--card);border-radius:var(--r);padding:.85rem 1rem;overflow:hidden;position:relative}
-.lab{font-weight:700;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:.4rem}
-.big{font-weight:800;font-size:2.2rem;line-height:1.05}
-.sub{font-weight:600;font-size:1.12rem;line-height:1.35;color:var(--dim);margin-top:.3rem}
+.tiles{-webkit-flex:1 1 0;flex:1 1 0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-.5rem;-webkit-align-content:stretch;align-content:stretch}
+.tiles>.c{margin:.5rem;-webkit-flex:1 1 22rem;flex:1 1 22rem}
+/* Cards: a whisper of fill, a hairline, a lit top edge. */
+.c{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem 1.25rem;overflow:hidden;position:relative;box-shadow:inset 0 1px 0 var(--hi),0 1.2rem 2.4rem rgba(0,0,0,.25)}
+.lab{font-weight:600;font-size:.85rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-bottom:.7rem}
+.big{font-weight:800;font-size:2.2rem;line-height:1.05;letter-spacing:-.02em}
+.sub{font-weight:400;font-size:1.05rem;line-height:1.4;color:var(--dim);margin-top:.3rem}
 .acc{color:var(--acc)}
-.clockv{font-weight:800;font-size:3.6rem;line-height:1;letter-spacing:-.02em}
-.tiles .clockv{font-size:8rem}
-/* The feast card: the saint's picture down the left, the day on the right. */
-.feast{display:-webkit-flex;display:flex;padding:0}
-.feast .pic{width:40%;-webkit-flex:none;flex:none;background:#000 center 20%/cover no-repeat;position:relative}
-.feast .pic:after{content:"";position:absolute;top:0;bottom:0;right:0;width:30%;background:-webkit-linear-gradient(left,rgba(0,0,0,0),var(--card));background:linear-gradient(to right,rgba(0,0,0,0),var(--card))}
-.feast .art{width:36%;-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
-.feast .art svg{width:86%;height:auto}
-.feast .tx{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;padding:1.6rem 1.8rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
-.feast .day{font-weight:700;font-size:1.2rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.feast h1{font-weight:400;font-size:3.6rem;line-height:1.08;margin:.6rem 0 .8rem}
-.feast .rk{font-size:1.3rem;font-weight:600;color:var(--dim)}
-.feast .rk i{display:inline-block;width:1rem;height:1rem;border-radius:50%;background:var(--acc);margin-right:.5rem;vertical-align:-.1rem;border:1px solid rgba(255,255,255,.35)}
-.feast .cm{font-size:1.2rem;color:var(--dim);margin-top:.6rem;font-style:italic}
-.feast .gs{font-size:1.35rem;margin-top:1rem}
-.feast .gs b{color:var(--acc);font-weight:700}
+.clockv{font-weight:600;font-size:4rem;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.tiles .clockv{font-size:9rem}
+.rise{-webkit-animation:rise .8s cubic-bezier(.22,.8,.2,1) both;animation:rise .8s cubic-bezier(.22,.8,.2,1) both}
+.rise2{-webkit-animation-delay:.08s;animation-delay:.08s}.rise3{-webkit-animation-delay:.16s;animation-delay:.16s}
+@-webkit-keyframes rise{from{opacity:0;-webkit-transform:translateY(.8rem)}to{opacity:1;-webkit-transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(.8rem)}to{opacity:1;transform:none}}
+
+/* The feast: the painting bleeds in from the left, the day is set like a title page. */
+.feast{display:-webkit-flex;display:flex;padding:0;background:var(--cardSolid)}
+.feast .pic{width:46%;-webkit-flex:none;flex:none;background:#000 center 18%/cover no-repeat;position:relative}
+.feast .pic:after{content:"";position:absolute;z-index:2;top:0;bottom:0;right:-1px;width:55%;background:-webkit-linear-gradient(left,rgba(0,0,0,0),var(--cardSolid));background:linear-gradient(to right,rgba(0,0,0,0),var(--cardSolid))}
+.feast .pic:before{content:"";position:absolute;left:0;right:0;bottom:0;height:35%;background:-webkit-linear-gradient(bottom,rgba(0,0,0,.55),rgba(0,0,0,0));background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:1}
+.feast .art{width:42%;-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:radial-gradient(ellipse at 50% 60%,var(--accB) 0,rgba(0,0,0,0) 68%)}
+.feast .art svg{width:82%;height:auto;overflow:visible}
+.feast .tx{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;padding:2rem 2.4rem 2rem 1.2rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
+.feast .eyebrow{color:var(--acc)}
+.feast h1{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:4.6rem;line-height:.98;letter-spacing:-.01em;margin:1rem 0 1.1rem}
+.orn{display:block;width:13rem;height:1.2rem;margin-bottom:1.2rem;color:var(--acc)}
+.chip{display:inline-block;font-weight:600;font-size:.95rem;letter-spacing:.06em;padding:.45rem .9rem;border-radius:2rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.chip i{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:var(--dayc);margin-right:.55rem;vertical-align:-.03rem;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.feast .cm{font-family:Cormorant,Georgia,serif;font-style:italic;font-size:1.45rem;line-height:1.3;color:var(--dim);margin-top:1.1rem}
+.flame{-webkit-transform-origin:50% 100%;transform-origin:50% 100%;-webkit-animation:flick 2.6s ease-in-out infinite;animation:flick 2.6s ease-in-out infinite}
+.flame.b{-webkit-animation-duration:3.1s;animation-duration:3.1s;-webkit-animation-delay:-.7s;animation-delay:-.7s}
+.flame.c{-webkit-animation-duration:2.2s;animation-duration:2.2s;-webkit-animation-delay:-1.3s;animation-delay:-1.3s}
+@-webkit-keyframes flick{0%,100%{-webkit-transform:scale(1,1) rotate(0)}30%{-webkit-transform:scale(.94,1.06) rotate(-2deg)}60%{-webkit-transform:scale(1.04,.96) rotate(1.5deg)}}
+@keyframes flick{0%,100%{transform:scale(1,1) rotate(0)}30%{transform:scale(.94,1.06) rotate(-2deg)}60%{transform:scale(1.04,.96) rotate(1.5deg)}}
+
+/* Small cards */
 .wx{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
-.wx svg{width:5.2rem;height:5.2rem;-webkit-flex:none;flex:none;margin-right:1rem}
-.wx .big{font-size:2.6rem}
-.ev{display:-webkit-flex;display:flex;font-size:1.3rem;font-weight:600;padding:.35rem 0;line-height:1.25}
-.ev b{-webkit-flex:none;flex:none;width:6.3rem;color:var(--acc);font-weight:800}
-.none{font-size:1.2rem;color:var(--dim);font-weight:600}
-.cd{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:baseline;align-items:baseline;font-size:1.3rem;font-weight:600;padding:.3rem 0}
-.cd b{font-size:1.8rem;font-weight:800;color:var(--acc)}
-.cd b small{font-size:1rem;color:var(--dim);font-weight:700;margin-left:.3rem}
-.tx1{display:block;width:100%;text-align:left;background:var(--card2);border:0;border-radius:calc(var(--r) * .7);padding:.6rem .75rem;margin-top:.45rem;color:var(--ink)}
-.tx1 b{display:block;font-size:1.2rem;font-weight:800;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.tx1 span{display:block;font-size:1.05rem;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:.1rem}
-.tx1 b em{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:var(--acc);margin-right:.5rem;vertical-align:.1rem}
-.prayer{font-size:1.45rem;line-height:1.55}
+.wx svg{width:5rem;height:5rem;-webkit-flex:none;flex:none;margin-right:1.1rem}
+.wx .t{font-weight:800;font-size:3.2rem;line-height:1;letter-spacing:-.04em}
+.wx .t small{font-weight:400;font-size:1.15rem;color:var(--dim);letter-spacing:0;margin-left:.6rem}
+.wx .d{font-size:1.05rem;color:var(--dim);margin-top:.45rem;line-height:1.35}
+.wx .d b{color:var(--ink);font-weight:600}
+.ev{display:-webkit-flex;display:flex;-webkit-align-items:baseline;align-items:baseline;font-size:1.2rem;font-weight:600;padding:.5rem 0;line-height:1.25}
+.ev+.ev{border-top:1px solid var(--line)}
+.ev b{-webkit-flex:none;flex:none;width:6.2rem;color:var(--acc);font-weight:600;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.none{font-size:1.1rem;color:var(--dim)}
+.cds{display:-webkit-flex;display:flex}
+.cd{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
+.cd+.cd{margin-left:1rem;padding-left:1rem;border-left:1px solid var(--line)}
+.cd b{display:block;font-family:Cormorant,Georgia,serif;font-weight:600;font-size:3.4rem;line-height:.9;color:var(--acc)}
+.cd span{display:block;font-size:.95rem;color:var(--dim);margin-top:.35rem;line-height:1.25;max-height:2.5em;overflow:hidden}
+.tx1{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;width:100%;text-align:left;background:transparent;border:0;padding:.45rem 0;color:var(--ink)}
+.tx1+.tx1{border-top:1px solid var(--line)}
+.av{-webkit-flex:none;flex:none;width:2.6rem;height:2.6rem;border-radius:50%;background:var(--accA);border:1px solid var(--accB);color:var(--acc);font-weight:800;font-size:1.1rem;line-height:2.5rem;text-align:center;margin-right:.85rem}
+.tx1 .w{min-width:0;-webkit-flex:1 1 0;flex:1 1 0}
+.tx1 b{display:block;font-size:1.1rem;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tx1 span{display:block;font-size:.98rem;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:.1rem}
+
+/* Reading pages */
+.prayer{font-family:Cormorant,Georgia,serif;font-size:1.65rem;line-height:1.45}
 .prayer p+p{margin-top:.9rem}
-.prayer h3{font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-family:Roboto,Arial,sans-serif;margin:1.1rem 0 .35rem}
+.prayer h3{font-family:Inter,Arial,sans-serif;font-weight:600;font-size:.82rem;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin:1.5rem 0 .4rem}
 .prayer h3:first-child{margin-top:0}
-.med{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:1.3rem 1.8rem}
-.med h1{font-weight:400;font-size:2.5rem;line-height:1.1}
-.med .vs{font-style:italic;font-size:1.4rem;color:var(--dim);margin-top:.6rem;line-height:1.4}
-.med .scroll{-webkit-flex:1 1 0;flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:.9rem;padding-right:.6rem}
-.med .scroll p{font-size:1.5rem;line-height:1.6}
-.med .scroll p+p{margin-top:.9rem}
-.med .pr{margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--line);font-style:italic}
-.ros .big{font-size:2.1rem;color:var(--acc)}
-.todo ul{list-style:none}
-.todo li{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;font-weight:600;font-size:1.25rem;padding:.35rem 0}
-.todo li i{-webkit-flex:none;flex:none;width:1.7rem;height:1.7rem;border-radius:.45rem;border:.16rem solid var(--dim);margin-right:.75rem;text-align:center;line-height:1.35rem;font-style:normal;font-weight:900;color:var(--bg)}
-.todo li.done{opacity:.45;text-decoration:line-through}
-.todo li.done i{background:var(--acc);border-color:var(--acc)}
-.todo .add{display:-webkit-flex;display:flex;margin-top:.4rem}
-.todo .add input{-webkit-flex:1;flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:.6rem;padding:.5rem .6rem;font-size:1.1rem;color:var(--ink)}
-.btn{background:var(--acc);color:var(--onacc);border:0;border-radius:.7rem;font-weight:800;font-size:1.15rem;padding:.55rem .9rem;margin-left:.5rem}
-.btn.ghost{background:var(--card2);color:var(--ink)}
-.upd{display:-webkit-flex;display:flex;padding:.5rem 0;border-bottom:1px solid var(--line)}
-.upd .d{-webkit-flex:none;flex:none;width:9rem;font-weight:800;font-size:1.25rem}
-.upd .d small{display:block;color:var(--dim);font-weight:600;font-size:1rem}
+.med{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:1.8rem 2.4rem}
+.med h1{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:3.2rem;line-height:1.02}
+.med .vs{font-family:Cormorant,Georgia,serif;font-style:italic;font-size:1.55rem;color:var(--dim);margin-top:.9rem;line-height:1.35;padding-left:1rem;border-left:2px solid var(--acc)}
+.med .scroll{-webkit-flex:1 1 0;flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:1.1rem;padding-right:.8rem}
+.med .scroll p{font-family:Cormorant,Georgia,serif;font-size:1.75rem;line-height:1.48}
+.med .scroll p+p{margin-top:.8rem}
+.med .scroll p:first-child:first-letter{float:left;font-weight:600;font-size:5rem;line-height:.8;margin:.35rem .6rem 0 0;color:var(--acc)}
+.med .pr{margin-top:1.2rem!important;padding-top:1rem;border-top:1px solid var(--line);font-style:italic}
+.ros h2{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:2.1rem;line-height:1;color:var(--acc);margin-bottom:.6rem}
+.ros ol{list-style:none;counter-reset:m}
+.ros li{counter-increment:m;font-family:Cormorant,Georgia,serif;font-size:1.3rem;line-height:1.5}
+.ros li:before{content:counter(m);display:inline-block;width:1.5rem;font-family:Inter,Arial,sans-serif;font-weight:600;font-size:.85rem;color:var(--dim)}
+
+/* Coming up: a quiet timeline. */
+.tl{position:relative;padding-left:1.6rem}
+.tl:before{content:"";position:absolute;left:.35rem;top:.6rem;bottom:.6rem;width:1px;background:var(--line)}
+.upd{position:relative;display:-webkit-flex;display:flex;padding:.55rem 0}
+.upd:before{content:"";position:absolute;left:-1.55rem;top:1.05rem;width:.65rem;height:.65rem;border-radius:50%;background:var(--bg);border:2px solid var(--acc)}
+.upd.now:before{background:var(--acc);box-shadow:0 0 .8rem var(--accB)}
+.upd .d{-webkit-flex:none;flex:none;width:9.5rem;font-weight:600;font-size:1.2rem}
+.upd .d small{display:block;color:var(--dim);font-weight:400;font-size:.95rem;margin-top:.15rem}
 .upd .l{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
-.dots{position:fixed;left:0;right:0;bottom:.5rem;text-align:center;pointer-events:none;z-index:3}
-.dots i{display:inline-block;width:.7rem;height:.7rem;border-radius:.4rem;background:#888;opacity:.45;margin:0 .3rem}
-.dots i.on{opacity:1;background:#fff;width:1.8rem;box-shadow:0 0 0 .1rem rgba(0,0,0,.45)}
-.toast{position:fixed;left:50%;bottom:2.2rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:800;font-size:1.25rem;padding:.75rem 1.25rem;border-radius:.75rem;z-index:30;display:none;white-space:nowrap}
+.upd .l .ev{padding:.3rem 0}
+.upd .l .ev+.ev{border-top:0}
+.todo ul{list-style:none}
+.todo li{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;font-weight:600;font-size:1.15rem;padding:.45rem 0}
+.todo li i{-webkit-flex:none;flex:none;width:1.6rem;height:1.6rem;border-radius:50%;border:2px solid var(--dim);margin-right:.8rem;text-align:center;line-height:1.3rem;font-style:normal;font-weight:800;font-size:.9rem;color:var(--onacc)}
+.todo li.done{opacity:.4;text-decoration:line-through}
+.todo li.done i{background:var(--acc);border-color:var(--acc)}
+.todo .add{display:-webkit-flex;display:flex;margin-top:.6rem}
+.todo .add input{-webkit-flex:1;flex:1;min-width:0;background:transparent;border:1px solid var(--line);border-radius:2rem;padding:.55rem .9rem;font-size:1.05rem;color:var(--ink)}
+.btn{background:var(--acc);color:var(--onacc);border:0;border-radius:2rem;font-weight:600;font-size:1.05rem;padding:.55rem 1.1rem;margin-left:.5rem}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+
+/* Night */
+.np{position:relative;padding:0}
+.np .in{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:1.8rem 2.4rem 3rem}
+.np:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4rem;border-radius:0 0 var(--r) var(--r);background:-webkit-linear-gradient(bottom,var(--cardSolid),rgba(0,0,0,0));background:linear-gradient(to top,var(--cardSolid),rgba(0,0,0,0));pointer-events:none}
+.nightart{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;background:radial-gradient(ellipse at 50% 75%,rgba(255,140,60,.22) 0,rgba(0,0,0,0) 62%),var(--card)}
+.nightart svg{height:13rem;width:auto}
+
+.dots{position:fixed;left:0;right:0;bottom:.7rem;text-align:center;pointer-events:none;z-index:3}
+.dots i{display:inline-block;width:.45rem;height:.45rem;border-radius:.3rem;background:#fff;opacity:.28;margin:0 .28rem;-webkit-transition:all .4s;transition:all .4s}
+.dots i.on{opacity:.9;width:1.6rem}
+.toast{position:fixed;left:50%;bottom:2.4rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:600;font-size:1.15rem;padding:.75rem 1.4rem;border-radius:2rem;z-index:30;display:none;white-space:nowrap;box-shadow:0 1rem 2rem rgba(0,0,0,.4)}
 .ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;display:none}
 .ov.on{display:block}
 #dark{background:#000}
-#dark p{position:absolute;left:0;right:0;top:46%;text-align:center;color:#1c1c1c;font-weight:700;font-size:1.3rem}
-#login,#setup{background:#0b0b0d;color:#fff;overflow:auto;padding:2rem 2.5rem}
-#login h1,#setup h1{font-size:2.3rem;font-weight:900;margin-bottom:1rem}
-#login input{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.9rem 1rem;font-size:1.6rem;width:24rem;color:#fff}
-.ob{background:#202026;border:1px solid #3a3a42;border-radius:.6rem;font-weight:700;font-size:1.12rem;padding:.6rem .9rem;margin:0 .45rem .45rem 0;color:#fff}
-.ob.on{border-color:#c9a24a;background:#2a2412}
-.ob.red{background:#b8862b;border-color:#b8862b}
-.row{margin-bottom:1.1rem}
-.row .k{display:block;color:#9a9aa3;font-size:1rem;font-weight:700;margin-bottom:.4rem}
-.sw{display:inline-block;width:1.1rem;height:1.1rem;border-radius:.3rem;vertical-align:-.15rem;margin-right:.4rem;border:1px solid rgba(255,255,255,.3)}
-#setup input{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.55rem .75rem;font-size:1.15rem;color:#fff}
-#setup select{background:#17171b;border:1px solid #333;border-radius:.6rem;padding:.5rem;font-size:1.15rem;color:#fff}
-.err{color:#ffb020;font-weight:700;font-size:1.2rem;margin-top:.8rem}
+#dark p{position:absolute;left:0;right:0;top:46%;text-align:center;color:#1a1a1a;font-weight:600;font-size:1.2rem;letter-spacing:.1em}
+#login,#setup{background:#0b0a0e;color:#f2eee8;overflow:auto;padding:2.2rem 2.8rem}
+#login h1,#setup h1{font-family:Cormorant,Georgia,serif;font-size:3rem;font-weight:600;margin-bottom:1.1rem}
+#login input{background:#16151b;border:1px solid #2c2a33;border-radius:.8rem;padding:.9rem 1rem;font-size:1.5rem;width:24rem;color:#fff}
+.ob{background:#18171d;border:1px solid #2c2a33;border-radius:2rem;font-weight:600;font-size:1.02rem;padding:.6rem 1rem;margin:0 .45rem .5rem 0;color:#f2eee8}
+.ob.on{border-color:#d8b45e;background:#2a2314;color:#f5dc9c}
+.ob.red{background:#d8b45e;border-color:#d8b45e;color:#1a1408}
+.row{margin-bottom:1.3rem}
+.row .k{display:block;color:#8f8a95;font-size:.85rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;margin-bottom:.55rem}
+.sw{display:inline-block;width:1.1rem;height:1.1rem;border-radius:50%;vertical-align:-.15rem;margin-right:.45rem;border:1px solid rgba(255,255,255,.3)}
+#setup input,#setup textarea{background:#16151b;border:1px solid #2c2a33;border-radius:.7rem;padding:.55rem .8rem;font-size:1.1rem;color:#fff}
+#setup select{background:#16151b;border:1px solid #2c2a33;border-radius:.7rem;padding:.5rem;font-size:1.1rem;color:#fff}
+.err{color:#ffb020;font-weight:600;font-size:1.15rem;margin-top:.8rem}
 /* A text, opened from the unread list. He types and taps Send himself. */
-#chat{background:rgba(0,0,0,.92);padding:2rem 3rem;display:none}
+#chat{background:rgba(6,6,9,.96);padding:2rem 3rem;display:none}
 #chat.on{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
-#chat header{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;font-weight:800;font-size:1.9rem;padding-bottom:.8rem;border-bottom:1px solid #333}
+#chat header{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;font-weight:600;font-size:1.8rem;padding-bottom:.9rem;border-bottom:1px solid #26252c}
 #chat .msgs{-webkit-flex:1 1 0;flex:1 1 0;min-height:0;overflow:hidden;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;padding:1rem 0}
-#chat .m{max-width:70%;font-size:1.35rem;line-height:1.35;padding:.6rem .95rem;border-radius:1rem;background:#26262c;margin-top:.6rem;-webkit-align-self:flex-start;align-self:flex-start;white-space:pre-wrap;word-wrap:break-word}
+#chat .m{max-width:70%;font-size:1.3rem;line-height:1.35;padding:.7rem 1rem;border-radius:1.2rem;background:#1f1e25;margin-top:.6rem;-webkit-align-self:flex-start;align-self:flex-start;white-space:pre-wrap;word-wrap:break-word}
 #chat .m.me{-webkit-align-self:flex-end;align-self:flex-end;background:#2f5bd6}
 #chat form{display:-webkit-flex;display:flex}
-#chat input{-webkit-flex:1;flex:1;min-width:0;background:#141418;border:1px solid #333;border-radius:.7rem;font-size:1.35rem;padding:.75rem .9rem;color:#fff}
-#chat .x{background:#26262c;border:0;border-radius:2rem;color:#fff;font-size:1.2rem;font-weight:700;padding:.5rem 1.1rem}
-#chat .send{background:#2f5bd6;border:0;border-radius:.7rem;color:#fff;font-weight:800;font-size:1.3rem;padding:.7rem 1.3rem;margin-left:.6rem}
+#chat input{-webkit-flex:1;flex:1;min-width:0;background:#141318;border:1px solid #2c2a33;border-radius:2rem;font-size:1.3rem;padding:.8rem 1.2rem;color:#fff}
+#chat .x{background:#1f1e25;border:0;border-radius:2rem;color:#fff;font-size:1.1rem;font-weight:600;padding:.55rem 1.2rem}
+#chat .send{background:#2f5bd6;border:0;border-radius:2rem;color:#fff;font-weight:600;font-size:1.2rem;padding:.75rem 1.5rem;margin-left:.6rem}
 </style>
 </head>
 <body>
 <div class="track" id="track"></div>
 <div class="dots" id="dots"></div>
 <div class="toast" id="toast"></div>
-<div class="ov" id="dark"><p>Tap to wake</p></div>
+<div class="ov" id="dark"><p>TAP TO WAKE</p></div>
 <div class="ov" id="chat"></div>
 <div class="ov" id="login">
   <h1>Wall screen</h1>
-  <p style="font-size:1.3rem;color:#9a9aa3;margin-bottom:1rem">Your dashboard password, once. The frame stays signed in.</p>
+  <p style="font-size:1.25rem;color:#8f8a95;margin-bottom:1.1rem">Your dashboard password, once. The frame stays signed in.</p>
   <input id="pw" type="password" autocomplete="current-password"> <button class="ob red" id="pwgo" type="button">Sign in</button>
   <div class="err" id="pwerr"></div>
 </div>
@@ -161,23 +219,25 @@ button,input,select{font:inherit;color:inherit}
 (function(){
 'use strict';
 // The Church's colour of the day sets the accent on the 'church' theme:
-// violet in Advent, rose on Gaudete, white (drawn gold, so it reads on black)
+// violet in Advent, rose on Gaudete, white (drawn gold, so it reads on dark)
 // on feasts of Our Lord, Our Lady and confessors, red for martyrs.
-var LIT={violet:'#9b6ae0',rose:'#e892b8',white:'#e2c06a',red:'#e3343f',green:'#41b56a',black:'#a0a0a0'};
+var LIT={violet:'#a77ce8',rose:'#ec9cc0',white:'#e0bf6c',red:'#e5464f',green:'#4fbf78',black:'#a8a8a8'};
+// The swatch on the chip is the colour itself, not the accent drawn from it.
+var DAYC={violet:'#7b46c9',rose:'#e892b8',white:'#f4f1ea',red:'#c9202a',green:'#2e9b52',black:'#111'};
 var THEMES={
- church:{n:'Church colour of the day',bg:'#0b0a0f',ink:'#f4efe6',dim:'#a49d93',card:'#15131a',card2:'#211e28',line:'#2b2732',acc:null,onacc:'#000',r:'1rem'},
- night:{n:'Night (dim, warm)',bg:'#000',ink:'#c9926c',dim:'#7c5a44',card:'#0b0705',card2:'#140c08',line:'#1e130d',acc:'#d0784e',onacc:'#000',r:'1rem'},
- huge:{n:'Black and red',bg:'#000',ink:'#fff',dim:'#9a9aa3',card:'#121214',card2:'#1d1d21',line:'#2a2a30',acc:'#ff2a35',onacc:'#fff',r:'1rem'},
- garage:{n:'Garage yellow',bg:'#0d0d0d',ink:'#f4f4f4',dim:'#a3a3a3',card:'#1a1a1a',card2:'#262626',line:'#333',acc:'#ffd400',onacc:'#000',r:'.25rem'},
- dash:{n:'Night blue',bg:'#05070d',ink:'#d6ecff',dim:'#7f97b3',card:'#0c1322',card2:'#13203a',line:'#1d2c48',acc:'#33d1ff',onacc:'#001018',r:'.75rem'},
- white:{n:'Clean white',bg:'#fff',ink:'#111',dim:'#666',card:'#f2f2f4',card2:'#e6e6ea',line:'#dcdce1',acc:'#b0121b',onacc:'#fff',r:'.9rem'},
- paper:{n:'Paper',bg:'#f6f1e7',ink:'#2b2a27',dim:'#7a7468',card:'#fffdf7',card2:'#f1ead9',line:'#e3dccb',acc:'#2f6fd6',onacc:'#fff',r:'.4rem'},
- ember:{n:'All red',bg:'#a3000a',ink:'#fff',dim:'#ffc9cc',card:'#8a0009',card2:'#73000a',line:'#c2101b',acc:'#fff',onacc:'#a3000a',r:'.6rem'}
+ church:{n:'Church colour of the day',bg:'#09080c',ink:'#f3eee6',dim:'#9d968e',card:'rgba(255,255,255,.035)',cardSolid:'#121116',line:'rgba(255,255,255,.08)',hi:'rgba(255,255,255,.05)',acc:null,onacc:'#120d04',r:'1.5rem'},
+ night:{n:'Night (dim, warm)',bg:'#030202',ink:'#cf9a74',dim:'#7a5a45',card:'rgba(255,170,110,.03)',cardSolid:'#090605',line:'rgba(255,170,110,.07)',hi:'rgba(255,170,110,.04)',acc:'#d98256',onacc:'#120804',r:'1.5rem'},
+ huge:{n:'Black and red',bg:'#000',ink:'#fff',dim:'#9a9aa3',card:'#111113',cardSolid:'#111113',line:'#25252b',hi:'rgba(255,255,255,.04)',acc:'#ff2a35',onacc:'#fff',r:'1rem'},
+ garage:{n:'Garage yellow',bg:'#0d0d0d',ink:'#f4f4f4',dim:'#a3a3a3',card:'#1a1a1a',cardSolid:'#1a1a1a',line:'#333',hi:'rgba(255,255,255,.04)',acc:'#ffd400',onacc:'#000',r:'.3rem'},
+ dash:{n:'Night blue',bg:'#05070d',ink:'#d6ecff',dim:'#7f97b3',card:'#0c1322',cardSolid:'#0c1322',line:'#1d2c48',hi:'rgba(255,255,255,.04)',acc:'#33d1ff',onacc:'#001018',r:'1rem'},
+ white:{n:'Clean white',bg:'#f7f6f3',ink:'#16151a',dim:'#6d6a73',card:'#fff',cardSolid:'#fff',line:'#e4e2dd',hi:'rgba(255,255,255,1)',acc:'#9c1c24',onacc:'#fff',r:'1.5rem',lt:1},
+ paper:{n:'Paper',bg:'#f3ede1',ink:'#2b2722',dim:'#7a7266',card:'#fbf8f1',cardSolid:'#fbf8f1',line:'#e2d9c7',hi:'rgba(255,255,255,.8)',acc:'#8a5a17',onacc:'#fff',r:'1.2rem',lt:1},
+ ember:{n:'All red',bg:'#7d0710',ink:'#fff',dim:'#ffc9cc',card:'rgba(0,0,0,.18)',cardSolid:'#6a060d',line:'rgba(255,255,255,.14)',hi:'rgba(255,255,255,.06)',acc:'#ffd9a0',onacc:'#5a0008',r:'1.2rem'}
 };
 // [label, wide]: wide sections fill the left, small ones stack on the right.
 var SECTIONS={feast:['Feast of the day',1],meditation:['Meditation',1],nightprayer:['Night prayers',1],upcoming:['Next two weeks',1],
  clock:['Clock',0],weather:['Weather',0],events:["Today's events",0],countdowns:['Countdowns',0],texts:['Unread texts',0],
- morning:['Morning offering',0],rosary:["Today's mysteries",0],tomorrow:['Tomorrow',0],todo:['To-do',0]};
+ morning:['Morning offering',0],rosary:["Today's mysteries",0],tomorrow:['Tomorrow',0],candle:['Candle (night)',0],todo:['To-do',0]};
 
 // Public-domain prayers, in the traditional wording he'd hear at a Latin Mass parish.
 var MORNING='O Jesus, through the Immaculate Heart of Mary, I offer Thee my prayers, works, joys and sufferings of this day, for all the intentions of Thy Sacred Heart, in union with the Holy Sacrifice of the Mass throughout the world, in reparation for my sins, for the intentions of all our associates, and in particular for the intentions of the Holy Father. Amen.';
@@ -188,10 +248,14 @@ var NIGHT=[
  ['Angel of God','Angel of God, my guardian dear, to whom God\'s love commits me here, ever this night be at my side, to light and guard, to rule and guide. Amen.'],
  ['Into Thy hands','Into Thy hands, O Lord, I commend my spirit.']
 ];
-var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null;
+var MYST={Joyful:['The Annunciation','The Visitation','The Nativity','The Presentation','The Finding in the Temple'],
+ Sorrowful:['The Agony in the Garden','The Scourging at the Pillar','The Crowning with Thorns','The Carrying of the Cross','The Crucifixion'],
+ Glorious:['The Resurrection','The Ascension','The Descent of the Holy Ghost','The Assumption','The Coronation of Our Lady']};
+var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null,firstDraw=1;
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function rgba(hex,a){var h=hex.replace('#','');if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];return 'rgba('+parseInt(h.slice(0,2),16)+','+parseInt(h.slice(2,4),16)+','+parseInt(h.slice(4,6),16)+','+a+')'}
 function toast(t){var el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){el.style.display='none'},2600)}
 function api(path,body){
   var o={credentials:'same-origin',headers:{'Content-Type':'application/json'}};
@@ -199,7 +263,6 @@ function api(path,body){
   return fetch(path,o).then(function(r){if(r.status===401){showLogin();throw new Error('signed out')}return r.json()});
 }
 function t12(hm){if(!hm)return'';var p=hm.split(':'),h=+p[0];return(h%12||12)+':'+p[1]+' '+(h<12?'AM':'PM')}
-function minToTime(m){var h=Math.floor(m/60),mm=m%60;return(h%12||12)+':'+(mm<10?'0':'')+mm+' '+(h<12?'AM':'PM')}
 function hmMin(hm){var p=String(hm||'0:0').split(':');return +p[0]*60+(+p[1])}
 function nowMin(){var d=new Date();return d.getHours()*60+d.getMinutes()}
 function clock(){var d=new Date();return(d.getHours()%12||12)+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
@@ -209,33 +272,57 @@ function longDate(s){var d=s?dobj(s):new Date();return DOW[d.getDay()]+', '+MON[
 function shortDate(s){var d=dobj(s);return DOW[d.getDay()].slice(0,3)+', '+MON[d.getMonth()].slice(0,3)+' '+d.getDate()}
 function daysTo(s){return Math.round((dobj(s)-dobj(W.today))/86400000)}
 var RANK=['','1st class','2nd class','3rd class','4th class'];
+function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):''}
 
 // Weather icons, drawn rather than loaded, so they work offline and in any theme.
 function wxIcon(code){
-  var c='currentColor',sun='<circle cx="32" cy="32" r="11" fill="#f2c14e"/><g stroke="#f2c14e" stroke-width="3.5" stroke-linecap="round"><path d="M32 8v6M32 50v6M8 32h6M50 32h6M15 15l4 4M45 45l4 4M15 49l4-4M45 19l4-4"/></g>';
-  var cloud='<path d="M20 48h26a10 10 0 0 0 0-20 14 14 0 0 0-27-2A11 11 0 0 0 20 48z" fill="#c7cbd4"/>';
-  var small='<g transform="translate(16 2) scale(.6)">'+sun+'</g>';
-  var rain='<g stroke="#5aa9ff" stroke-width="3.5" stroke-linecap="round"><path d="M24 53l-3 7M34 53l-3 7M44 53l-3 7"/></g>';
-  var snow='<g fill="#e8f1ff"><circle cx="23" cy="56" r="2.6"/><circle cx="33" cy="58" r="2.6"/><circle cx="43" cy="56" r="2.6"/></g>';
+  var sun='<defs><radialGradient id="sg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f2b33d"/></radialGradient></defs><circle cx="32" cy="32" r="11" fill="url(#sg)"/><g stroke="#f2c14e" stroke-width="3" stroke-linecap="round" opacity=".9"><path d="M32 9v5M32 50v5M9 32h5M50 32h5M16 16l3.5 3.5M44.5 44.5L48 48M16 48l3.5-3.5M44.5 19.5L48 16"/></g>';
+  var cloud='<path d="M20 48h26a10 10 0 0 0 0-20 14 14 0 0 0-27-2A11 11 0 0 0 20 48z" fill="#d5d8df"/><path d="M20 48h26a10 10 0 0 0 9.5-7H11a11 11 0 0 0 9 7z" fill="#aeb3bd"/>';
+  var small='<g transform="translate(18 0) scale(.62)">'+sun+'</g>';
+  var rain='<g stroke="#6fb3ff" stroke-width="3" stroke-linecap="round"><path d="M24 53l-3 7M34 53l-3 7M44 53l-3 7"/></g>';
+  var snow='<g fill="#eef4ff"><circle cx="23" cy="56" r="2.4"/><circle cx="33" cy="58" r="2.4"/><circle cx="43" cy="56" r="2.4"/></g>';
   var bolt='<path d="M35 46l-7 10h6l-4 8 10-12h-6l4-6z" fill="#ffd400"/>';
-  var fog='<g stroke="#c7cbd4" stroke-width="3.5" stroke-linecap="round"><path d="M12 26h40M8 36h44M14 46h36"/></g>';
+  var fog='<g stroke="#c7cbd4" stroke-width="3" stroke-linecap="round"><path d="M12 26h40M8 36h44M14 46h36"/></g>';
   var s;
   if(code===0||code===1)s=sun;else if(code===2)s=small+cloud;else if(code===3)s=cloud;else if(code===45||code===48)s=fog;
   else if(code>=71&&code<=77)s=cloud+snow;else if(code>=95)s=cloud+bolt;else if(code>=51)s=cloud+rain;else s=cloud;
   return '<svg viewBox="0 0 64 64" aria-hidden="true">'+s+'</svg>';
 }
-// The season, for days with no saint: an Advent wreath with this week's
-// candles lit (three violet, the third rose), or a plain cross in the colour.
+// A thin rule with a small cross at its heart, in the accent.
+function ornament(){return '<svg class="orn" viewBox="0 0 208 20" aria-hidden="true"><path d="M0 10h86M122 10h86" stroke="currentColor" stroke-width="1" opacity=".55"/><path d="M104 1v18M97 6h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="90" cy="10" r="1.6" fill="currentColor"/><circle cx="118" cy="10" r="1.6" fill="currentColor"/></svg>'}
+// A flame, with its glow, for a candle at x,y (top of the wick).
+function flame(x,y,cls){
+  return '<g transform="translate('+x+' '+y+')"><circle r="26" cy="-14" fill="url(#glow)"/><g class="flame '+(cls||'')+'"><path d="M0 -40C9 -26 12 -16 6 -6C3 -1 -3 -1 -6 -6C-12 -16 -9 -26 0 -40Z" fill="url(#fl)"/><path d="M0 -24C4 -17 5 -11 2 -6C1 -4 -1 -4 -2 -6C-5 -11 -4 -17 0 -24Z" fill="#fff6d6"/></g><path d="M0 0v-5" stroke="#3a2a20" stroke-width="1.6"/></g>';
+}
+var DEFS='<defs><radialGradient id="glow"><stop offset="0" stop-color="#ffcf6a" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf6a" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe59a"/><stop offset=".6" stop-color="#ffab3d"/><stop offset="1" stop-color="#e2561f"/></linearGradient>'+
+ '<linearGradient id="cv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b2384"/><stop offset=".45" stop-color="#8a56d6"/><stop offset="1" stop-color="#3a1a66"/></linearGradient>'+
+ '<linearGradient id="cr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a5577b"/><stop offset=".45" stop-color="#f2aacb"/><stop offset="1" stop-color="#8f4567"/></linearGradient>'+
+ '<linearGradient id="cw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cdbf9f"/><stop offset=".45" stop-color="#fbf4e4"/><stop offset="1" stop-color="#b6a785"/></linearGradient></defs>';
+// The season, for days with no painting: an Advent wreath with this week's
+// candles lit (three violet, the third rose), or a cross in the colour.
 function seasonArt(f,acc){
   if(f&&f.advent){
-    var cols=['#7d4bc4','#7d4bc4','#e892b8','#7d4bc4'],xs=[52,88,124,160],out='<svg viewBox="0 0 212 200" aria-hidden="true"><ellipse cx="106" cy="160" rx="96" ry="26" fill="none" stroke="#2e6b3a" stroke-width="16"/><ellipse cx="106" cy="160" rx="96" ry="26" fill="none" stroke="#3f8f4d" stroke-width="6" stroke-dasharray="6 9"/>';
-    for(var i=0;i<4;i++){var lit=i<f.advent,y=i===1||i===2?70:84;
-      out+='<rect x="'+(xs[i]-9)+'" y="'+y+'" width="18" height="'+(150-y)+'" rx="3" fill="'+cols[i]+'"/>';
-      if(lit)out+='<path d="M'+xs[i]+' '+(y-30)+'c7 10 9 16 0 24c-9-8-7-14 0-24z" fill="#ffcf5a"/><circle cx="'+xs[i]+'" cy="'+(y-14)+'" r="16" fill="#ffcf5a" opacity=".18"/>';
-      else out+='<line x1="'+xs[i]+'" y1="'+y+'" x2="'+xs[i]+'" y2="'+(y-8)+'" stroke="#555" stroke-width="2"/>';}
+    var out='<svg viewBox="0 0 260 230" aria-hidden="true">'+DEFS;
+    // Greenery: a ring of leaves, back half first so the candles stand in it.
+    var leaves='';for(var i=0;i<46;i++){var a=i/46*Math.PI*2,x=130+Math.cos(a)*104,y=186+Math.sin(a)*30,r=(a*57.3+90)%360,c=i%3===0?'#2f6b3c':i%3===1?'#3f8a4c':'#24572f';
+      leaves+='<ellipse cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" rx="15" ry="5.5" fill="'+c+'" transform="rotate('+(r+(i%2?25:-25)).toFixed(0)+' '+x.toFixed(1)+' '+y.toFixed(1)+')"/>';}
+    out+='<g opacity=".9">'+leaves+'</g>';
+    var xs=[62,104,156,198],hs=[96,112,112,96],fills=['url(#cv)','url(#cv)','url(#cr)','url(#cv)'],cl=['','b','c',''];
+    for(i=0;i<4;i++){var top=196-hs[i];
+      out+='<rect x="'+(xs[i]-11)+'" y="'+top+'" width="22" height="'+hs[i]+'" rx="3" fill="'+fills[i]+'"/><ellipse cx="'+xs[i]+'" cy="'+top+'" rx="11" ry="3" fill="rgba(255,255,255,.18)"/>';
+      out+=i<f.advent?flame(xs[i],top,cl[i]):'<path d="M'+xs[i]+' '+top+'v-6" stroke="#4a3a30" stroke-width="1.6"/>';}
+    // A few berries in front.
+    out+='<g fill="#b3242f"><circle cx="84" cy="212" r="4"/><circle cx="91" cy="216" r="3.4"/><circle cx="176" cy="213" r="4"/><circle cx="169" cy="217" r="3.4"/><circle cx="130" cy="219" r="3.6"/></g>';
     return out+'</svg>';
   }
-  return '<svg viewBox="0 0 100 140" aria-hidden="true"><path d="M44 10h12v34h30v12H56v74H44V56H14V44h30z" fill="'+acc+'"/></svg>';
+  return '<svg viewBox="0 0 120 170" aria-hidden="true"><defs><linearGradient id="xg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+acc+'"/><stop offset="1" stop-color="'+rgba(acc,.55)+'"/></linearGradient></defs>'+
+   '<path d="M53 8h14v42h38v14H67v98H53V64H15V50h38z" fill="url(#xg)"/><circle cx="60" cy="57" r="16" fill="none" stroke="'+acc+'" stroke-width="2" opacity=".6"/></svg>';
+}
+function candleArt(){
+  return '<svg viewBox="0 0 120 220" aria-hidden="true">'+DEFS+'<ellipse cx="60" cy="206" rx="44" ry="8" fill="#1d120c"/>'+
+   '<rect x="42" y="96" width="36" height="110" rx="4" fill="url(#cw)"/><ellipse cx="60" cy="96" rx="18" ry="4.5" fill="#fffaf0" opacity=".7"/>'+
+   '<path d="M47 98c0 10-2 16 1 22" stroke="#e8dcc0" stroke-width="3" stroke-linecap="round" fill="none"/>'+flame(60,96,'b')+'</svg>';
 }
 // The traditional days of the Rosary (no Luminous mysteries in 1962): Joyful
 // Monday and Thursday, Sorrowful Tuesday and Friday, Glorious Wednesday,
@@ -256,68 +343,73 @@ function evList(list){
 var R={
  feast:function(p){
   var f=W.feast,acc=pageAcc(p);
-  if(!f||!f.title)return '<div class="c feast"><div class="art">'+seasonArt(f,acc)+'</div><div class="tx"><div class="day">'+esc(longDate(W.today))+'</div><h1 class="serif">'+(f&&f.advent?'Advent, week '+f.advent:'Today')+'</h1><div class="rk">The calendar is not answering right now</div></div></div>';
+  if(!f||!f.title)return '<div class="c feast"><div class="art">'+seasonArt(f,acc)+'</div><div class="tx"><div class="eyebrow">'+esc(longDate(W.today))+'</div><h1>'+(f&&f.advent?'Advent':'Today')+'</h1>'+ornament()+'<div class="sub">The calendar is not answering right now.</div></div></div>';
   var left=f.img&&f.img.src?'<div class="pic" style="background-image:url(\''+esc(f.img.src)+'\')"></div>':'<div class="art">'+seasonArt(f,acc)+'</div>';
-  var title=f.title.replace(/^Feria\b.*/i,function(){return f.advent?'Advent, week '+f.advent:'Feria'});
-  return '<div class="c feast">'+left+'<div class="tx"><div class="day">'+esc(longDate(W.today))+'</div><h1 class="serif">'+esc(title)+'</h1>'+
-   '<div class="rk"><i></i>'+esc((RANK[f.rank]||'')+(f.color?(RANK[f.rank]?', ':'')+f.color:''))+'</div>'+
-   (f.comm&&f.comm.length&&!/^Feria/i.test(f.title)?'<div class="cm">Commemoration: '+esc(f.comm.join('; '))+'</div>':'')+
-   (f.gospel?'<div class="gs">Gospel: <b>'+esc(f.gospel)+'</b></div>':'')+'</div></div>';
+  var feria=/^Feria/i.test(f.title);
+  var title=feria?(f.advent?'Advent, week '+f.advent:'Feria'):f.title;
+  var chip=esc([RANK[f.rank]||'',cap(f.color)].filter(Boolean).join(' · '));
+  // The Gospel reference was on here until Mikey asked what he'd do with it
+  // (2026-12-03): a bare "Matt 13:44-52" is homework, not information.
+  return '<div class="c feast rise">'+left+'<div class="tx"><div class="eyebrow">'+esc(longDate(W.today))+'</div><h1>'+esc(title)+'</h1>'+ornament()+
+   '<div><span class="chip"><i></i>'+chip+'</span></div>'+
+   (f.comm&&f.comm.length&&!feria?'<div class="cm">Commemoration of '+esc(f.comm.join('; '))+'</div>':'')+'</div></div>';
  },
- clock:function(){return '<div class="c"><div class="clockv">'+clock()+'</div><div class="sub">'+esc(longDate())+'</div></div>'},
+ clock:function(){return '<div class="c rise"><div class="clockv">'+clock()+'</div><div class="sub">'+esc(longDate())+'</div></div>'},
  weather:function(){
-  var w=W.weather;if(!w)return '<div class="c"><div class="lab">Weather</div><div class="none">Forecast not answering</div></div>';
+  var w=W.weather;if(!w)return '<div class="c rise rise2"><div class="lab">Weather</div><div class="none">Forecast not answering</div></div>';
   var t=w.today;
-  return '<div class="c wx">'+wxIcon(t.code)+'<div><div class="big">'+(w.now!=null?w.now+'°':Math.round(t.hi)+'°')+'</div><div class="sub">High '+Math.round(t.hi)+'°, low '+Math.round(t.lo)+'°<br>'+esc(t.desc)+(t.pop?', '+t.pop+'% rain':'')+'</div></div></div>';
+  return '<div class="c wx rise rise2">'+wxIcon(w.nowCode!=null?w.nowCode:t.code)+'<div><div class="t">'+(w.now!=null?w.now:Math.round(t.hi))+'°<small>'+esc(cap(t.desc))+'</small></div><div class="d">High <b>'+Math.round(t.hi)+'°</b> · Low <b>'+Math.round(t.lo)+'°</b>'+(t.pop?' · <b>'+t.pop+'%</b> rain':'')+'</div></div></div>';
  },
- events:function(){return '<div class="c grow"><div class="lab">Today</div>'+(W.events?evList(eventsOn(W.today)):'<div class="none">Calendar not connected</div>')+'</div>'},
+ events:function(){return '<div class="c grow rise rise3"><div class="lab">Today</div>'+(W.events?evList(eventsOn(W.today)):'<div class="none">Calendar not connected</div>')+'</div>'},
  countdowns:function(){
   var list=(SET.countdowns||[]).map(function(c){return{name:c.name,n:daysTo(c.date)}}).filter(function(c){return c.n>=0}).sort(function(a,b){return a.n-b.n});
-  if(!list.length)return '<div class="c"><div class="lab">Countdowns</div><div class="none">Add one in setup (gear)</div></div>';
-  return '<div class="c"><div class="lab">Countdowns</div>'+list.slice(0,4).map(function(c){return '<div class="cd"><span>'+esc(c.name)+'</span><b>'+(c.n===0?'Today':c.n+'<small>'+(c.n===1?'day':'days')+'</small>')+'</b></div>'}).join('')+'</div>';
+  if(!list.length)return '<div class="c rise rise3"><div class="lab">Countdowns</div><div class="none">Add one in setup (gear)</div></div>';
+  return '<div class="c rise rise3"><div class="lab">Countdown</div><div class="cds">'+list.slice(0,3).map(function(c){return '<div class="cd"><b>'+(c.n===0?'Today':c.n)+'</b><span>'+(c.n===0?'':c.n===1?'day to ':'days to ')+esc(c.name)+'</span></div>'}).join('')+'</div></div>';
  },
  // Only unread ones, and nothing at all when there are none: an empty box
  // every morning would just be noise.
  texts:function(){
   var t=W.texts||[];if(!t.length)return '';
-  return '<div class="c"><div class="lab">Unread texts ('+W.unread+')</div>'+t.slice(0,3).map(function(x){return '<button type="button" class="tx1" data-th="'+esc(x.phone)+'"><b><em></em>'+esc(x.name||x.phone)+'</b><span>'+esc(x.body)+'</span></button>'}).join('')+'</div>';
+  return '<div class="c rise rise3"><div class="lab">Unread texts ('+W.unread+')</div>'+t.slice(0,3).map(function(x){var nm=x.name||x.phone;return '<button type="button" class="tx1" data-th="'+esc(x.phone)+'"><span class="av">'+esc(String(nm).replace(/[^A-Za-z]/g,'').charAt(0).toUpperCase()||'#')+'</span><span class="w"><b>'+esc(nm)+'</b><span>'+esc(x.body)+'</span></span></button>'}).join('')+'</div>';
  },
  meditation:function(){
   var m=W.meditation;
-  if(!m)return '<div class="c med"><div class="lab">Meditation</div><h1 class="serif">None saved for today</h1><div class="vs">Send Claude photos of the next pages of your book and they will show up here.</div></div>';
+  if(!m)return '<div class="c med rise"><div class="eyebrow">Meditation</div><h1 style="margin-top:.8rem">None saved for today</h1>'+ornament()+'<div class="vs">Send Claude photos of the next pages of your book and they will show up here.</div></div>';
   var paras=String(m.text).split(/\n\s*\n|\n/).filter(function(x){return x.trim()});
-  return '<div class="c med"><div class="lab">Meditation, '+esc(longDate(W.today))+'</div>'+(m.title?'<h1 class="serif">'+esc(m.title)+'</h1>':'')+(m.verse?'<div class="vs serif">'+esc(m.verse)+'</div>':'')+
-   '<div class="scroll serif">'+paras.map(function(x){return '<p>'+esc(x)+'</p>'}).join('')+(m.prayer?'<p class="pr">'+esc(m.prayer)+'</p>':'')+'</div></div>';
+  return '<div class="c med rise"><div class="eyebrow acc">Meditation · '+esc(longDate(W.today))+'</div>'+(m.title?'<h1 style="margin-top:.8rem">'+esc(m.title)+'</h1>':'')+(m.verse?'<div class="vs">'+esc(m.verse)+'</div>':'')+
+   '<div class="scroll">'+paras.map(function(x){return '<p>'+esc(x)+'</p>'}).join('')+(m.prayer?'<p class="pr">'+esc(m.prayer)+'</p>':'')+'</div></div>';
  },
- morning:function(){return '<div class="c grow"><div class="lab">Morning offering</div><div class="prayer serif" style="font-size:1.3rem"><p>'+esc(MORNING)+'</p></div></div>'},
- rosary:function(){return '<div class="c ros"><div class="lab">Rosary today</div><div class="big serif">The '+mysteries()+' Mysteries</div></div>'},
- nightprayer:function(){return '<div class="c" style="overflow-y:auto;padding:1.3rem 1.8rem"><div class="prayer serif">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
+ morning:function(){return '<div class="c grow rise rise2"><div class="lab">Morning offering</div><div class="prayer" style="font-size:1.45rem;line-height:1.42"><p>'+esc(MORNING)+'</p></div></div>'},
+ rosary:function(){var m=mysteries();return '<div class="c ros rise rise3"><div class="lab">Rosary today</div><h2>The '+m+' Mysteries</h2><ol>'+MYST[m].map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol></div>'},
+ nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
+ candle:function(){return '<div class="c nightart grow">'+candleArt()+'</div>'},
  tomorrow:function(){
   var f=W.feastTomorrow,w=W.weather&&W.weather.tomorrow;
-  return '<div class="c grow"><div class="lab">Tomorrow, '+esc(shortDate(W.tomorrow))+'</div>'+
-   (f&&f.title&&!/^Feria/i.test(f.title)?'<div class="serif" style="font-size:1.5rem;margin-bottom:.5rem">'+esc(f.title)+'</div>':'')+
+  return '<div class="c"><div class="lab">Tomorrow · '+esc(shortDate(W.tomorrow))+'</div>'+
+   (f&&f.title&&!/^Feria/i.test(f.title)?'<div class="serif" style="font-size:1.75rem;font-weight:600;line-height:1.1;margin-bottom:.6rem">'+esc(f.title)+'</div>':'')+
    (W.events?evList(eventsOn(W.tomorrow)):'')+
-   (w?'<div class="sub" style="margin-top:.6rem">'+Math.round(w.hi)+'°, '+esc(w.desc)+(w.pop?', '+w.pop+'% rain':'')+'</div>':'')+
+   (w?'<div class="sub" style="margin-top:.7rem">'+Math.round(w.hi)+'°, '+esc(w.desc)+(w.pop?', '+w.pop+'% rain':'')+'</div>':'')+
    '<div class="sub">Screen comes on at '+esc(t12(SET.night.to))+'</div></div>';
  },
  upcoming:function(){
   if(!W.events)return '<div class="c"><div class="lab">Next two weeks</div><div class="none">Calendar not connected</div></div>';
   var out='',n=0;
-  for(var k in W.events){if(!W.events.hasOwnProperty(k)||!W.events[k].length)continue;n++;if(n>8)break;
-   out+='<div class="upd"><div class="d">'+(k===W.today?'Today':k===W.tomorrow?'Tomorrow':esc(shortDate(k)))+'<small>'+(k===W.today||k===W.tomorrow?esc(shortDate(k)):'in '+daysTo(k)+' days')+'</small></div><div class="l">'+evList(W.events[k])+'</div></div>'}
-  return '<div class="c" style="overflow:hidden"><div class="lab">Next two weeks</div>'+(out||'<div class="none">Nothing on the calendar</div>')+'</div>';
+  for(var k in W.events){if(!W.events.hasOwnProperty(k)||!W.events[k].length)continue;n++;if(n>7)break;
+   out+='<div class="upd'+(k===W.today?' now':'')+'"><div class="d">'+(k===W.today?'Today':k===W.tomorrow?'Tomorrow':esc(shortDate(k)))+'<small>'+(k===W.today||k===W.tomorrow?esc(shortDate(k)):'in '+daysTo(k)+' days')+'</small></div><div class="l">'+evList(W.events[k])+'</div></div>'}
+  return '<div class="c rise" style="padding:1.5rem 2rem"><div class="lab">Next two weeks</div>'+(out?'<div class="tl">'+out+'</div>':'<div class="none">Nothing on the calendar</div>')+'</div>';
  },
  todo:function(){
   var t=SET.todo||[];
-  return '<div class="c todo grow"><div class="lab">To-do</div><ul>'+t.map(function(x,i){return '<li data-td="'+i+'" class="'+(x.done?'done':'')+'"><i>'+(x.done?'✓':'')+'</i>'+esc(x.text)+'</li>'}).join('')+'</ul>'+
+  return '<div class="c todo grow rise rise3"><div class="lab">To-do</div><ul>'+t.map(function(x,i){return '<li data-td="'+i+'" class="'+(x.done?'done':'')+'"><i>'+(x.done?'✓':'')+'</i>'+esc(x.text)+'</li>'}).join('')+'</ul>'+
    '<form class="add" data-todo><input id="todoin" placeholder="Add a to-do" maxlength="80" autocomplete="off"><button class="btn" type="submit">Add</button>'+(t.some(function(x){return x.done})?'<button class="btn ghost" type="button" data-clear>Clear done</button>':'')+'</form></div>';
  }
 };
 
 function pageAcc(p){var t=THEMES[p.theme]||THEMES.church;return t.acc||LIT[(W&&W.feast&&W.feast.color)||'violet']||LIT.violet}
 function pageHtml(p,i){
-  var t=THEMES[p.theme]||THEMES.church,acc=pageAcc(p);
-  var vars='--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--card2:'+t.card2+';--line:'+t.line+';--acc:'+acc+';--onacc:'+t.onacc+';--r:'+t.r;
+  var t=THEMES[p.theme]||THEMES.church,acc=pageAcc(p),dayc=DAYC[(W&&W.feast&&W.feast.color)||'violet']||acc;
+  var vars='--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--cardSolid:'+t.cardSolid+';--line:'+t.line+';--hi:'+t.hi+';--acc:'+acc+';--onacc:'+t.onacc+';--r:'+t.r+
+   ';--accA:'+rgba(acc,t.lt?.10:.13)+';--accB:'+rgba(acc,.3)+';--dayc:'+dayc;
   var wide=[],small=[];(p.s||[]).forEach(function(k){if(!SECTIONS[k])return;(SECTIONS[k][1]?wide:small).push(k)});
   var body,html=function(k){return R[k](p)};
   if(!W)body='<div class="body"><div class="c" style="flex:1"><div class="big">Loading...</div></div></div>';
@@ -325,7 +417,7 @@ function pageHtml(p,i){
   else if(wide.length)body='<div class="body"><div class="main">'+wide.map(html).join('')+'</div>'+(small.length?'<div class="side">'+small.map(html).join('')+'</div>':'')+'</div>';
   else body='<div class="body"><div class="tiles">'+small.map(html).join('')+'</div></div>';
   var night=p.s.indexOf('nightprayer')>=0||p.theme==='night';
-  return '<section class="pg" style="'+vars+'"><div class="top"><h2>'+esc(p.name)+'</h2><div class="r"><span class="date">'+esc(longDate())+'</span><span class="ck">'+clock()+'</span>'+
+  return '<section class="pg'+(t.lt?' lt':'')+'" style="'+vars+'"><div class="top"><div class="eyebrow"><i></i>'+esc(p.name)+'</div><div class="r"><span class="date">'+esc(longDate())+'</span><span class="ck">'+clock()+'</span>'+
    (night?'<button class="gn" type="button" data-goodnight>Goodnight</button>':'')+'<button class="gear" type="button" data-setup aria-label="Set up">⚙</button></div></div>'+body+'</section>';
 }
 
@@ -334,7 +426,12 @@ function draw(){
   // Not under his thumb while he's typing: a refresh would wipe the box.
   var a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.value)return;
   var scrolls=document.querySelectorAll('.med .scroll'),keep=[];for(var i=0;i<scrolls.length;i++)keep.push(scrolls[i].scrollTop);
-  $('track').innerHTML=SET.pages.map(pageHtml).join('');
+  var h=SET.pages.map(pageHtml).join('');
+  // The entrance animation plays once, when the page first fills in, not on
+  // every two-minute refresh: motion that repeats for no reason is noise.
+  if(!firstDraw)h=h.replace(/ rise( rise[23])?/g,'');
+  $('track').innerHTML=h;
+  if(W)firstDraw=0;
   scrolls=document.querySelectorAll('.med .scroll');for(i=0;i<scrolls.length;i++)if(keep[i])scrolls[i].scrollTop=keep[i];
   $('dots').innerHTML=SET.pages.map(function(_,i){return '<i class="'+(i===cur?'on':'')+'"></i>'}).join('');
   move(false);
@@ -427,7 +524,7 @@ function tick(){
   var night=inNight();
   if(wasNight!==null&&night!==wasNight&&!editing){
     if(night){var np=nightPage();if(np>=0&&SET.night.mode==='page'){cur=np;move(true)}}
-    else{cur=0;darkUntil=0;load()}
+    else{cur=0;darkUntil=0;firstDraw=1;load()}
   }
   wasNight=night;
   var black=!editing&&Date.now()>peekUntil&&(Date.now()<darkUntil||(night&&SET.night.mode==='off'));
@@ -452,14 +549,14 @@ function drawSetup(){
   for(var h=0;h<24;h++)hours.push((h<10?'0':'')+h+':00');
   function sel(id,v){return '<select id="'+id+'">'+hours.map(function(x){return '<option value="'+x+'"'+(x===v?' selected':'')+'>'+t12(x)+'</option>'}).join('')+'</select>'}
   $('setup').innerHTML='<h1>Set up your wall</h1>'+
-   '<div class="row"><span class="k">Pages (tap one to change it)</span>'+P.map(function(x,i){return '<button class="ob'+(i===ep?' on':'')+'" data-ep="'+i+'">'+(i+1)+'. '+esc(x.name)+'</button>'}).join('')+(P.length<10?'<button class="ob" data-add>+ Add page</button>':'')+'</div>'+
+   '<div class="row"><span class="k">Pages · tap one to change it</span>'+P.map(function(x,i){return '<button class="ob'+(i===ep?' on':'')+'" data-ep="'+i+'">'+(i+1)+'. '+esc(x.name)+'</button>'}).join('')+(P.length<10?'<button class="ob" data-add>+ Add page</button>':'')+'</div>'+
    '<div class="row"><span class="k">Page name</span><input id="pname" maxlength="24" value="'+esc(p.name)+'" style="width:18rem"></div>'+
-   '<div class="row"><span class="k">Look</span>'+Object.keys(THEMES).map(function(k){var t=THEMES[k],a=t.acc||LIT.violet;return '<button class="ob'+(p.theme===k?' on':'')+'" data-theme="'+k+'"><span class="sw" style="background:'+t.bg+';box-shadow:inset -.55rem 0 0 '+a+'"></span>'+t.n+'</button>'}).join('')+'</div>'+
-   '<div class="row"><span class="k">Sections, in the order you tap them. Big ones fill the left, small ones stack on the right. Up to 8.</span>'+Object.keys(SECTIONS).map(function(k){return '<button class="ob'+(p.s.indexOf(k)>=0?' on':'')+'" data-sec="'+k+'">'+SECTIONS[k][0]+(SECTIONS[k][1]?' (big)':'')+'</button>'}).join('')+'</div>'+
+   '<div class="row"><span class="k">Look</span>'+Object.keys(THEMES).map(function(k){var t=THEMES[k],a=t.acc||LIT.violet;return '<button class="ob'+(p.theme===k?' on':'')+'" data-theme="'+k+'"><span class="sw" style="background:'+(t.cardSolid)+';box-shadow:inset -.55rem 0 0 '+a+'"></span>'+t.n+'</button>'}).join('')+'</div>'+
+   '<div class="row"><span class="k">Sections · in the order you tap them · big ones fill the left · up to 8</span>'+Object.keys(SECTIONS).map(function(k){return '<button class="ob'+(p.s.indexOf(k)>=0?' on':'')+'" data-sec="'+k+'">'+SECTIONS[k][0]+(SECTIONS[k][1]?' (big)':'')+'</button>'}).join('')+'</div>'+
    '<div class="row"><button class="ob" data-mv="-1">Move page left</button><button class="ob" data-mv="1">Move page right</button>'+(P.length>1?'<button class="ob" data-del>Delete page</button>':'')+'</div>'+
-   '<div class="row"><span class="k">Countdowns</span>'+(SET.countdowns||[]).map(function(c,i){return '<div style="margin-bottom:.4rem"><input data-cn="'+i+'" value="'+esc(c.name)+'" maxlength="30" style="width:14rem"> <input type="date" data-cd="'+i+'" value="'+esc(c.date)+'"> <button class="ob" data-cx="'+i+'">Remove</button></div>'}).join('')+
+   '<div class="row"><span class="k">Countdowns</span>'+(SET.countdowns||[]).map(function(c,i){return '<div style="margin-bottom:.5rem"><input data-cn="'+i+'" value="'+esc(c.name)+'" maxlength="30" style="width:14rem"> <input type="date" data-cd="'+i+'" value="'+esc(c.date)+'"> <button class="ob" data-cx="'+i+'">Remove</button></div>'}).join('')+
    ((SET.countdowns||[]).length<8?'<button class="ob" data-cadd>+ Add countdown</button>':'')+'</div>'+
-   '<div class="row"><span class="k">Hide calendar events with these words (one per line)</span><textarea id="hide" rows="2" style="width:30rem;background:#17171b;border:1px solid #333;border-radius:.6rem;color:#fff;font-size:1.1rem;padding:.5rem">'+esc((SET.hide||[]).join('\n'))+'</textarea></div>'+
+   '<div class="row"><span class="k">Hide calendar events with these words · one per line</span><textarea id="hide" rows="2" style="width:30rem">'+esc((SET.hide||[]).join('\n'))+'</textarea></div>'+
    '<div class="row"><span class="k">At night</span>'+[['page','Night page'],['off','Screen black'],['none','Same as day']].map(function(m){return '<button class="ob'+(n.mode===m[0]?' on':'')+'" data-night="'+m[0]+'">'+m[1]+'</button>'}).join('')+' from '+sel('nf',n.from)+' to '+sel('nt',n.to)+'</div>'+
    '<div class="row"><button class="ob red" data-done>Save and close</button><button class="ob" data-cancel>Cancel</button></div><div class="err" id="serr"></div>';
 }

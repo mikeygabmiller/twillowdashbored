@@ -23,14 +23,14 @@ const setup = {
     { name: 'Morning', theme: 'church', s: ['feast', 'weather', 'events', 'countdowns', 'texts'] },
     { name: 'Pray', theme: 'church', s: ['meditation', 'morning', 'rosary'] },
     { name: 'Coming up', theme: 'church', s: ['upcoming', 'countdowns', 'todo'] },
-    { name: 'Night', theme: 'night', s: ['nightprayer', 'tomorrow'] },
+    { name: 'Night', theme: 'night', s: ['nightprayer', 'candle', 'tomorrow'] },
   ],
   todo: [{ text: 'Iron cassock', done: false }],
   countdowns: [{ name: 'Christmas', date: '2026-12-25' }, { name: 'Immaculate Conception', date: '2026-12-08' }],
   hide: [], night: { mode: 'page', from: '21:00', to: '05:00' },
 };
 const ev = (title, start, end) => ({ title, allDay: false, start, end });
-function wallData(texts) {
+function wallData(texts, noImg) {
   const events = {};
   ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].forEach((d) => { events[d] = []; });
   events['2026-12-03'] = [ev('Altar Serving practice', '16:00', '17:00'), ev("Maddy's Basketball Game", '19:15', '20:45')];
@@ -41,7 +41,7 @@ function wallData(texts) {
     ok: true, now: Date.now(), today: '2026-12-03', tomorrow: '2026-12-04', sun: { rise: 467, set: 975 },
     weather: { now: 44, nowCode: 61, today: { code: 61, desc: 'light rain', hi: 48, lo: 38, pop: 80 }, tomorrow: { code: 3, desc: 'overcast', hi: 50, lo: 39, pop: 20 } },
     feast: { date: '2026-12-03', title: 'St. Francis Xavier', rank: 3, color: 'white', comm: ['Feria V after I Sunday of Advent'], gospel: 'Mark 16:15-18', advent: 1,
-      img: { src: 'https://upload.wikimedia.org/fx.svg' } },
+      img: noImg ? null : { src: 'https://upload.wikimedia.org/fx.svg' } },
     feastTomorrow: { date: '2026-12-04', title: 'St. Peter Chrysologus', rank: 3, color: 'white', comm: [], advent: 1 },
     events,
     meditation: { title: '(Your book’s title for the day)', verse: '“The verse your book opens with goes here.”',
@@ -52,15 +52,16 @@ function wallData(texts) {
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
-async function open(texts, time) {
+async function open(texts, time, noImg) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/Los_Angeles' });
   const errs = []; const posts = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.route('**/*', async (route) => {
     const req = route.request(); const path = new URL(req.url()).pathname;
     if (path === '/wall.html') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+    if (path.startsWith('/fonts/')) return route.fulfill({ status: 200, contentType: 'font/woff2', body: fs.readFileSync(new URL('../public' + path, import.meta.url)) });
     if (path === '/fx.svg') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: PIC });
-    if (path === '/api/wall' && req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wallData(texts)) });
+    if (path === '/api/wall' && req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wallData(texts, noImg)) });
     if (path.startsWith('/api/')) {
       posts.push({ path, method: req.method(), body: req.postData() });
       if (path === '/api/wall') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, setup: Object.assign({}, setup, JSON.parse(req.postData() || '{}')) }) });
@@ -81,12 +82,12 @@ console.log('\nMorning, 7:10 AM');
 let { page, errs, posts } = await open([{ phone: '+14255551234', name: 'Don Granston', body: 'Are we still on for Saturday?', ts: 1 }], new Date('2026-12-03T07:10:00-08:00'));
 const morning = await page.locator('.pg').first().innerText();
 ok('the 1962 feast leads', /St\. Francis Xavier/.test(morning));
-ok('its class and colour', /3rd class, white/.test(morning));
-ok('the Gospel of the day', /Mark 16:15-18/.test(morning));
+ok('its class and colour', /3rd class · White/i.test(morning), morning);
+ok('no bare Gospel reference (Mikey: what would I do with it)', !/Mark 16/.test(morning));
 ok("the saint's picture", await page.locator('.pg').first().locator('.feast .pic').count() === 1);
-ok('the accent is the colour of the day (white, drawn gold)', (await page.locator('.pg').first().getAttribute('style')).includes('--acc:#e2c06a'));
+ok('the accent is the colour of the day (white, drawn gold)', (await page.locator('.pg').first().getAttribute('style')).includes('--acc:#e0bf6c'));
 ok("today's events, in order", /4:00 PM[\s\S]*Altar Serving practice[\s\S]*7:15 PM[\s\S]*Basketball/.test(morning), morning);
-ok('countdowns, soonest first', /Immaculate Conception\s*5\s*days[\s\S]*Christmas\s*22\s*days/.test(morning), morning);
+ok('countdowns, soonest first', /5\s*days to Immaculate Conception[\s\S]*22\s*days to Christmas/.test(morning), morning);
 ok('the weather', /44°/.test(morning) && /80% rain/.test(morning));
 ok('unread texts show', /Unread texts \(1\)/i.test(morning) && /Don Granston/.test(morning));
 await shot(page, '1-morning');
@@ -119,8 +120,10 @@ ok('no page errors', errs.length === 0, errs);
 await page.close();
 
 console.log('\nNo unread texts: no box at all');
-({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00'), true));
 ok('the texts section is left out', !/Unread texts/i.test(await page.locator('.pg').first().innerText()));
+ok('no painting: the Advent wreath is drawn, week 1 lit', await page.locator('.pg').first().locator('.feast .art .flame').count() === 1);
+await shot(page, '5-advent-no-painting');
 await page.close();
 
 console.log('\n9 PM: the night page');
