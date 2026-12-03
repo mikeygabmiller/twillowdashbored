@@ -26,6 +26,11 @@
   of flex gap, no color-mix and no backdrop-filter. Accent tints are worked
   out in JS as rgba() instead. If a font file fails, system fonts take over.
 
+  Home screen and the day's flow (2026-12-03): the frame rests on the day's
+  painting full screen with the time huge; the morning prayers step through
+  after the alarm; at night, the candle and night prayers in turn. The
+  decisions behind all of this are in docs/WALL-SCREEN.md.
+
   Sizes are in rem and the root size follows the screen width (1rem = 16px
   at 1280 wide). The setup is saved on the server (/api/wall), not in the
   frame, so a factory reset of the frame loses nothing.
@@ -188,7 +193,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #sunrise{z-index:11;pointer-events:none;background:#000}
 #sunrise i{position:absolute;left:0;right:0;top:0;bottom:0;background:radial-gradient(ellipse at 50% 115%,#ffd28a 0,#f08a3e 22%,#8a2d1c 48%,#1a0606 75%,#000 100%)}
 #alarm{z-index:12;background:radial-gradient(ellipse at 50% 120%,#f6b25e 0,#b2482a 30%,#2a0b08 70%,#060203 100%);color:#fff7ea;text-align:center}
-#alarm .at{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:13rem;line-height:1;margin-top:9vh;letter-spacing:-.02em}
+#alarm .at{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:13rem;line-height:1;margin-top:9vh;letter-spacing:-.02em;font-variant-numeric:lining-nums;-webkit-font-feature-settings:'lnum' 1;font-feature-settings:'lnum' 1}
 #alarm .gm{font-size:1.4rem;letter-spacing:.3em;text-transform:uppercase;color:#ffd9a8;margin-top:.4rem}
 #alarm .ft{font-family:Cormorant,Georgia,serif;font-style:italic;font-size:2.2rem;margin-top:1.2rem;color:#ffe9cc}
 #alarm .bt{margin-top:3.2rem}
@@ -224,12 +229,95 @@ button,input,select,textarea{font:inherit;color:inherit}
 #chat input{-webkit-flex:1;flex:1;min-width:0;background:#141318;border:1px solid #2c2a33;border-radius:2rem;font-size:1.3rem;padding:.8rem 1.2rem;color:#fff}
 #chat .x{background:#1f1e25;border:0;border-radius:2rem;color:#fff;font-size:1.1rem;font-weight:600;padding:.55rem 1.2rem}
 #chat .send{background:#2f5bd6;border:0;border-radius:2rem;color:#fff;font-weight:600;font-size:1.2rem;padding:.75rem 1.5rem;margin-left:.6rem}
+
+/* The home screen (2026-12-03): a museum wall, not an app. The day's painting
+   fills the whole screen and drifts very slowly (a Ken Burns move: transform
+   only, which an old WebView animates on the GPU). Text sits straight on it,
+   over a dark gradient tinted with the Church's colour of the day, like a
+   label beside a painting: the clock, date and saint bottom left in big serif,
+   a few quiet lines bottom right. No boxes and no small grey labels; size and
+   space do the sorting. A full painting also hides the grey glow this screen
+   gives a page that is mostly black. Any tap opens the detailed pages. */
+#home{z-index:5;background:#050406;color:#f6f1e9;overflow:hidden;text-shadow:0 .1rem 1.4rem rgba(0,0,0,.6)}
+.kb{position:absolute;left:-3%;top:-3%;width:106%;height:106%;background-color:#050406;background-position:center 22%;background-size:cover;background-repeat:no-repeat;-webkit-transform:translateZ(0);-webkit-animation:kb 80s ease-in-out infinite alternate;animation:kb 80s ease-in-out infinite alternate}
+@-webkit-keyframes kb{from{-webkit-transform:scale(1) translate3d(0,0,0)}to{-webkit-transform:scale(1.1) translate3d(-2.4%,-1.6%,0)}}
+@keyframes kb{from{transform:scale(1) translate3d(0,0,0)}to{transform:scale(1.1) translate3d(-2.4%,-1.6%,0)}}
+#home .ga{position:absolute;top:0;right:0;bottom:22%;width:50%;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:radial-gradient(ellipse at 50% 55%,var(--accB) 0,rgba(0,0,0,0) 65%)}
+#home .ga svg{width:62%;height:auto;max-height:86%;overflow:visible}
+#home .shade{position:absolute;left:0;right:0;bottom:0;height:78%;background:-webkit-linear-gradient(bottom,rgba(6,5,7,.94) 0,rgba(6,5,7,.72) 30%,rgba(6,5,7,0) 100%);background:linear-gradient(to top,rgba(6,5,7,.94) 0,rgba(6,5,7,.72) 30%,rgba(6,5,7,0) 100%)}
+#home .tint{position:absolute;left:0;right:0;bottom:0;height:60%;background:-webkit-linear-gradient(bottom,var(--accS) 0,rgba(0,0,0,0) 100%);background:linear-gradient(to top,var(--accS) 0,rgba(0,0,0,0) 100%)}
+#home .topsh{position:absolute;left:0;right:0;top:0;height:20%;background:-webkit-linear-gradient(top,rgba(0,0,0,.45),rgba(0,0,0,0));background:linear-gradient(to bottom,rgba(0,0,0,.45),rgba(0,0,0,0))}
+#home .lbl{position:absolute;right:3rem;top:2.2rem;max-width:44%;text-align:right;font-family:Cormorant,Georgia,serif;font-style:italic;font-size:1.35rem;line-height:1.2;color:rgba(246,241,233,.78)}
+#home .lbl span{display:block;font-family:Inter,Arial,sans-serif;font-style:normal;font-size:.85rem;letter-spacing:.08em;color:rgba(246,241,233,.55);margin-top:.25rem}
+#home .bl{position:absolute;left:4rem;bottom:3rem;max-width:56%}
+#home .gd{font-weight:600;font-size:1.25rem;letter-spacing:.24em;text-transform:uppercase;color:rgba(246,241,233,.85)}
+#home .gd i{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:var(--dayc);margin-right:.8rem;vertical-align:.1rem;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+#home .gc{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:13rem;line-height:.8;letter-spacing:-.02em;margin:1.4rem 0 0 -.5rem;font-variant-numeric:lining-nums;-webkit-font-feature-settings:'lnum' 1;font-feature-settings:'lnum' 1}
+#home .gf{font-family:Cormorant,Georgia,serif;font-weight:600;font-style:italic;font-size:3.3rem;line-height:1.05;margin-top:2.2rem}
+#home .gb{margin-top:1.5rem}
+#home .gb button{font-weight:700;font-size:1.4rem;border:0;border-radius:3rem;padding:.95rem 2rem;background:var(--acc);color:var(--onacc);text-shadow:none;box-shadow:0 .8rem 2rem rgba(0,0,0,.35)}
+#home .gb .ok{font-size:1.3rem;color:rgba(246,241,233,.8)}
+#home .gb .ok b{color:var(--acc);margin-right:.35rem}
+#home .br{position:absolute;right:4rem;bottom:3.3rem;max-width:44%;text-align:right}
+#home .q{display:block;width:100%;text-align:right;background:transparent;border:0;color:inherit;font:inherit;text-shadow:inherit;padding:.5rem 0}
+#home .q b{display:block;font-weight:600;font-size:1.85rem;line-height:1.18;max-height:2.36em;overflow:hidden}
+#home .q span{display:block;font-size:1.2rem;line-height:1.3;color:rgba(246,241,233,.72);margin-top:.2rem;max-height:2.6em;overflow:hidden}
+#home .q.tx b{color:var(--acc)}
+#home .hint{position:absolute;left:4rem;top:2.4rem;font-size:.85rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:rgba(246,241,233,.4)}
+/* Night: the same screen, dim and warm. A candle, the night prayers one at a
+   time (each stays as long as it takes to pray it, never under 20 seconds;
+   tap for the next), tomorrow, and Goodnight. */
+#home.nt{color:#d9a47d;text-shadow:none;background:radial-gradient(ellipse at 20% 42%,rgba(255,140,60,.15) 0,rgba(0,0,0,0) 42%),#070403}
+#home .ncand{position:absolute;left:4%;top:6%;height:56%;width:24%;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
+#home .ncand svg{height:100%;width:auto}
+#home .npr{position:absolute;left:31%;right:5%;top:6%;height:56%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
+#home .npr h3{-webkit-flex:none;flex:none;font-weight:600;font-size:1rem;letter-spacing:.24em;text-transform:uppercase;color:#e08a5a;margin-bottom:.9rem}
+#home .npr .pt{-webkit-flex:0 1 auto;flex:0 1 auto;min-height:0;overflow:hidden;font-family:Cormorant,Georgia,serif;font-size:2.6rem;line-height:1.38}
+#home .npr .rd{-webkit-flex:none;flex:none;margin-top:1.1rem}
+#home .npr .rd i{display:inline-block;width:.5rem;height:.5rem;border-radius:.3rem;background:#d9a47d;opacity:.25;margin-right:.45rem}
+#home .npr .rd i.on{opacity:.8;width:1.6rem;background:#e08a5a}
+#home.nt .gd{color:#a87d5e}
+#home.nt .gd i{display:none}
+#home.nt .gc{font-size:9.5rem;margin-top:.8rem}
+#home.nt .gf{margin-top:1.6rem}
+#home.nt .gf{font-size:2.5rem;font-style:normal;color:#c99671}
+#home.nt .q span{color:#a07a5f}
+#home.nt .gb button{background:#2a1810;color:#e8b48d;border:1px solid #4a2c1c;box-shadow:none;margin-left:.8rem}
+#home.nt .gb button.go{background:#d98256;color:#1a0b04;border-color:#d98256}
+
+/* Prayers, one step at a time, over the painting dimmed right down. Long text
+   is split into pages that fit: nothing is cut off and nothing scrolls. */
+#steps{z-index:8;background:#050406;color:#f6f1e9;display:none;overflow:hidden}
+#steps.on{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+#steps .dim{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(6,5,7,.8)}
+#steps .tint{position:absolute;left:0;right:0;bottom:0;height:45%;opacity:.5;background:-webkit-linear-gradient(bottom,var(--accS),rgba(0,0,0,0));background:linear-gradient(to top,var(--accS),rgba(0,0,0,0))}
+#steps .sh{position:relative;-webkit-flex:none;flex:none;height:5.2rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 4rem}
+#steps .sh .eyebrow{color:var(--acc)}
+#steps .sh button{background:transparent;border:0;color:rgba(246,241,233,.6);font-weight:600;font-size:1.2rem;padding:.7rem 0 .7rem 1.2rem}
+#steps .sb{position:relative;-webkit-flex:1 1 0;flex:1 1 0;min-height:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:.6rem 9rem 0}
+#steps .sb h1{-webkit-flex:none;flex:none;font-family:Cormorant,Georgia,serif;font-weight:600;font-size:4rem;line-height:1}
+#steps .sb .orn{-webkit-flex:none;flex:none;margin:1rem 0 1.4rem}
+#steps .pt{-webkit-flex:1 1 0;flex:1 1 0;min-height:0;overflow:hidden;font-family:Cormorant,Georgia,serif;font-size:2.4rem;line-height:1.42}
+#steps .pt p+p{margin-top:1rem}
+#steps .pt .vs{font-style:italic;color:rgba(246,241,233,.72);padding-left:1.1rem;border-left:2px solid var(--acc)}
+#steps .pt .pr{font-style:italic}
+#steps .pt .q{font-family:Inter,Arial,sans-serif;padding:.55rem 0}
+#steps .pt .q b{display:block;font-weight:600;font-size:2rem;line-height:1.2}
+#steps .pt .q span{display:block;font-size:1.25rem;color:rgba(246,241,233,.7);margin-top:.15rem}
+#steps .sf{position:relative;-webkit-flex:none;flex:none;height:7.6rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:0 4rem}
+#steps .sf .pd{-webkit-flex:1 1 0;flex:1 1 0}
+#steps .sf .pd i{display:inline-block;width:.6rem;height:.6rem;border-radius:.4rem;background:#f6f1e9;opacity:.25;margin-right:.5rem}
+#steps .sf .pd i.on{opacity:1;width:2rem;background:var(--acc)}
+#steps .sf button{font-weight:700;font-size:1.6rem;border:0;border-radius:3rem;padding:1.1rem 3rem;margin-left:1rem;background:var(--acc);color:var(--onacc)}
+#steps .sf button.gh{background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.14);padding:1.1rem 2rem}
 </style>
 </head>
 <body>
 <div class="track" id="track"></div>
 <div class="dots" id="dots"></div>
 <div class="toast" id="toast"></div>
+<div class="ov" id="home"></div>
+<div class="ov" id="steps"></div>
 <div class="ov" id="dark"><p>TAP TO WAKE</p></div>
 <div class="ov" id="sunrise"><i></i></div>
 <div class="ov" id="alarm"></div>
@@ -280,6 +368,8 @@ var NIGHT=[
 ];
 var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null,firstDraw=1;
 var ring=null,snoozeAt=0,audio=null;
+// home: '' (the pages), 'day' or 'night' (the home screen). steps: the prayers being stepped through.
+var home='',steps=null,idleAt=Date.now(),firstLoad=1,rotI=0,rotAt=0,homeArt='';
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -473,6 +563,7 @@ function draw(){
   $('track').innerHTML=h;
   if(W)firstDraw=0;
   scrolls=document.querySelectorAll('.med .scroll');for(i=0;i<scrolls.length;i++)if(keep[i])scrolls[i].scrollTop=keep[i];
+  fitPages();
   $('dots').innerHTML=SET.pages.map(function(_,i){return '<i class="'+(i===cur?'on':'')+'"></i>'}).join('');
   move(false);
 }
@@ -490,10 +581,13 @@ function go(i){if(!SET)return;cur=Math.max(0,Math.min(SET.pages.length-1,i));mov
 var sx=0,sy=0,st=0;
 document.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now()},{passive:true});
 document.addEventListener('touchend',function(e){
-  if(editing||chat)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(editing||chat||home||steps)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
   if(Math.abs(dx)>window.innerWidth/5&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-st<800)go(cur+(dx<0?1:-1));
 },{passive:true});
-document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT'||steps)return;if(home){hideHome();return}if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+// Any touch counts as him being here: the home screen waits until he stops.
+function here(){idleAt=Date.now()}
+document.addEventListener('touchstart',here,true);document.addEventListener('mousedown',here,true);document.addEventListener('keydown',here,true);
 
 document.addEventListener('click',function(e){
   var el=e.target;
@@ -540,7 +634,10 @@ function load(){
   api('/api/wall').then(function(r){
     if(!r.ok)return;W=r;if(!editing)SET=r.setup;
     if(cur>=SET.pages.length)cur=0;
-    draw();tick();
+    draw();
+    // The frame starts on the home screen; after that each refresh redraws it.
+    if(firstLoad){firstLoad=0;if(FL().glance)showHome()}else if(home)drawHome();
+    tick();
   }).catch(function(){});
 }
 
@@ -556,17 +653,22 @@ function inNight(){
 function nightPage(){for(var i=0;i<SET.pages.length;i++)if(SET.pages[i].s.indexOf('nightprayer')>=0||SET.pages[i].theme==='night')return i;return -1}
 function goodnight(){
   var m=nowMin(),to=hmMin(SET.night.to),left=to>m?to-m:to+1440-m;
-  darkUntil=Date.now()+left*60000;peekUntil=0;tick();
+  darkUntil=Date.now()+left*60000;peekUntil=0;dim(true);tick();
 }
 function tick(){
   var c=document.querySelectorAll('.ck,.clockv');for(var i=0;i<c.length;i++)c[i].textContent=clock();
   if(!SET)return;
   var night=inNight();
   if(wasNight!==null&&night!==wasNight&&!editing){
-    if(night){var np=nightPage();if(np>=0&&SET.night.mode==='page'){cur=np;move(true)}}
-    else{cur=0;darkUntil=0;firstDraw=1;load()}
+    if(night){var np=nightPage();if(np>=0&&SET.night.mode==='page'){cur=np;move(true)}if(FL().glance&&!ring){closeSteps();rotI=0;rotAt=0;showHome()}}
+    else{cur=0;darkUntil=0;firstDraw=1;dim(false);if(FL().glance&&!ring&&!steps)showHome();load()}
   }
   wasNight=night;
+  // Back to the home screen when he has left it alone a few minutes.
+  var idle=Date.now()-idleAt;
+  if(FL().glance&&!home&&!steps&&!editing&&!chat&&!ring&&idle>FL().idle*60000)showHome();
+  if(steps&&idle>20*60000){closeSteps();showHome()}
+  if(home==='night'&&Date.now()>=rotAt)rotate(1);
   var black=!editing&&Date.now()>peekUntil&&(Date.now()<darkUntil||(night&&SET.night.mode==='off'));
   $('dark').className='ov'+(black?' on':'');
   alarmTick();
@@ -579,7 +681,8 @@ $('dark').addEventListener('click',function(){peekUntil=Date.now()+60000;tick()}
 // and Snooze buttons. Fully Kiosk has to allow sound without a tap
 // (Settings > Web Content Settings > Autoplay audio), or the page says so.
 function AL(){return(SET&&SET.alarm)||{days:['','','','','','',''],sound:'bells',sunrise:true,snooze:9}}
-function ymdNow(){var d=new Date();return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1)+'-'+(d.getDate()<10?'0':'')+d.getDate()}
+function ymd(d){return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1)+'-'+(d.getDate()<10?'0':'')+d.getDate()}
+function ymdNow(){return ymd(new Date())}
 function alarmToday(){return AL().days[new Date().getDay()]||''}
 function nextAlarmText(){var t=AL().days[(new Date().getDay()+(nowMin()>=720?1:0))%7];return t?'⏰ Alarm '+esc(t12(t)):''}
 function wav(kind){
@@ -622,7 +725,7 @@ function ringNow(label){
   ring={at:Date.now()};snoozeAt=0;
   var f=W&&W.feast,ft=f&&f.title&&!/^Feria/i.test(f.title)?f.title:'';
   $('alarm').innerHTML='<div class="at">'+esc(clock())+'</div><div class="gm">'+esc(label||'Good morning')+'</div>'+(ft?'<div class="ft">'+esc(ft)+'</div>':'')+
-   '<div class="bt"><button type="button" data-alstop>Stop</button><button type="button" class="sn" data-alsnooze>Snooze '+AL().snooze+' min</button></div><div class="warn" id="alwarn"></div>';
+   '<div class="bt"><button type="button" data-alstop'+(label==='Test'?' data-test':'')+'>Stop</button><button type="button" class="sn" data-alsnooze>Snooze '+AL().snooze+' min</button></div><div class="warn" id="alwarn"></div>';
   $('alarm').className='ov on';soundOn();
   // Wakes the frame's screen if Fully Kiosk lets the page do it.
   try{if(window.fully&&fully.turnScreenOn)fully.turnScreenOn()}catch(e){}
@@ -630,7 +733,9 @@ function ringNow(label){
 function ringOff(){ring=null;soundOff();$('alarm').className='ov';$('alarm').innerHTML=''}
 $('alarm').addEventListener('click',function(e){
   var b=e.target;
-  if(b.hasAttribute('data-alstop')){ringOff();snoozeAt=0;darkUntil=0;peekUntil=0;cur=0;move(true);tick()}
+  // Stop opens the morning prayers, a step at a time (or the home screen once they're done).
+  if(b.hasAttribute('data-alstop')){ringOff();snoozeAt=0;darkUntil=0;peekUntil=0;cur=0;move(true);dim(false);
+    if(FL().steps&&!amDone()&&b.getAttribute('data-test')==null)openSteps();else if(FL().glance)showHome();tick()}
   else if(b.hasAttribute('data-alsnooze')){ringOff();snoozeAt=Date.now()+AL().snooze*60000;tick()}
 });
 function alarmTick(){
@@ -642,8 +747,214 @@ function alarmTick(){
   else if(t&&m===hmMin(t)&&fired!==key&&!editing){try{localStorage.setItem('wall-alarm',key)}catch(e){}ringNow()}
   var left=t?hmMin(t)-m:99,sr=$('sunrise');
   // Morning alarms only: an afternoon one would just black out the page.
-  if(A.sunrise&&t&&hmMin(t)<720&&left>0&&left<=15&&!ring&&!editing){sr.className='ov on';sr.firstChild.style.opacity=String(((15-left)/15).toFixed(2))}
+  if(A.sunrise&&t&&hmMin(t)<720&&left>0&&left<=15&&!ring&&!editing){if(sr.className!=='ov on')dim(false);sr.className='ov on';sr.firstChild.style.opacity=String(((15-left)/15).toFixed(2))}
   else sr.className='ov';
+}
+
+// ---- The home screen and the day's flow (2026-12-03) ----
+// Mikey picked "readable from bed" and "runs the day by itself". The frame
+// rests on a home screen: the day's painting full screen, the time huge.
+// From 9 PM it is the night version (candle, night prayers in turn, tomorrow).
+// When the alarm is stopped the morning prayers come one step at a time, and
+// finishing them is kept for the count of days running. A tap anywhere opens
+// the old pages (swipe and dots still work), and a few idle minutes bring the
+// home screen back. All of it can be turned off in setup.
+function FL(){var f=(SET&&SET.flow)||{};return{glance:f.glance!==false,idle:[1,3,5,10].indexOf(+f.idle)>=0?+f.idle:3,steps:f.steps!==false}}
+function DN(){var d=(SET&&SET.done)||{};return{am:d.am||[],pm:d.pm||[]}}
+function amDone(){return DN().am.indexOf(ymdNow())>=0}
+function streak(){var L=DN().am,d=new Date(),n=0;if(L.indexOf(ymd(d))<0)d.setDate(d.getDate()-1);while(L.indexOf(ymd(d))>=0&&n<999){n++;d.setDate(d.getDate()-1)}return n}
+function nightScene(){return inNight()&&SET.night.mode==='page'}
+function dayAcc(){return LIT[(W&&W.feast&&W.feast.color)||'violet']||LIT.violet}
+function hr(hm){var h=+String(hm).split(':')[0];return(h%12||12)+' '+(h<12?'AM':'PM')}
+function feastName(f){if(!f||!f.title)return f&&f.advent?'Advent, week '+f.advent:'';return /^Feria/i.test(f.title)?(f.advent?'Advent, week '+f.advent:''):f.title}
+// The painting that fills the screen: the saint's own portrait, else the
+// day's painting from the Met. The full-size file sits over the small one, so
+// if it won't load the small one still shows.
+function homePaint(){
+  var f=W&&W.feast;
+  if(f&&f.img&&f.img.src)return{src:f.img.src,big:f.img.big||'',title:f.title||'',artist:''};
+  if(f&&f.art&&f.art.src)return f.art;
+  return W&&W.arts&&W.arts.length?W.arts[0]:null;
+}
+function kbHtml(a){var u="url('"+esc(a.src)+"')";if(a.big)u="url('"+esc(a.big)+"'),"+u;return '<div class="kb" style="background-image:'+u+'"></div>'}
+// Rain today, from the hourly forecast: "Rain until 5 PM", "Rain from 2 PM".
+function rainText(){
+  var w=W&&W.weather;if(!w)return '';var r=w.rain;
+  if(r){if(nowMin()>=hmMin(r.from))return r.to?'Rain until '+hr(r.to):'Rain the rest of the day';return 'Rain from '+hr(r.from)+(r.to?' to '+hr(r.to):'')}
+  return w.today&&w.today.pop<30?'Dry today':'';
+}
+function nextCountdown(){var L=(SET.countdowns||[]).map(function(c){return{name:c.name,n:daysTo(c.date)}}).filter(function(c){return c.n>=0}).sort(function(a,b){return a.n-b.n});return L[0]||null}
+// The few things worth reading from bed, one quiet line each.
+function facts(){
+  var out=[],w=W&&W.weather,m=nowMin();
+  if(w&&w.today)out.push({main:(w.now!=null?w.now:Math.round(w.today.hi))+'° '+cap(w.today.desc),sub:rainText()||('High '+Math.round(w.today.hi)+'°')});
+  if(W&&W.events){
+    var L=eventsOn(W.today).filter(function(e){return e.allDay||hmMin(e.end||e.start)>m});
+    var at=function(e){return e.allDay?'All day':t12(e.start)};
+    if(L.length)out.push({main:at(L[0])+' · '+L[0].title,sub:L.length>1?'Then '+(L[1].allDay?'':t12(L[1].start)+' ')+L[1].title:'The last thing today'});
+    else{var T=eventsOn(W.tomorrow);out.push(T.length?{main:'Tomorrow · '+T[0].title,sub:at(T[0])}:{main:'Nothing else today',sub:''})}
+  }
+  if(W&&W.texts&&W.texts.length){var x=W.texts[0];out.push({main:W.unread+' unread text'+(W.unread>1?'s':''),sub:(x.name||x.phone)+': '+x.body,th:x.phone})}
+  else{var c=nextCountdown();if(c)out.push({main:c.n===0?c.name+' is today':c.n+' day'+(c.n>1?'s':'')+' to '+c.name,sub:''})}
+  return out;
+}
+function factHtml(x){return(x.th?'<button type="button" class="q tx" data-th="'+esc(x.th)+'">':'<div class="q">')+'<b>'+esc(x.main)+'</b>'+(x.sub?'<span>'+esc(x.sub)+'</span>':'')+(x.th?'</button>':'</div>')}
+function setAcc(el,night){
+  var acc=night?'#d98256':dayAcc(),dayc=DAYC[(W&&W.feast&&W.feast.color)||'violet']||acc;
+  el.style.cssText='--acc:'+acc+';--onacc:#120d04;--accA:'+rgba(acc,.13)+';--accB:'+rgba(acc,.3)+';--accS:'+rgba(acc,.34)+';--dayc:'+dayc;
+}
+function showHome(){
+  if(!SET||!FL().glance){hideHome(1);return}
+  var was=home;home=nightScene()?'night':'day';
+  if(was!==home)homeArt='';
+  drawHome();$('home').className='ov on'+(home==='night'?' nt':'');
+  dim(home==='night');
+}
+function hideHome(quiet){
+  var was=home;home='';$('home').className='ov';idleAt=Date.now();
+  if(was==='night'&&!quiet){var np=nightPage();if(np>=0){cur=np;move(false)}}
+}
+function drawHome(){
+  var el=$('home');if(!W||!SET){el.innerHTML='';return}
+  setAcc(el,home==='night');
+  if(home==='night'){
+    var ft=feastName(W.feastTomorrow),w=W.weather&&W.weather.tomorrow,T=eventsOn(W.tomorrow),L=[];
+    if(T.length)L.push({main:(T[0].allDay?'All day':t12(T[0].start))+' · '+T[0].title,sub:'Tomorrow'+(T.length>1?', and '+(T.length-1)+' more':'')});
+    if(w)L.push({main:Math.round(w.hi)+'°, '+w.desc,sub:w.pop?w.pop+'% chance of rain':''});
+    var al=nextAlarmText();L.push({main:al?al.replace('⏰ ',''):'No alarm set',sub:'Screen comes on at '+t12(SET.night.to)});
+    el.innerHTML='<div class="ncand">'+candleArt()+'</div><div class="npr" data-next></div>'+
+      '<div class="bl"><div class="gd">Tonight</div><div class="gc ck">'+clock()+'</div>'+(ft?'<div class="gf">Tomorrow · '+esc(ft)+'</div>':'')+'</div>'+
+      '<div class="br">'+L.map(factHtml).join('')+'<div class="gb"><button type="button" class="go" data-goodnight>Goodnight</button></div></div>';
+    homeArt='';drawPrayer();return;
+  }
+  var a=homePaint(),key=a?a.src+'|'+(a.big||''):'none',kb=el.querySelector('.kb');
+  // The painting is drawn once and left alone, so its slow drift never jumps
+  // on the two-minute refresh. Only the words are redrawn.
+  var keepKb=kb&&homeArt===key;
+  var f=W.feast,name=feastName(f),n=streak();
+  var words='<div class="shade"></div><div class="tint"></div><div class="topsh"></div>'+
+    (a&&a.title&&!(f&&f.img&&f.img.src)?'<div class="lbl">'+esc(a.title)+'<span>'+esc([a.artist,a.year].filter(Boolean).join(' · ')||'The Met')+'</span></div>':'')+
+    '<div class="hint">Tap for more</div>'+
+    '<div class="bl"><div class="gd"><i></i>'+esc(longDate(W.today))+'</div><div class="gc ck">'+clock()+'</div>'+(name?'<div class="gf">'+esc(name)+'</div>':'')+
+    '<div class="gb">'+(!amDone()&&nowMin()<720?'<button type="button" data-am>Morning prayers</button>':amDone()?'<div class="ok"><b>✓</b>Morning prayers'+(n>1?' · '+n+' days running':'')+'</div>':'')+'</div></div>'+
+    '<div class="br">'+facts().map(factHtml).join('')+'</div>';
+  if(keepKb){var kids=el.children;for(var i=kids.length-1;i>=0;i--)if(kids[i]!==kb)el.removeChild(kids[i]);el.insertAdjacentHTML('beforeend',words)}
+  else{el.innerHTML=(a?kbHtml(a):'<div class="ga">'+seasonArt(f,dayAcc())+'</div>')+words;homeArt=key}
+}
+// The night prayers in turn. Each stays as long as it takes to pray it
+// (about 2.2 words a second), never under 20 seconds; a tap moves on.
+function prayTime(t){return Math.max(20,String(t).split(/\s+/).length/2.2)*1000}
+function drawPrayer(){
+  var box=$('home').querySelector('.npr');if(!box)return;
+  var k=rotI%NIGHT.length,p=NIGHT[k];
+  box.innerHTML='<h3>'+esc(p[0])+'</h3><div class="pt">'+esc(p[1])+'</div><div class="rd">'+NIGHT.map(function(_,i){return '<i class="'+(i===k?'on':'')+'"></i>'}).join('')+'</div>';
+  fitIn(box.querySelector('.pt'),box.querySelector('.pt'),.55);
+  rotAt=Date.now()+prayTime(p[1]);
+}
+function rotate(by){rotI=(rotI+by+NIGHT.length)%NIGHT.length;drawPrayer()}
+$('home').addEventListener('click',function(e){
+  var el=e.target;
+  while(el&&el!==this){
+    // Texts and Goodnight are handled by the page's own click handler.
+    if(el.getAttribute('data-th')||el.hasAttribute('data-goodnight'))return;
+    if(el.hasAttribute('data-am')){openSteps();return}
+    if(el.hasAttribute('data-next')){rotate(1);return}
+    el=el.parentNode;
+  }
+  hideHome();
+});
+
+// The morning prayers, one step at a time: the offering, his meditation (in
+// as many pages as it takes, never cut off, never scrolled), then the day.
+function stepList(){
+  var L=[{t:'Morning offering',b:['<p>'+esc(MORNING)+'</p>'],go:'Amen'}],m=W&&W.meditation;
+  if(m&&m.text){
+    var b=[];if(m.verse)b.push('<p class="vs">'+esc(m.verse)+'</p>');
+    String(m.text).split(/\n\s*\n|\n/).forEach(function(x){if(x.trim())b.push('<p>'+esc(x.trim())+'</p>')});
+    if(m.prayer)b.push('<p class="pr">'+esc(m.prayer)+'</p>');
+    L.push({t:m.title||'Meditation',b:b,go:'Done'});
+  }
+  var f=W&&W.feast,name=feastName(f);
+  L.push({t:name||'Today',b:facts().map(function(x){return '<div class="q"><b>'+esc(x.main)+'</b>'+(x.sub?'<span>'+esc(x.sub)+'</span>':'')+'</div>'}),go:'Start the day'});
+  return L;
+}
+function stepFrame(title){return '<div class="sh"><span class="eyebrow">Morning prayers</span><button type="button" data-sx>Close</button></div><div class="sb"><h1>'+esc(title)+'</h1>'+ornament()+'<div class="pt"></div></div><div class="sf"><span class="pd"></span></div>'}
+// Splits blocks into pages that fit the box, measuring as it goes. A paragraph
+// too long for a page on its own is split at its sentences.
+function paginate(box,blocks){
+  var pages=[],cur0=[],i,j;
+  function over(){return box.scrollHeight>box.clientHeight+2}
+  var bl=[];
+  for(i=0;i<blocks.length;i++){
+    box.innerHTML=blocks[i];
+    if(over()&&/^<p/.test(blocks[i])){
+      var cls=(blocks[i].match(/^<p( class="[^"]*")?>/)||['',''])[1]||'',inner=blocks[i].replace(/^<p[^>]*>/,'').replace(/<\/p>$/,'');
+      var ss=inner.match(/[^.!?;:]+[.!?;:]+["'”’)]*\s*|[^.!?;:]+$/g)||[inner],part='';
+      for(j=0;j<ss.length;j++){box.innerHTML='<p'+cls+'>'+part+ss[j]+'</p>';if(over()&&part){bl.push('<p'+cls+'>'+part+'</p>');part=ss[j]}else part+=ss[j]}
+      if(part)bl.push('<p'+cls+'>'+part+'</p>');
+    }else bl.push(blocks[i]);
+  }
+  for(i=0;i<bl.length;i++){box.innerHTML=cur0.concat([bl[i]]).join('');if(over()&&cur0.length){pages.push(cur0.join(''));cur0=[bl[i]]}else cur0.push(bl[i])}
+  if(cur0.length)pages.push(cur0.join(''));
+  return pages;
+}
+function openSteps(){
+  if(!W)return;var el=$('steps'),a=homePaint();
+  hideHome(1);setAcc(el,false);
+  el.className='ov on';steps={i:0,pages:[]};
+  var L=stepList();
+  for(var i=0;i<L.length;i++){
+    el.innerHTML=stepFrame(L[i].t);
+    var ps=paginate(el.querySelector('.pt'),L[i].b);
+    for(var j=0;j<ps.length;j++)steps.pages.push({t:L[i].t,html:ps[j],go:j===ps.length-1?L[i].go:'Next',part:ps.length>1?(j+1)+' of '+ps.length:''});
+  }
+  steps.bg=a?kbHtml(a):'';drawSteps();
+}
+function drawSteps(){
+  var el=$('steps'),p=steps.pages[steps.i],n=steps.pages.length;
+  el.innerHTML=steps.bg+'<div class="dim"></div><div class="tint"></div>'+stepFrame(p.t+(p.part?' · '+p.part:''));
+  var pt=el.querySelector('.pt');pt.innerHTML=p.html;fitIn(pt,pt,.75);
+  el.querySelector('.pd').innerHTML=steps.pages.map(function(_,i){return '<i class="'+(i===steps.i?'on':'')+'"></i>'}).join('');
+  el.querySelector('.sf').insertAdjacentHTML('beforeend',(steps.i?'<button type="button" class="gh" data-sb>Back</button>':'')+'<button type="button" data-sn>'+esc(p.go)+'</button>');
+}
+function closeSteps(){steps=null;$('steps').className='ov';$('steps').innerHTML=''}
+$('steps').addEventListener('click',function(e){
+  var b=e.target;while(b&&b.tagName!=='BUTTON'&&b!==this)b=b.parentNode;if(!b||b===this||!steps)return;
+  if(b.hasAttribute('data-sx')){closeSteps();showHome();return}
+  if(b.hasAttribute('data-sb')){steps.i=Math.max(0,steps.i-1);drawSteps();return}
+  if(b.hasAttribute('data-sn')){if(steps.i<steps.pages.length-1){steps.i++;drawSteps()}else finishSteps()}
+});
+function finishSteps(){
+  closeSteps();var d=ymdNow();
+  SET.done=DN();if(SET.done.am.indexOf(d)<0)SET.done.am.push(d);
+  var n=streak();toast('Morning prayers done'+(n>1?' · '+n+' days running':''));
+  api('/api/wall',{finished:{kind:'am',date:d}}).then(function(r){if(r.ok&&!editing){SET=r.setup;if(home)drawHome()}}).catch(function(){});
+  if(FL().glance)showHome();else{cur=0;move(true)}
+}
+
+// Shrinks a block's type until it fits its box, down to a floor, so a prayer
+// is smaller rather than cut off. Runs again once the fonts have loaded.
+function fitIn(box,el,min){
+  if(!box||!el)return;el.style.fontSize='';
+  var fs=parseFloat(window.getComputedStyle(el).fontSize),lo=fs*(min||.6),n=0;
+  while(box.scrollHeight>box.clientHeight+2&&fs>lo&&n++<40){fs*=.95;el.style.fontSize=fs+'px'}
+}
+function fitPages(){
+  var pr=document.querySelectorAll('.pg .prayer');
+  for(var i=0;i<pr.length;i++){var el=pr[i],box=window.getComputedStyle(el).overflowY==='auto'?el:el.parentNode;fitIn(box,el,.6)}
+}
+try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fitPages();if(home==='night')drawPrayer()})}catch(e){}
+
+// The screen's brightness at night, if Fully Kiosk lets the page set it (its
+// JavaScript interface has to be on). It remembers his daytime level and puts
+// it back in the morning. Without that interface this does nothing.
+function dim(on){
+  try{
+    if(!window.fully||!fully.setScreenBrightness||!fully.getScreenBrightness)return;
+    var kept=localStorage.getItem('wall-bright');
+    if(on){if(kept==null){localStorage.setItem('wall-bright',String(fully.getScreenBrightness()));fully.setScreenBrightness(18)}}
+    else if(kept!=null){fully.setScreenBrightness(+kept);localStorage.removeItem('wall-bright')}
+  }catch(e){}
 }
 
 function showLogin(){$('login').className='ov on';setTimeout(function(){$('pw').focus()},50)}
@@ -658,7 +969,7 @@ $('pwgo').addEventListener('click',function(){
 // Setup, on the frame itself. Big buttons, one page at a time.
 var ep=0;
 function openSetup(){editing=1;ep=cur;SET=JSON.parse(JSON.stringify(SET));SET.pages.forEach(function(p){p.s=secs(p).filter(function(k,i,a){return a.indexOf(k)===i})});
-  SET.alarm=JSON.parse(JSON.stringify(AL()));drawSetup();$('setup').className='ov on'}
+  SET.alarm=JSON.parse(JSON.stringify(AL()));SET.flow=FL();drawSetup();$('setup').className='ov on'}
 var DAY3=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function readAlarm(){var a=SET.alarm;for(var i=0;i<7;i++){var el=document.querySelector('[data-al="'+i+'"]');if(el)a.days[i]=el.value||''}}
 function drawSetup(){
@@ -671,6 +982,7 @@ function drawSetup(){
    '<div class="row"><span class="k">Look</span>'+Object.keys(THEMES).map(function(k){var t=THEMES[k],a=t.acc||LIT.violet;return '<button class="ob'+(p.theme===k?' on':'')+'" data-theme="'+k+'"><span class="sw" style="background:'+(t.cardSolid)+';box-shadow:inset -.55rem 0 0 '+a+'"></span>'+t.n+'</button>'}).join('')+'</div>'+
    '<div class="row"><span class="k">Sections · in the order you tap them · big ones fill the left · up to 8</span>'+Object.keys(SECTIONS).map(function(k){return '<button class="ob'+(p.s.indexOf(k)>=0?' on':'')+'" data-sec="'+k+'">'+SECTIONS[k][0]+(SECTIONS[k][1]?' (big)':'')+'</button>'}).join('')+'</div>'+
    '<div class="row"><button class="ob" data-mv="-1">Move page left</button><button class="ob" data-mv="1">Move page right</button>'+(P.length>1?'<button class="ob" data-del>Delete page</button>':'')+'</div>'+
+   '<div class="row"><span class="k">Home screen</span><button class="ob'+(SET.flow.glance?' on':'')+'" data-fg>Painting home screen</button><button class="ob" data-fi>Back to it after '+SET.flow.idle+' min</button><button class="ob'+(SET.flow.steps?' on':'')+'" data-fs>Morning prayers step by step after the alarm</button></div>'+
    '<div class="row"><span class="k">Countdowns</span>'+(SET.countdowns||[]).map(function(c,i){return '<div style="margin-bottom:.5rem"><input data-cn="'+i+'" value="'+esc(c.name)+'" maxlength="30" style="width:14rem"> <input type="date" data-cd="'+i+'" value="'+esc(c.date)+'"> <button class="ob" data-cx="'+i+'">Remove</button></div>'}).join('')+
    ((SET.countdowns||[]).length<8?'<button class="ob" data-cadd>+ Add countdown</button>':'')+'</div>'+
    '<div class="row"><span class="k">Hide calendar events with these words · one per line</span><textarea id="hide" rows="2" style="width:30rem">'+esc((SET.hide||[]).join('\n'))+'</textarea></div>'+
@@ -696,6 +1008,9 @@ $('setup').addEventListener('click',function(e){
   else if(b.getAttribute('data-night'))SET.night.mode=b.getAttribute('data-night');
   else if(b.hasAttribute('data-alcopy')){readAlarm();for(var d=2;d<=5;d++)SET.alarm.days[d]=SET.alarm.days[1]}
   else if(b.hasAttribute('data-alclear')){SET.alarm.days=['','','','','','','']}
+  else if(b.hasAttribute('data-fg')){readAlarm();SET.flow.glance=!SET.flow.glance}
+  else if(b.hasAttribute('data-fi')){readAlarm();var fo=[1,3,5,10];SET.flow.idle=fo[(fo.indexOf(SET.flow.idle)+1)%fo.length]}
+  else if(b.hasAttribute('data-fs')){readAlarm();SET.flow.steps=!SET.flow.steps}
   else if(b.getAttribute('data-snd')){readAlarm();SET.alarm.sound=b.getAttribute('data-snd');preview(SET.alarm.sound)}
   else if(b.hasAttribute('data-sun')){readAlarm();SET.alarm.sunrise=!SET.alarm.sunrise}
   else if(b.hasAttribute('data-snz')){readAlarm();var o=[5,9,10,15];SET.alarm.snooze=o[(o.indexOf(SET.alarm.snooze)+1)%o.length]}
@@ -705,9 +1020,9 @@ $('setup').addEventListener('click',function(e){
   else if(b.hasAttribute('data-done')){
     SET.night.from=$('nf').value;SET.night.to=$('nt').value;
     SET.hide=$('hide').value.split('\n').map(function(x){return x.trim()}).filter(Boolean);readAlarm();
-    api('/api/wall',{pages:SET.pages,night:SET.night,countdowns:SET.countdowns,hide:SET.hide,alarm:SET.alarm}).then(function(r){
+    api('/api/wall',{pages:SET.pages,night:SET.night,countdowns:SET.countdowns,hide:SET.hide,alarm:SET.alarm,flow:SET.flow}).then(function(r){
       if(!r.ok){$('serr').textContent='Not saved. Try again.';return}
-      SET=r.setup;editing=0;$('setup').className='ov';cur=Math.min(ep,SET.pages.length-1);load();toast('Saved');
+      SET=r.setup;editing=0;$('setup').className='ov';cur=Math.min(ep,SET.pages.length-1);idleAt=Date.now();if(!FL().glance)hideHome();load();toast('Saved');
     }).catch(function(){$('serr').textContent='Not saved, no connection.'});return;
   }
   drawSetup();
@@ -736,7 +1051,7 @@ var liveBuild=null;
 function checkBuild(){
   fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
     if(!v||!v.build)return;if(liveBuild===null){liveBuild=v.build;return}
-    var a=document.activeElement,busy=ring||editing||chat||(a&&a.tagName==='INPUT');
+    var a=document.activeElement,busy=ring||editing||chat||steps||(a&&a.tagName==='INPUT');
     if(v.build!==liveBuild&&!busy)location.reload();
   }).catch(function(){});
 }

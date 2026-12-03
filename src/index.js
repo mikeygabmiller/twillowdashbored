@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-03·wall-selfupdate';
+const BUILD = '2026-12-03·wall-glance';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -27380,6 +27380,13 @@ function wallDefault() {
     // His alarm, set on the frame (2026-12-03). One time per weekday, Sunday
     // first; '' is off. The page rings it: nothing here sends or calls.
     alarm: { days: ['', '', '', '', '', '', ''], sound: 'bells', sunrise: true, snooze: 9 },
+    // How the screen runs the day by itself (2026-12-03, Mikey picked "readable
+    // from bed" and "runs the day"): a glance screen it comes back to after a
+    // few idle minutes, and the morning and night prayers one step at a time.
+    flow: { glance: true, idle: 3, steps: true },
+    // Days he finished the morning ('am') and night ('pm') steps, for the count
+    // of days running. Dates only, the last 60 of each.
+    done: { am: [], pm: [] },
   };
 }
 async function loadWall() {
@@ -27425,6 +27432,23 @@ function wallClean(data, cur) {
       sunrise: a.sunrise !== false,
       snooze: [5, 9, 10, 15].includes(+a.snooze) ? +a.snooze : 9,
     };
+  }
+  if (data.flow && typeof data.flow === 'object') {
+    out.flow = {
+      glance: data.flow.glance !== false,
+      idle: [1, 3, 5, 10].includes(+data.flow.idle) ? +data.flow.idle : 3,
+      steps: data.flow.steps !== false,
+    };
+  }
+  // One finished routine at a time ({ finished: { kind: 'am', date } }): added
+  // to what is stored, never a whole list from the frame.
+  const fin = data.finished;
+  if (fin && ['am', 'pm'].includes(fin.kind) && /^\d{4}-\d{2}-\d{2}$/.test(String(fin.date))) {
+    const d = { am: [], pm: [] }, had = (cur && cur.done) || {};
+    for (const k of ['am', 'pm']) d[k] = (Array.isArray(had[k]) ? had[k] : []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x)));
+    if (!d[fin.kind].includes(fin.date)) d[fin.kind].push(fin.date);
+    d[fin.kind] = d[fin.kind].sort().slice(-60);
+    out.done = d;
   }
   if (data.night && typeof data.night === 'object') {
     out.night = {
@@ -27579,13 +27603,42 @@ async function wallArt(date, salt) {
       if (!r.ok) continue;
       const o = await r.json();
       if (o.isPublicDomain && o.primaryImageSmall && WALL_ART_SACRED.test(o.title || '') && !WALL_ART_NOT.test(o.title || '')) {
-        found = { src: o.primaryImageSmall, title: jdStr(o.title, 120), artist: jdStr(o.artistDisplayName, 80), year: jdStr(o.objectDate, 30) };
+        found = { src: o.primaryImageSmall, title: jdStr(o.title, 120), artist: jdStr(o.artistDisplayName, 80), year: jdStr(o.objectDate, 30),
+          big: await wallBig(o.primaryImage) };
       }
     }
   } catch { found = null; }
   // Kept for the day either way; a miss is retried in an hour.
   await kv().put(key, JSON.stringify(found || { src: '' }), { expirationTtl: found ? 3 * 86400 : 3600 });
   return found;
+}
+// The full-size file, for the painting that fills the whole screen. The Met's
+// 'small' image is about 600 px wide, which goes soft stretched to 1280; its
+// original is about 4000 px and 2-4 MB. Only the start of the file is read, for
+// its size, and anything over 4096 px on a side (a lot to decode on an old
+// frame) or under 1000 is left out: the page then keeps the small one.
+async function wallBig(url) {
+  if (!/^https:\/\/images\.metmuseum\.org\//.test(String(url || ''))) return '';
+  try {
+    const r = await fetch(url, { headers: { Range: 'bytes=0-65535' }, cf: { cacheTtl: 86400 } });
+    if (!r.ok) return '';
+    const b = new Uint8Array(await r.arrayBuffer());
+    for (let i = 2; i + 9 < b.length && b[i] === 0xFF;) {
+      const m = b[i + 1];
+      if (m >= 0xC0 && m <= 0xC3) {
+        const h = (b[i + 5] << 8) | b[i + 6], w = (b[i + 7] << 8) | b[i + 8];
+        return Math.max(w, h) <= 4096 && Math.min(w, h) >= 1000 ? url : '';
+      }
+      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+    }
+  } catch { /* the small one will do */ }
+  return '';
+}
+// A bigger copy of a Wikipedia thumbnail (its address carries the width). If
+// the original is smaller than that, Wikimedia refuses it and the page shows
+// the 800 px one it keeps underneath.
+function wallBigThumb(src) {
+  return /upload\.wikimedia\.org\/.+\/thumb\/.+\/\d+px-[^/]+$/.test(String(src || '')) ? src.replace(/\/\d+px-([^/]+)$/, '/1280px-$1') : '';
 }
 // Three different paintings for the cards (Pray and Coming up each get their
 // own), none the same as the one standing in for the saint on the feast card.
@@ -27609,7 +27662,7 @@ async function wallFeast(date) {
   // a painting from the pool instead, so the card is never without one.
   const art = img ? null : await wallArt(date).catch(() => null);
   return { date, title: day.title, rank: day.rank, color: WALL_COLORS[day.colors[0]] || '', comm: day.comm.slice(0, 2),
-    img, art, gospel, advent: wallAdventWeek(date) };
+    img: img ? Object.assign({}, img, { big: wallBigThumb(img.src) }) : null, art, gospel, advent: wallAdventWeek(date) };
 }
 
 // His meditation book, typed in from his photos a few weeks at a time. The
@@ -27688,7 +27741,7 @@ async function apiWall() {
     const at = (i) => ({ code: wx.daily.weather_code[i], desc: WX_TEXT[wx.daily.weather_code[i]] || '',
       hi: wx.daily.temperature_2m_max[i], lo: wx.daily.temperature_2m_min[i], pop: wx.daily.precipitation_probability_max[i] || 0 });
     weather = { now: wx.current ? Math.round(wx.current.temperature_2m) : null, nowCode: wx.current ? wx.current.weather_code : null,
-      today: at(0), tomorrow: at(1) };
+      today: at(0), tomorrow: at(1), rain: wallRain(wx, today, +localTimeHm(Date.now(), cfg.tz).slice(0, 2)) };
   }
 
   // Only the texts he hasn't read, newest first. Reading one on the frame
@@ -27699,6 +27752,23 @@ async function apiWall() {
 
   return json({ ok: true, now: Date.now(), today, tomorrow, sun: jrSun(today), weather, feast, feastTomorrow,
     events, meditation: med, art: art[0] || null, arts: art, texts, unread: rows.length, setup });
+}
+
+// When it rains today, from this hour on: the first run of hours at 50% or
+// more, so the glance screen can say "rain from 2 PM" instead of a day's "80%".
+// 'to' is '' when it runs to midnight.
+function wallRain(wx, date, nowH) {
+  const t = (wx.hourly && wx.hourly.time) || [], p = (wx.hourly && wx.hourly.precipitation_probability) || [];
+  let from = -1, to = -1, pop = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (!String(t[i]).startsWith(date)) continue;
+    const h = parseInt(String(t[i]).slice(11, 13), 10);
+    if (h < nowH) continue;
+    if ((p[i] || 0) >= 50) { if (from < 0) from = h; to = h + 1; pop = Math.max(pop, p[i]); } else if (from >= 0) break;
+  }
+  if (from < 0) return null;
+  const hh = (h) => (h < 10 ? '0' : '') + h + ':00';
+  return { from: hh(from), to: to < 24 ? hh(to) : '', pop };
 }
 
 async function apiWallSave(request) {
