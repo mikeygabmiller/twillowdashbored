@@ -30,6 +30,10 @@ const setup = {
   hide: [], night: { mode: 'page', from: '21:00', to: '05:00' },
   // Thursday (4) at 6:00, Friday at 6:30.
   alarm: { days: ['', '', '', '', '06:00', '06:30', ''], sound: 'bells', sunrise: true, snooze: 9 },
+  // The checks above the home-screen section are of the pages themselves, so
+  // they run with the home screen off; that section turns it on.
+  flow: { glance: false, idle: 3, steps: false },
+  done: { am: [], pm: [] },
 };
 const ev = (title, start, end) => ({ title, allDay: false, start, end });
 function wallData(texts, noImg, feastArt) {
@@ -41,14 +45,14 @@ function wallData(texts, noImg, feastArt) {
   events['2026-12-08'] = [ev('Altar Serving: Immaculate Conception, 12:10 Low Mass', '12:10', '12:55')];
   return {
     ok: true, now: Date.now(), today: '2026-12-03', tomorrow: '2026-12-04', sun: { rise: 467, set: 975 },
-    weather: { now: 44, nowCode: 61, today: { code: 61, desc: 'light rain', hi: 48, lo: 38, pop: 80 }, tomorrow: { code: 3, desc: 'overcast', hi: 50, lo: 39, pop: 20 } },
+    weather: { now: 44, nowCode: 61, today: { code: 61, desc: 'light rain', hi: 48, lo: 38, pop: 80 }, rain: { from: '14:00', to: '17:00', pop: 80 }, tomorrow: { code: 3, desc: 'overcast', hi: 50, lo: 39, pop: 20 } },
     feast: { date: '2026-12-03', title: 'St. Francis Xavier', rank: 3, color: 'white', comm: ['Feria V after I Sunday of Advent'], gospel: 'Mark 16:15-18', advent: 1,
       img: noImg ? null : { src: 'https://upload.wikimedia.org/fx.svg' },
       art: feastArt ? { src: 'https://images.metmuseum.org/fx.svg', title: 'The Annunciation', artist: 'Gerard David', year: 'ca. 1506' } : null },
     feastTomorrow: { date: '2026-12-04', title: 'St. Peter Chrysologus', rank: 3, color: 'white', comm: [], advent: 1 },
     events,
     meditation: { title: '(Your book’s title for the day)', verse: '“The verse your book opens with goes here.”',
-      text: 'This is where the day’s meditation from your book shows, typed in from the photos you send.\n\nIt keeps its paragraphs, in large print, and scrolls if it runs long.',
+      text: globalThis.__med || 'This is where the day’s meditation from your book shows, typed in from the photos you send.\n\nIt keeps its paragraphs, in large print, and scrolls if it runs long.',
       prayer: 'The closing prayer from the page goes here.' },
     arts: [{ src: 'https://images.metmuseum.org/fx.svg', title: 'Madonna and Child', artist: 'Carlo Crivelli', year: 'ca. 1480' },
       { src: 'https://images.metmuseum.org/fx.svg', title: 'The Adoration of the Shepherds', artist: 'Andrea Mantegna', year: 'ca. 1450' }],
@@ -67,10 +71,14 @@ async function open(texts, time, noImg, feastArt) {
     if (path === '/api/version') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, build: globalThis.__build || 'one' }) });
     if (path.startsWith('/fonts/')) return route.fulfill({ status: 200, contentType: 'font/woff2', body: fs.readFileSync(new URL('../public' + path, import.meta.url)) });
     if (path === '/fx.svg') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: PIC });
-    if (path === '/api/wall' && req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wallData(texts, noImg, feastArt)) });
+    if (path === '/api/wall' && req.method() === 'GET') { const d = wallData(texts, noImg, feastArt); if (globalThis.__setup) d.setup = globalThis.__setup; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(d) }); }
     if (path.startsWith('/api/')) {
       posts.push({ path, method: req.method(), body: req.postData() });
-      if (path === '/api/wall') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, setup: Object.assign({}, setup, JSON.parse(req.postData() || '{}')) }) });
+      if (path === '/api/wall') {
+        const body = JSON.parse(req.postData() || '{}'), base = globalThis.__setup || setup, next = Object.assign({}, base, body);
+        if (body.finished) { next.done = { am: base.done.am.concat([body.finished.date]), pm: [] }; delete next.finished; }
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, setup: next }) });
+      }
       if (path === '/api/thread') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, thread: { name: 'Don Granston', messages: [{ dir: 'in', body: 'Are we still on for Saturday?' }] } }) });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
     }
@@ -257,6 +265,149 @@ ok('new build: it reloads itself', globalThis.__loads === loads + 1);
 ok('no page errors', errs.length === 0, errs);
 ok('the old rosary section is saved as the painting', b && b.pages[1].s.join() === 'meditation,morning,art', b && b.pages[1]);
 ok('no page errors', errs.length === 0, errs);
+
+// ---- The home screen and the day's flow ----
+const homeSetup = Object.assign({}, setup, { flow: { glance: true, idle: 3, steps: true }, done: { am: ['2026-12-01', '2026-12-02'], pm: [] } });
+globalThis.__setup = homeSetup;
+
+console.log('\nThe home screen, 7:10 AM: the painting, read from bed');
+({ page, errs, posts } = await open([{ phone: '+14255551234', name: 'Don Granston', body: 'Are we still on for Saturday?', ts: 1 }], new Date('2026-12-03T07:10:00-08:00')));
+ok('it starts on the home screen', await page.locator('#home.on').count() === 1);
+const home = await page.locator('#home').innerText();
+ok('the painting fills the screen', await page.locator('#home .kb').evaluate((el) => { const r = el.getBoundingClientRect(); return r.width >= 1280 && r.height >= 800; }));
+const clockPx = await page.locator('#home .gc').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+ok('the clock is huge (as big as the alarm screen)', clockPx >= 200, clockPx);
+ok('no boxes on it', await page.locator('#home .c').count() === 0);
+ok('the time, the date and the saint', /7:10/.test(home) && /Thursday, December 3/i.test(home) && /St\. Francis Xavier/.test(home), home);
+ok('the weather, with when it rains', /44° Light rain/.test(home) && /Rain from 2 PM to 5 PM/.test(home), home);
+ok('the next event, then the one after', /4:00 PM · Altar Serving practice/.test(home) && /Then 7:15 PM Maddy/.test(home), home);
+ok('the unread text', /1 unread text/.test(home) && /Don Granston/.test(home));
+ok('a Morning prayers button, before he has prayed them', await page.locator('#home [data-am]').count() === 1);
+const accS = await page.locator('#home').evaluate((el) => el.style.getPropertyValue('--accS').replace(/\s/g, ''));
+ok('the gradient carries the colour of the day', accS.startsWith('rgba(224,191,108'), accS);
+await shot(page, '8-home');
+
+console.log('\nA tap opens the pages, and it comes back when he leaves it');
+await page.locator('#home .gc').click();
+await page.waitForTimeout(150);
+ok('the pages show', await page.locator('#home.on').count() === 0);
+await page.clock.runFor(2 * 60000);
+await page.waitForTimeout(100);
+ok('still on the pages after 2 minutes', await page.locator('#home.on').count() === 0);
+await page.clock.runFor(70000);
+await page.waitForTimeout(100);
+ok('back to the home screen after 3 idle minutes', await page.locator('#home.on').count() === 1);
+const kbBefore = await page.locator('#home .kb').evaluate((el) => { el.__mark = 1; return 1; });
+await page.clock.runFor(125000);
+await page.waitForTimeout(200);
+ok('the 2-minute refresh leaves the painting (its drift never jumps)', await page.locator('#home .kb').evaluate((el) => el.__mark === 1));
+ok('the unread text opens the text, not the pages', await (async () => { await page.locator('#home .q.tx').click(); await page.waitForTimeout(200); return page.locator('#chat.on').count(); })() === 1);
+await page.click('#chat [data-close]');
+ok('no page errors', errs.length === 0, errs);
+await page.close();
+
+console.log('\nThe alarm opens the morning prayers, a step at a time');
+({ page, errs, posts } = await open([], new Date('2026-12-03T05:59:30-08:00')));
+await page.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; });
+await page.clock.runFor(40000);
+await page.waitForTimeout(200);
+await page.click('[data-alstop]');
+await page.waitForTimeout(300);
+ok('Stop opens the prayers', await page.locator('#steps.on').count() === 1);
+let st = await page.locator('#steps').innerText();
+ok('first, the morning offering, in full', /Morning offering/.test(st) && /intentions of the Holy Father\. Amen\./.test(st), st);
+const offPx = await page.locator('#steps .pt').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+ok('in big print', offPx >= 30, offPx);
+await shot(page, '9-steps-offering');
+await page.click('[data-sn]');
+await page.waitForTimeout(150);
+st = await page.locator('#steps').innerText();
+ok('then his meditation', /typed in from the photos/.test(st), st);
+const fits = await page.evaluate(() => { const el = document.querySelector('#steps .pt'); return el.scrollHeight <= el.clientHeight + 2; });
+ok('nothing cut off', fits);
+await shot(page, '10-steps-meditation');
+// Through the meditation's pages to the last step.
+for (let i = 0; i < 6 && !/Start the day/.test(await page.locator('#steps .sf').innerText()); i++) { await page.click('[data-sn]'); await page.waitForTimeout(120); }
+st = await page.locator('#steps').innerText();
+ok('then the day', /St\. Francis Xavier/.test(st) && /Rain from 2 PM/.test(st) && /Altar Serving practice/.test(st), st);
+await shot(page, '11-steps-today');
+await page.click('[data-sn]');
+await page.waitForTimeout(300);
+const fin = posts.find((p) => p.path === '/api/wall' && /finished/.test(p.body || ''));
+ok('finishing saves today as done', fin && JSON.parse(fin.body).finished.date === '2026-12-03' && JSON.parse(fin.body).finished.kind === 'am', fin);
+ok('and says how many days running', /3 days running/.test(await page.locator('#toast').innerText()));
+ok('then the home screen, with the tick in place of the button', await page.locator('#home.on').count() === 1 && /✓\s*Morning prayers · 3 days running/.test(await page.locator('#home').innerText()));
+ok('no page errors', errs.length === 0, errs);
+await page.close();
+
+console.log('\nA long meditation is split into pages, never cut off');
+globalThis.__med = Array.from({ length: 9 }, (_, i) => 'Paragraph ' + (i + 1) + '. ' + 'This sentence stands in for a long reading from the book, set in large print on the frame. '.repeat(3)).join('\n\n');
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+await page.click('#home [data-am]');
+await page.waitForTimeout(200);
+await page.click('[data-sn]');
+await page.waitForTimeout(150);
+const medPages = [];
+for (let i = 0; i < 12; i++) {
+  const t = await page.locator('#steps .sb h1').innerText();
+  if (!/of \d/.test(t)) break;
+  medPages.push(await page.evaluate(() => { const el = document.querySelector('#steps .pt'); return { fits: el.scrollHeight <= el.clientHeight + 2, text: el.innerText }; }));
+  await page.click('[data-sn]'); await page.waitForTimeout(100);
+}
+ok('it takes several pages', medPages.length >= 2, medPages.length);
+ok('each page fits', medPages.every((p) => p.fits));
+ok('every paragraph is there, in order', /Paragraph 1\.[\s\S]*Paragraph 9\./.test(medPages.map((p) => p.text).join('\n')));
+ok('no page errors', errs.length === 0, errs);
+await page.close();
+globalThis.__med = null;
+
+console.log('\n9 PM: the night version, prayers in turn');
+({ page, errs, posts } = await open([], new Date('2026-12-03T20:59:30-08:00')));
+await page.clock.runFor(36000);
+await page.waitForTimeout(400);
+ok('at 9 the home screen turns to night', await page.locator('#home.on.nt').count() === 1);
+let nt = await page.locator('#home').innerText();
+ok('a candle, the first night prayer', await page.locator('#home .ncand svg').count() === 1 && /Look back on the day/i.test(nt), nt);
+ok("tomorrow's saint, event and alarm", /Tomorrow · St\. Peter Chrysologus/.test(nt) && /6:30 PM · Maddy/.test(nt) && /Alarm 6:30 AM/.test(nt), nt);
+const fitsN = await page.evaluate(() => { const el = document.querySelector('#home .npr .pt'); return el.scrollHeight <= el.clientHeight + 2; });
+ok('the prayer fits, nothing cut off', fitsN);
+await shot(page, '12-night-home');
+await page.clock.runFor(21000);
+await page.waitForTimeout(150);
+ok('after its time, the next prayer', /Act of Contrition/i.test(await page.locator('#home .npr').innerText()));
+await page.locator('#home .npr').click();
+await page.waitForTimeout(100);
+ok('a tap moves on', /Visit, we beseech Thee/.test(await page.locator('#home .npr').innerText()));
+await page.click('#home [data-goodnight]');
+await page.waitForTimeout(100);
+ok('Goodnight turns it black', await page.locator('#dark.on').count() === 1);
+await page.clock.runFor(8 * 3600000);
+await page.waitForTimeout(500);
+ok('at 5 AM, the painting home screen', await page.locator('#dark.on').count() === 0 && await page.locator('#home.on').count() === 1 && await page.locator('#home.on.nt').count() === 0);
+ok('with Morning prayers waiting', await page.locator('#home [data-am]').count() === 1);
+ok('no page errors', errs.length === 0, errs);
+await page.close();
+
+console.log('\nThe home screen can be turned off in setup');
+({ page, errs, posts } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+await page.locator('#home .gc').click();
+await page.locator('[data-setup]').first().click();
+await page.click('[data-fg]');
+await page.click('[data-fi]');
+await page.click('[data-done]');
+await page.waitForTimeout(300);
+const fl = JSON.parse(posts.filter((p) => p.path === '/api/wall' && p.method === 'POST').pop().body).flow;
+ok('saved off, with the idle time', fl && fl.glance === false && fl.idle === 5 && fl.steps === true, fl);
+ok('and it goes away', await page.locator('#home.on').count() === 0);
+await page.close();
+globalThis.__setup = null;
+
+console.log('\nOld pages: prayers shrink to fit instead of being cut off');
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+const cut = await page.evaluate(() => [...document.querySelectorAll('.pg .prayer')].map((el) => {
+  const box = getComputedStyle(el).overflowY === 'auto' ? el : el.parentNode; return box.scrollHeight <= box.clientHeight + 2; }));
+ok('the offering and night prayers fit their cards', cut.length >= 2 && cut.every(Boolean), cut);
+await page.close();
 
 await browser.close();
 console.log(`\n${pass} passed, ${fail} failed`);

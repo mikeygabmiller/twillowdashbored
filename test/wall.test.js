@@ -40,7 +40,7 @@ globalThis.fetch = async (input) => {
   if (url.includes('wikipedia.org')) {
     calls.wiki++;
     if (wikiStatus !== 200) return new Response('slow down', { status: wikiStatus });
-    return J({ query: { pages: { 1: { title: 'Francis Xavier', fullurl: 'https://en.wikipedia.org/wiki/Francis_Xavier', thumbnail: { source: 'https://upload.wikimedia.org/x.jpg' } } } } });
+    return J({ query: { pages: { 1: { title: 'Francis Xavier', fullurl: 'https://en.wikipedia.org/wiki/Francis_Xavier', thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Xavier.jpg/800px-Xavier.jpg' } } } } });
   }
   if (url.includes('collectionapi.metmuseum.org/public/collection/v1.1/search')) {
     calls.metSearch = (calls.metSearch || 0) + 1;
@@ -51,10 +51,22 @@ globalThis.fetch = async (input) => {
     const id = +url.split('/').pop();
     // 11 is still under copyright, 12 has no image: only 13 and 14 can be shown.
     return J({ objectID: id, title: 'Madonna and Child', artistDisplayName: 'Carlo Crivelli', objectDate: 'ca. 1480',
-      isPublicDomain: id !== 11, primaryImageSmall: id === 12 ? '' : 'https://images.metmuseum.org/' + id + '.jpg' });
+      isPublicDomain: id !== 11, primaryImageSmall: id === 12 ? '' : 'https://images.metmuseum.org/' + id + '.jpg',
+      primaryImage: 'https://images.metmuseum.org/original/' + id + '.jpg' });
+  }
+  // The start of an original file: a JPEG header with its size. 13 is 3000 x
+  // 2200 (fine for the frame), 14 is 6000 x 4400 (too much to decode).
+  if (url.startsWith('https://images.metmuseum.org/original/')) {
+    calls.range = (calls.range || 0) + 1;
+    const big = url.endsWith('/14.jpg'), w = big ? 6000 : 3000, h = big ? 4400 : 2200;
+    const b = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3]);
+    return new Response(b, { status: 206 });
   }
   if (url.includes('open-meteo.com')) {
-    return J({ current: { temperature_2m: 44.4, weather_code: 61 },
+    // Rain at 60-90% from 2 to 5 PM today; nothing much the rest of the day.
+    const hourly = { time: [], precipitation_probability: [] };
+    for (let h = 0; h < 24; h++) { hourly.time.push(today + 'T' + String(h).padStart(2, '0') + ':00'); hourly.precipitation_probability.push(h >= 14 && h < 17 ? 60 + (h - 14) * 15 : 10); }
+    return J({ current: { temperature_2m: 44.4, weather_code: 61 }, hourly,
       daily: { weather_code: [61, 3, 0], temperature_2m_max: [48, 50, 52], temperature_2m_min: [38, 39, 40], precipitation_probability_max: [80, 20, 0] } });
   }
   if (url.startsWith('https://cal.test/')) {
@@ -97,7 +109,8 @@ console.log('\nThe feast, 1962 calendar');
 const f = r.data.feast;
 ok(f && f.title === 'St. Francis Xavier' && f.color === 'white' && f.rank === 3, 'title, colour and class from Missale Meum');
 ok(f.gospel === 'Mark 16:15-18', 'the Gospel reference, without its trailing full stop');
-ok(f.img && f.img.src === 'https://upload.wikimedia.org/x.jpg', "the saint's picture from Wikipedia");
+ok(f.img && f.img.src === 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Xavier.jpg/800px-Xavier.jpg', "the saint's picture from Wikipedia");
+ok(f.img.big === 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Xavier.jpg/1280px-Xavier.jpg', 'and a 1280 px copy of it for the full screen: ' + f.img.big);
 ok(f.comm[0] === 'Feria V after I Sunday of Advent', 'commemorations come along');
 await call('GET', '/api/wall');
 ok(calls.missal === 1 && calls.wiki === 1 && calls.proper === 1, JSON.stringify(calls) + ' ' + 'the year, the picture and the Gospel are fetched once and kept');
@@ -137,6 +150,16 @@ ok(r.data.setup.pages[1].s.join() === 'meditation,art,morning', 'Pray has the pa
 console.log('\nThe weather');
 ok(r.data.weather.now === 44 && r.data.weather.today.pop === 80 && r.data.weather.tomorrow.hi === 50, 'now, today and tomorrow');
 
+const nowH = +new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' });
+const rain = r.data.weather.rain;
+if (nowH < 17) ok(rain && rain.from === (nowH > 14 ? String(nowH).padStart(2, '0') + ':00' : '14:00') && rain.to === '17:00' && rain.pop === 90, 'when it rains today, from the hourly forecast: ' + JSON.stringify(rain));
+else ok(rain === null, 'no rain left today after 5 PM');
+
+console.log('\nThe full-size painting for the home screen');
+const withBig = [r.data.feast.art].concat(r.data.arts).filter(Boolean);
+ok(withBig.some((a) => a.big === 'https://images.metmuseum.org/original/13.jpg'), 'a 3000 px original is offered for the full screen');
+ok(withBig.filter((a) => /\/14\.jpg$/.test(a.src)).every((a) => a.big === ''), 'a 6000 px one is not (too much for the frame): the small one stays');
+
 console.log('\nHis meditation book, kept by date in KV');
 r = await call('POST', '/api/wall/meditation', { body: { items: [
   { date: today, title: 'A test entry', verse: 'Verse', text: 'One.\n\nTwo.', prayer: 'Amen.' },
@@ -164,6 +187,22 @@ r = await call('POST', '/api/wall', { body: { alarm: { days: ['', '06:00', '25:0
 ok(r.data.setup.alarm.days.join() === ',06:00,,,,,', 'alarm times cleaned, seven days');
 ok(r.data.setup.alarm.sound === 'bells' && r.data.setup.alarm.sunrise === false && r.data.setup.alarm.snooze === 9, 'unknown sound and snooze fall back');
 ok(n.night.mode === 'page' && n.night.from === '21:00' && n.night.to === '05:30', 'night settings cleaned');
+
+console.log('\nThe home screen and the prayers he finished');
+r = await call('GET', '/api/wall');
+ok(r.data.setup.flow.glance === true && r.data.setup.flow.idle === 3 && r.data.setup.flow.steps === true, 'the home screen and the prayer steps are on by default');
+r = await call('POST', '/api/wall', { body: { flow: { glance: false, idle: 7, steps: 'yes' } } });
+ok(r.data.setup.flow.glance === false && r.data.setup.flow.idle === 3 && r.data.setup.flow.steps === true, 'flow cleaned: an odd idle time falls back to 3');
+await call('POST', '/api/wall', { body: { finished: { kind: 'am', date: '2026-12-02' } } });
+await call('POST', '/api/wall', { body: { finished: { kind: 'am', date: '2026-12-03' } } });
+await call('POST', '/api/wall', { body: { finished: { kind: 'am', date: '2026-12-03' } } });
+r = await call('POST', '/api/wall', { body: { finished: { kind: 'noon', date: 'soon' } } });
+ok(r.data.setup.done.am.join() === '2026-12-02,2026-12-03', 'each finished morning kept once, in order; nonsense ignored: ' + r.data.setup.done.am.join());
+r = await call('POST', '/api/wall', { body: { done: { am: ['1999-01-01'] } } });
+ok(r.data.setup.done.am.join() === '2026-12-02,2026-12-03', 'the frame cannot overwrite the whole list');
+for (let i = 1; i <= 70; i++) await call('POST', '/api/wall', { body: { finished: { kind: 'pm', date: '2027-' + String(Math.ceil(i / 28)).padStart(2, '0') + '-' + String(((i - 1) % 28) + 1).padStart(2, '0') } } });
+r = await call('GET', '/api/wall');
+ok(r.data.setup.done.pm.length === 60 && r.data.setup.done.pm[59] === '2027-03-14', 'only the last 60 are kept');
 
 console.log('\nAn old business setup is ignored, not rewritten');
 store.set('wall', JSON.stringify({ pages: [{ name: 'This week', theme: 'huge', s: ['week', 'money'] }], todo: [{ text: 'keep me', done: false }] }));
