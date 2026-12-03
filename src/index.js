@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-02·wall-morning';
+const BUILD = '2026-12-03·wall-design';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -27358,14 +27358,14 @@ async function apiWeatherOutlook(url) {
 
 const WALL_THEMES = ['church', 'night', 'huge', 'garage', 'dash', 'white', 'paper', 'ember'];
 const WALL_SECTIONS = ['feast', 'events', 'clock', 'weather', 'countdowns', 'texts', 'meditation',
-  'morning', 'rosary', 'nightprayer', 'tomorrow', 'todo', 'upcoming'];
+  'morning', 'rosary', 'nightprayer', 'tomorrow', 'todo', 'upcoming', 'candle'];
 function wallDefault() {
   return {
     pages: [
       { name: 'Morning', theme: 'church', s: ['feast', 'weather', 'events', 'countdowns', 'texts'] },
       { name: 'Pray', theme: 'church', s: ['meditation', 'morning', 'rosary'] },
       { name: 'Coming up', theme: 'church', s: ['upcoming', 'countdowns', 'todo'] },
-      { name: 'Night', theme: 'night', s: ['nightprayer', 'tomorrow'] },
+      { name: 'Night', theme: 'night', s: ['nightprayer', 'candle', 'tomorrow'] },
     ],
     todo: [],
     countdowns: [{ name: 'Christmas', date: '2026-12-25' }],
