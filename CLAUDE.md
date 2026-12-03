@@ -82,6 +82,15 @@ For those, do the work, then stop and lay out what it would do before it runs.
   a thread — and note that reading a thread through `openThreadForRead()` **clears
   unread**, which is a real side effect, not a detail.
 
+## The wall screen (`/wall`)
+
+His bedroom photo frame, personal, not business. Before changing
+`public/wall.html`, the wall block in `src/index.js`, or helping with the
+frame itself, read `docs/WALL-SCREEN.md`: his decisions (1962 calendar
+always, no Gospel reference, no mysteries list, the book stays out of the
+repo), how the frame was set up from his phone, and how to recover it if it
+boots back to Frameo.
+
 ## Ceramic coating jobs
 
 Before recommending or ordering a coating, read `docs/CERAMIC-COATING.md`. It holds
