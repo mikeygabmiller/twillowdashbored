@@ -63,7 +63,8 @@ async function open(texts, time, noImg, feastArt) {
   page.on('pageerror', (e) => errs.push(e.message));
   await page.route('**/*', async (route) => {
     const req = route.request(); const path = new URL(req.url()).pathname;
-    if (path === '/wall.html') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+    if (path === '/wall.html') { globalThis.__loads = (globalThis.__loads || 0) + 1; return route.fulfill({ status: 200, contentType: 'text/html', body: HTML }); }
+    if (path === '/api/version') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, build: globalThis.__build || 'one' }) });
     if (path.startsWith('/fonts/')) return route.fulfill({ status: 200, contentType: 'font/woff2', body: fs.readFileSync(new URL('../public' + path, import.meta.url)) });
     if (path === '/fx.svg') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: PIC });
     if (path === '/api/wall' && req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wallData(texts, noImg, feastArt)) });
@@ -210,6 +211,50 @@ ok('the new countdown is saved', b && b.countdowns.some((c) => c.name === 'Trip'
 ok('the hide list is saved', b && b.hide.join() === 'Rosary,Morning prayer', b && b.hide);
 ok('the alarm times are saved, Monday copied to the weekdays', b && b.alarm.days.join() === ',05:45,05:45,05:45,05:45,05:45,', b && b.alarm);
 ok('with the sound he picked', b && b.alarm.sound === 'chime');
+
+console.log('\nThe sound test');
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+// Records what would play, and checks each sound is a real, decodable WAV.
+await page.evaluate(() => { window.__srcs = []; HTMLMediaElement.prototype.play = function () { window.__srcs.push(this.src); return Promise.resolve(); }; });
+await page.locator('[data-setup]').first().click();
+for (const kind of ['bells', 'chime', 'beep']) {
+  await page.click('[data-snd="' + kind + '"]');
+  await page.waitForTimeout(100);
+}
+const decoded = await page.evaluate(async () => {
+  const ctx = new OfflineAudioContext(1, 22050, 22050), out = [];
+  for (const src of window.__srcs) {
+    const buf = await ctx.decodeAudioData(await (await fetch(src)).arrayBuffer());
+    let peak = 0; const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+    out.push({ secs: +buf.duration.toFixed(1), peak: +peak.toFixed(2) });
+  }
+  return out;
+});
+ok('tapping each sound plays it', decoded.length === 3, decoded);
+ok('each is a real sound, not silence', decoded.every((d) => d.secs >= 1.5 && d.peak > 0.2), decoded);
+ok('a preview stops on its own', await (async () => { await page.clock.runFor(5000); return page.evaluate(() => document.querySelectorAll('#alarm.on').length === 0); })());
+await page.click('[data-alsoon]');
+await page.click('[data-done]');
+await page.waitForTimeout(200);
+ok('not yet', await page.locator('#alarm.on').count() === 0);
+await page.clock.runFor(65000);
+await page.waitForTimeout(200);
+ok('Test in 1 minute rings with no tap', await page.locator('#alarm.on').count() === 1);
+await page.click('[data-alstop]');
+await page.close();
+
+console.log('\nA new version reloads by itself');
+globalThis.__build = 'one';
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+const loads = globalThis.__loads;
+await page.clock.runFor(11 * 60000);
+await page.waitForTimeout(200);
+ok('same build: no reload', globalThis.__loads === loads);
+globalThis.__build = 'two';
+await page.clock.runFor(10 * 60000);
+await page.waitForTimeout(600);
+ok('new build: it reloads itself', globalThis.__loads === loads + 1);
+ok('no page errors', errs.length === 0, errs);
 ok('the old rosary section is saved as the painting', b && b.pages[1].s.join() === 'meditation,morning,art', b && b.pages[1]);
 ok('no page errors', errs.length === 0, errs);
 
