@@ -42,6 +42,17 @@ globalThis.fetch = async (input) => {
     if (wikiStatus !== 200) return new Response('slow down', { status: wikiStatus });
     return J({ query: { pages: { 1: { title: 'Francis Xavier', fullurl: 'https://en.wikipedia.org/wiki/Francis_Xavier', thumbnail: { source: 'https://upload.wikimedia.org/x.jpg' } } } } });
   }
+  if (url.includes('collectionapi.metmuseum.org/public/collection/v1.1/search')) {
+    calls.metSearch = (calls.metSearch || 0) + 1;
+    return J({ total: 4, objectIDs: [11, 12, 13, 14] });
+  }
+  if (url.includes('collectionapi.metmuseum.org/public/collection/v1/objects/')) {
+    calls.metObj = (calls.metObj || 0) + 1;
+    const id = +url.split('/').pop();
+    // 11 is still under copyright, 12 has no image: only 13 and 14 can be shown.
+    return J({ objectID: id, title: 'Madonna and Child', artistDisplayName: 'Carlo Crivelli', objectDate: 'ca. 1480',
+      isPublicDomain: id !== 11, primaryImageSmall: id === 12 ? '' : 'https://images.metmuseum.org/' + id + '.jpg' });
+  }
   if (url.includes('open-meteo.com')) {
     return J({ current: { temperature_2m: 44.4, weather_code: 61 },
       daily: { weather_code: [61, 3, 0], temperature_2m_max: [48, 50, 52], temperature_2m_min: [38, 39, 40], precipitation_probability_max: [80, 20, 0] } });
@@ -113,6 +124,16 @@ r = await call('GET', '/api/wall');
 ok(!(r.data.events[today] || []).some((e) => /rosary/i.test(e.title)), 'his hide list keeps matching titles off');
 ok(Object.keys(r.data.events).length === 14, 'two weeks ahead for the Coming up page');
 
+console.log('\nA painting every day, from the Met');
+const shown = r.data.arts.map((a) => a.src).concat(r.data.feast.art ? [r.data.feast.art.src] : []);
+ok(r.data.art && /\/1[34]\.jpg$/.test(r.data.art.src) && r.data.art.artist === 'Carlo Crivelli', 'public domain with an image only');
+ok(shown.every((x) => /\/1[34]\.jpg$/.test(x)), 'never one under copyright or without an image');
+ok(new Set(shown).size === shown.length, 'the same work is never shown twice in a day: ' + shown.join());
+const ms = calls.metSearch;
+await call('GET', '/api/wall');
+ok(calls.metSearch === ms, 'the pool and the pick are kept, not fetched on every refresh');
+ok(r.data.setup.pages[1].s.join() === 'meditation,art,morning', 'Pray has the painting, no rosary');
+
 console.log('\nThe weather');
 ok(r.data.weather.now === 44 && r.data.weather.today.pop === 80 && r.data.weather.tomorrow.hi === 50, 'now, today and tomorrow');
 
@@ -138,6 +159,10 @@ const n = r.data.setup;
 ok(n.pages[0].name.length === 24 && n.pages[0].theme === 'church', 'name capped, unknown theme falls back');
 ok(n.pages[0].s.join() === 'feast,clock', 'unknown and repeated sections dropped');
 ok(n.countdowns.length === 1 && n.countdowns[0].name === 'Christmas', 'only countdowns with a name and a real date');
+ok(n.alarm && n.alarm.days.length === 7, 'an alarm is always there');
+r = await call('POST', '/api/wall', { body: { alarm: { days: ['', '06:00', '25:00', 'x', '', '', '', '07:00'], sound: 'siren', sunrise: false, snooze: 3 } } });
+ok(r.data.setup.alarm.days.join() === ',06:00,,,,,', 'alarm times cleaned, seven days');
+ok(r.data.setup.alarm.sound === 'bells' && r.data.setup.alarm.sunrise === false && r.data.setup.alarm.snooze === 9, 'unknown sound and snooze fall back');
 ok(n.night.mode === 'page' && n.night.from === '21:00' && n.night.to === '05:30', 'night settings cleaned');
 
 console.log('\nAn old business setup is ignored, not rewritten');
