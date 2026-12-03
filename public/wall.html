@@ -173,6 +173,31 @@ button,input,select,textarea{font:inherit;color:inherit}
 .dots i.on{opacity:.9;width:1.6rem}
 .toast{position:fixed;left:50%;bottom:2.4rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:600;font-size:1.15rem;padding:.75rem 1.4rem;border-radius:2rem;z-index:30;display:none;white-space:nowrap;box-shadow:0 1rem 2rem rgba(0,0,0,.4)}
 .ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;display:none}
+/* The painting card: the work fills it, the caption sits on a shade at the foot. */
+.artc{padding:0;position:relative;overflow:hidden;background:#0b0a0d center 22%/cover no-repeat;min-height:14rem}
+.artc:after{content:"";position:absolute;left:0;right:0;bottom:0;height:55%;background:-webkit-linear-gradient(bottom,rgba(0,0,0,.85),rgba(0,0,0,0));background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0))}
+.cap{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:1rem 1.3rem 1.1rem;color:#f3eee6}
+.cap b{display:block;font-family:Cormorant,Georgia,serif;font-style:italic;font-weight:500;font-size:1.45rem;line-height:1.1;overflow:hidden;max-height:3.2rem}
+.cap span{display:block;font-size:.85rem;letter-spacing:.06em;color:#b9b2a7;margin-top:.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feast .pic .cap{padding-right:30%}
+/* The sun's path today, rise to set, with where it is now. */
+.wx>div{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
+.wx svg.sunarc{width:100%;height:3.4rem;margin:.7rem 0 0;display:block}
+.sunl{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;font-size:.85rem;color:var(--dim);margin-top:.15rem}
+/* The sunrise before the alarm: warms from black over fifteen minutes. */
+#sunrise{z-index:11;pointer-events:none;background:#000}
+#sunrise i{position:absolute;left:0;right:0;top:0;bottom:0;background:radial-gradient(ellipse at 50% 115%,#ffd28a 0,#f08a3e 22%,#8a2d1c 48%,#1a0606 75%,#000 100%)}
+#alarm{z-index:12;background:radial-gradient(ellipse at 50% 120%,#f6b25e 0,#b2482a 30%,#2a0b08 70%,#060203 100%);color:#fff7ea;text-align:center}
+#alarm .at{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:13rem;line-height:1;margin-top:9vh;letter-spacing:-.02em}
+#alarm .gm{font-size:1.4rem;letter-spacing:.3em;text-transform:uppercase;color:#ffd9a8;margin-top:.4rem}
+#alarm .ft{font-family:Cormorant,Georgia,serif;font-style:italic;font-size:2.2rem;margin-top:1.2rem;color:#ffe9cc}
+#alarm .bt{margin-top:3.2rem}
+#alarm button{font:inherit;font-weight:700;font-size:1.8rem;border:0;border-radius:3rem;padding:1.3rem 3.4rem;margin:0 .8rem;color:#2a0b08;background:#fff3df}
+#alarm button.sn{background:rgba(255,255,255,.14);color:#fff7ea}
+#alarm .warn{font-size:1.05rem;color:#ffcf9e;margin-top:1.6rem}
+#setup .al{display:inline-block;text-align:center;margin:0 .45rem .5rem 0}
+#setup .al small{display:block;font-size:.85rem;color:#8f8a95;margin-bottom:.2rem}
+#setup .al input{width:8.6rem}
 .ov.on{display:block}
 #dark{background:#000}
 #dark p{position:absolute;left:0;right:0;top:46%;text-align:center;color:#1a1a1a;font-weight:600;font-size:1.2rem;letter-spacing:.1em}
@@ -206,6 +231,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 <div class="dots" id="dots"></div>
 <div class="toast" id="toast"></div>
 <div class="ov" id="dark"><p>TAP TO WAKE</p></div>
+<div class="ov" id="sunrise"><i></i></div>
+<div class="ov" id="alarm"></div>
 <div class="ov" id="chat"></div>
 <div class="ov" id="login">
   <h1>Wall screen</h1>
@@ -237,7 +264,10 @@ var THEMES={
 // [label, wide]: wide sections fill the left, small ones stack on the right.
 var SECTIONS={feast:['Feast of the day',1],meditation:['Meditation',1],nightprayer:['Night prayers',1],upcoming:['Next two weeks',1],
  clock:['Clock',0],weather:['Weather',0],events:["Today's events",0],countdowns:['Countdowns',0],texts:['Unread texts',0],
- morning:['Morning offering',0],rosary:["Today's mysteries",0],tomorrow:['Tomorrow',0],candle:['Candle (night)',0],todo:['To-do',0]};
+ morning:['Morning offering',0],art:['Painting',0],tomorrow:['Tomorrow',0],candle:['Candle (night)',0],todo:['To-do',0]};
+// The rosary card is gone (Mikey, 2026-12-03: he knows the mysteries). A page
+// saved with it shows the painting in its place; nothing stored is rewritten.
+function secs(p){return(p.s||[]).map(function(k){return k==='rosary'?'art':k})}
 
 // Public-domain prayers, in the traditional wording he'd hear at a Latin Mass parish.
 var MORNING='O Jesus, through the Immaculate Heart of Mary, I offer Thee my prayers, works, joys and sufferings of this day, for all the intentions of Thy Sacred Heart, in union with the Holy Sacrifice of the Mass throughout the world, in reparation for my sins, for the intentions of all our associates, and in particular for the intentions of the Holy Father. Amen.';
@@ -248,10 +278,8 @@ var NIGHT=[
  ['Angel of God','Angel of God, my guardian dear, to whom God\'s love commits me here, ever this night be at my side, to light and guard, to rule and guide. Amen.'],
  ['Into Thy hands','Into Thy hands, O Lord, I commend my spirit.']
 ];
-var MYST={Joyful:['The Annunciation','The Visitation','The Nativity','The Presentation','The Finding in the Temple'],
- Sorrowful:['The Agony in the Garden','The Scourging at the Pillar','The Crowning with Thorns','The Carrying of the Cross','The Crucifixion'],
- Glorious:['The Resurrection','The Ascension','The Descent of the Holy Ghost','The Assumption','The Coronation of Our Lady']};
 var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null,firstDraw=1;
+var ring=null,snoozeAt=0,audio=null;
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -324,16 +352,18 @@ function candleArt(){
    '<rect x="42" y="96" width="36" height="110" rx="4" fill="url(#cw)"/><ellipse cx="60" cy="96" rx="18" ry="4.5" fill="#fffaf0" opacity=".7"/>'+
    '<path d="M47 98c0 10-2 16 1 22" stroke="#e8dcc0" stroke-width="3" stroke-linecap="round" fill="none"/>'+flame(60,96,'b')+'</svg>';
 }
-// The traditional days of the Rosary (no Luminous mysteries in 1962): Joyful
-// Monday and Thursday, Sorrowful Tuesday and Friday, Glorious Wednesday,
-// Saturday and Sunday, except Advent Sundays (Joyful) and the Sundays of
-// Septuagesima and Lent (Sorrowful; those are the violet Sundays outside Advent).
-function mysteries(){
-  var d=dobj(W.today).getDay(),f=W.feast||{};
-  if(d===0){if(f.advent)return'Joyful';if(f.color==='violet')return'Sorrowful';return'Glorious'}
-  return['','Joyful','Sorrowful','Glorious','Joyful','Sorrowful','Glorious'][d];
+function artCap(a){return '<div class="cap"><b>'+esc(a.title)+'</b><span>'+esc([a.artist,a.year].filter(Boolean).join(' · ')||'The Met, open access')+'</span></div>'}
+// Sunrise to sunset as an arc, the sun where it is now (a moon dot after dark).
+function sunArc(){
+  var sn=W.sun;if(!sn||sn.rise==null||sn.set==null)return '';
+  var m=nowMin(),t=(m-sn.rise)/(sn.set-sn.rise),up=t>=0&&t<=1,k=Math.max(0,Math.min(1,t));
+  var x=10+k*180,y=58-Math.sin(k*Math.PI)*46,acc='var(--acc)';
+  function hm(v){return t12((v/60|0)+':'+((v%60)<10?'0':'')+(v%60))}
+  return '<svg class="sunarc" viewBox="0 0 200 62" preserveAspectRatio="none" aria-hidden="true"><path d="M10 58A90 46 0 0 1 190 58" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 4" opacity=".35"/>'+
+   '<path d="M2 58h196" stroke="currentColor" stroke-width="1" opacity=".25"/>'+
+   (up?'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="11" fill="#ffcf6a" opacity=".22"/><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="6" fill="#ffcf6a"/>':'<circle cx="'+(t<0?10:190)+'" cy="58" r="4.5" fill="#c9d3e6"/>')+
+   '</svg><div class="sunl"><span>☀ '+esc(hm(sn.rise))+'</span><span>'+esc(hm(sn.set))+'</span></div>';
 }
-
 function eventsOn(date){return(W.events&&W.events[date])||[]}
 function evList(list){
   if(!list.length)return '<div class="none">Nothing on the calendar</div>';
@@ -344,7 +374,10 @@ var R={
  feast:function(p){
   var f=W.feast,acc=pageAcc(p);
   if(!f||!f.title)return '<div class="c feast"><div class="art">'+seasonArt(f,acc)+'</div><div class="tx"><div class="eyebrow">'+esc(longDate(W.today))+'</div><h1>'+(f&&f.advent?'Advent':'Today')+'</h1>'+ornament()+'<div class="sub">The calendar is not answering right now.</div></div></div>';
-  var left=f.img&&f.img.src?'<div class="pic" style="background-image:url(\''+esc(f.img.src)+'\')"></div>':'<div class="art">'+seasonArt(f,acc)+'</div>';
+  // The saint's own portrait first, then a painting from the pool, then the
+  // drawn wreath or cross if both are missing.
+  var left=f.img&&f.img.src?'<div class="pic" style="background-image:url(\''+esc(f.img.src)+'\')"></div>':
+   f.art&&f.art.src?'<div class="pic" style="background-image:url(\''+esc(f.art.src)+'\')">'+artCap(f.art)+'</div>':'<div class="art">'+seasonArt(f,acc)+'</div>';
   var feria=/^Feria/i.test(f.title);
   var title=feria?(f.advent?'Advent, week '+f.advent:'Feria'):f.title;
   var chip=esc([RANK[f.rank]||'',cap(f.color)].filter(Boolean).join(' · '));
@@ -358,7 +391,7 @@ var R={
  weather:function(){
   var w=W.weather;if(!w)return '<div class="c rise rise2"><div class="lab">Weather</div><div class="none">Forecast not answering</div></div>';
   var t=w.today;
-  return '<div class="c wx rise rise2">'+wxIcon(w.nowCode!=null?w.nowCode:t.code)+'<div><div class="t">'+(w.now!=null?w.now:Math.round(t.hi))+'°<small>'+esc(cap(t.desc))+'</small></div><div class="d">High <b>'+Math.round(t.hi)+'°</b> · Low <b>'+Math.round(t.lo)+'°</b>'+(t.pop?' · <b>'+t.pop+'%</b> rain':'')+'</div></div></div>';
+  return '<div class="c wx rise rise2">'+wxIcon(w.nowCode!=null?w.nowCode:t.code)+'<div><div class="t">'+(w.now!=null?w.now:Math.round(t.hi))+'°<small>'+esc(cap(t.desc))+'</small></div><div class="d">High <b>'+Math.round(t.hi)+'°</b> · Low <b>'+Math.round(t.lo)+'°</b>'+(t.pop?' · <b>'+t.pop+'%</b> rain':'')+'</div>'+sunArc()+'</div></div>';
  },
  events:function(){return '<div class="c grow rise rise3"><div class="lab">Today</div>'+(W.events?evList(eventsOn(W.today)):'<div class="none">Calendar not connected</div>')+'</div>'},
  countdowns:function(){
@@ -380,7 +413,13 @@ var R={
    '<div class="scroll">'+paras.map(function(x){return '<p>'+esc(x)+'</p>'}).join('')+(m.prayer?'<p class="pr">'+esc(m.prayer)+'</p>':'')+'</div></div>';
  },
  morning:function(){return '<div class="c grow rise rise2"><div class="lab">Morning offering</div><div class="prayer" style="font-size:1.45rem;line-height:1.42"><p>'+esc(MORNING)+'</p></div></div>'},
- rosary:function(){var m=mysteries();return '<div class="c ros rise rise3"><div class="lab">Rosary today</div><h2>The '+m+' Mysteries</h2><ol>'+MYST[m].map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol></div>'},
+ // A painting from the Met's open collection, a different one each day.
+ art:function(p){
+  // Each page with a painting card gets a different one.
+  var n=0,arts=W.arts||(W.art?[W.art]:[]);for(var i=0;i<SET.pages.length&&SET.pages[i]!==p;i++)if(secs(SET.pages[i]).indexOf('art')>=0)n++;
+  var a=arts.length?arts[n%arts.length]:null;if(!a||!a.src)return '';
+  return '<div class="c artc grow rise rise2" style="background-image:url(\''+esc(a.src)+'\')">'+artCap(a)+'</div>';
+ },
  nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
  candle:function(){return '<div class="c nightart grow">'+candleArt()+'</div>'},
  tomorrow:function(){
@@ -389,6 +428,7 @@ var R={
    (f&&f.title&&!/^Feria/i.test(f.title)?'<div class="serif" style="font-size:1.75rem;font-weight:600;line-height:1.1;margin-bottom:.6rem">'+esc(f.title)+'</div>':'')+
    (W.events?evList(eventsOn(W.tomorrow)):'')+
    (w?'<div class="sub" style="margin-top:.7rem">'+Math.round(w.hi)+'°, '+esc(w.desc)+(w.pop?', '+w.pop+'% rain':'')+'</div>':'')+
+   '<div class="sub" style="margin-top:.5rem">'+(nextAlarmText()||'No alarm set for tomorrow')+'</div>'+
    '<div class="sub">Screen comes on at '+esc(t12(SET.night.to))+'</div></div>';
  },
  upcoming:function(){
@@ -410,7 +450,7 @@ function pageHtml(p,i){
   var t=THEMES[p.theme]||THEMES.church,acc=pageAcc(p),dayc=DAYC[(W&&W.feast&&W.feast.color)||'violet']||acc;
   var vars='--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--cardSolid:'+t.cardSolid+';--line:'+t.line+';--hi:'+t.hi+';--acc:'+acc+';--onacc:'+t.onacc+';--r:'+t.r+
    ';--accA:'+rgba(acc,t.lt?.10:.13)+';--accB:'+rgba(acc,.3)+';--dayc:'+dayc;
-  var wide=[],small=[];(p.s||[]).forEach(function(k){if(!SECTIONS[k])return;(SECTIONS[k][1]?wide:small).push(k)});
+  var wide=[],small=[];secs(p).forEach(function(k){if(!SECTIONS[k])return;(SECTIONS[k][1]?wide:small).push(k)});
   var body,html=function(k){return R[k](p)};
   if(!W)body='<div class="body"><div class="c" style="flex:1"><div class="big">Loading...</div></div></div>';
   else if(!wide.length&&!small.length)body='<div class="body"><div class="c" style="flex:1"><div class="big">Empty page. Tap the gear to add sections.</div></div></div>';
@@ -529,8 +569,71 @@ function tick(){
   wasNight=night;
   var black=!editing&&Date.now()>peekUntil&&(Date.now()<darkUntil||(night&&SET.night.mode==='off'));
   $('dark').className='ov'+(black?' on':'');
+  alarmTick();
 }
 $('dark').addEventListener('click',function(){peekUntil=Date.now()+60000;tick()});
+
+// The alarm (Mikey, 2026-12-03: set the times on the frame). One time per
+// weekday, rung by this page: a sound made right here (no file to load), a
+// sunrise that warms the screen for the fifteen minutes before, and big Stop
+// and Snooze buttons. Fully Kiosk has to allow sound without a tap
+// (Settings > Web Content Settings > Autoplay audio), or the page says so.
+function AL(){return(SET&&SET.alarm)||{days:['','','','','','',''],sound:'bells',sunrise:true,snooze:9}}
+function ymdNow(){var d=new Date();return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1)+'-'+(d.getDate()<10?'0':'')+d.getDate()}
+function alarmToday(){return AL().days[new Date().getDay()]||''}
+function nextAlarmText(){var t=AL().days[(new Date().getDay()+(nowMin()>=720?1:0))%7];return t?'⏰ Alarm '+esc(t12(t)):''}
+function wav(kind){
+  var rate=22050,len=kind==='beep'?1.6:kind==='chime'?2.6:3.4,n=Math.floor(rate*len),data=new Int16Array(n),i,t,v,k;
+  for(i=0;i<n;i++){t=i/rate;v=0;
+    if(kind==='beep'){var ph=t%0.4;if(t<1.2&&ph<0.18)v=0.5*Math.sin(2*Math.PI*880*t)*Math.min(1,(0.18-ph)*60)}
+    else if(kind==='chime'){var nt=[1046.5,1318.5,1568],j=Math.floor(t/0.45);if(j<3){var tt=t-j*0.45;v=0.5*Math.sin(2*Math.PI*nt[j]*tt)*Math.exp(-tt*3)}else{tt=t-1.35;v=0.25*Math.sin(2*Math.PI*1568*tt)*Math.exp(-tt*2.5)}}
+    // A bell: a struck fundamental with the inharmonic partials a cast bell has.
+    else{var P=[[0.5,.35,1.2],[1,.6,1.6],[1.2,.35,2.2],[1.5,.25,2.6],[2,.3,3],[2.5,.15,3.6],[3,.1,4.2]],f0=392,s0=t%1.7;
+      for(k=0;k<P.length;k++)v+=P[k][1]*Math.sin(2*Math.PI*f0*P[k][0]*s0)*Math.exp(-s0*P[k][2]);v*=0.45*Math.min(1,s0*400)}
+    data[i]=Math.max(-1,Math.min(1,v))*32767}
+  var buf=new ArrayBuffer(44+n*2),dv=new DataView(buf);
+  function str(o,x){for(var q=0;q<x.length;q++)dv.setUint8(o+q,x.charCodeAt(q))}
+  str(0,'RIFF');dv.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);str(36,'data');dv.setUint32(40,n*2,true);
+  for(i=0;i<n;i++)dv.setInt16(44+i*2,data[i],true);
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+function soundOn(){
+  soundOff();
+  try{audio=new Audio(wav(AL().sound));audio.loop=true;audio.volume=0.15;
+    var p=audio.play();if(p&&p.catch)p.catch(function(){var w=$('alwarn');if(w)w.textContent='The frame blocked the sound. In Fully Kiosk: Settings, Web Content Settings, turn on Autoplay audio.'});
+    // Starts soft and builds to full over a minute.
+    var started=Date.now();audio._r=setInterval(function(){if(audio)audio.volume=Math.min(1,0.15+(Date.now()-started)/60000*0.85)},2000);
+  }catch(e){}
+}
+function soundOff(){if(audio){clearInterval(audio._r);try{audio.pause()}catch(e){}audio=null}}
+function ringNow(label){
+  ring={at:Date.now()};snoozeAt=0;
+  var f=W&&W.feast,ft=f&&f.title&&!/^Feria/i.test(f.title)?f.title:'';
+  $('alarm').innerHTML='<div class="at">'+esc(clock())+'</div><div class="gm">'+esc(label||'Good morning')+'</div>'+(ft?'<div class="ft">'+esc(ft)+'</div>':'')+
+   '<div class="bt"><button type="button" data-alstop>Stop</button><button type="button" class="sn" data-alsnooze>Snooze '+AL().snooze+' min</button></div><div class="warn" id="alwarn"></div>';
+  $('alarm').className='ov on';soundOn();
+  // Wakes the frame's screen if Fully Kiosk lets the page do it.
+  try{if(window.fully&&fully.turnScreenOn)fully.turnScreenOn()}catch(e){}
+}
+function ringOff(){ring=null;soundOff();$('alarm').className='ov';$('alarm').innerHTML=''}
+$('alarm').addEventListener('click',function(e){
+  var b=e.target;
+  if(b.hasAttribute('data-alstop')){ringOff();snoozeAt=0;darkUntil=0;peekUntil=0;cur=0;move(true);tick()}
+  else if(b.hasAttribute('data-alsnooze')){ringOff();snoozeAt=Date.now()+AL().snooze*60000;tick()}
+});
+function alarmTick(){
+  if(!SET)return;var A=AL(),t=alarmToday(),m=nowMin(),key=ymdNow()+' '+t,fired='';
+  try{fired=localStorage.getItem('wall-alarm')||''}catch(e){}
+  if(ring){if(Date.now()-ring.at>15*60000)ringOff()}
+  else if(snoozeAt&&Date.now()>=snoozeAt)ringNow('Snoozed');
+  // Rings in its minute, once (kept across a reload, so a refresh can't re-ring it).
+  else if(t&&m===hmMin(t)&&fired!==key&&!editing){try{localStorage.setItem('wall-alarm',key)}catch(e){}ringNow()}
+  var left=t?hmMin(t)-m:99,sr=$('sunrise');
+  // Morning alarms only: an afternoon one would just black out the page.
+  if(A.sunrise&&t&&hmMin(t)<720&&left>0&&left<=15&&!ring&&!editing){sr.className='ov on';sr.firstChild.style.opacity=String(((15-left)/15).toFixed(2))}
+  else sr.className='ov';
+}
 
 function showLogin(){$('login').className='ov on';setTimeout(function(){$('pw').focus()},50)}
 $('pwgo').addEventListener('click',function(){
@@ -543,7 +646,10 @@ $('pwgo').addEventListener('click',function(){
 
 // Setup, on the frame itself. Big buttons, one page at a time.
 var ep=0;
-function openSetup(){editing=1;ep=cur;SET=JSON.parse(JSON.stringify(SET));drawSetup();$('setup').className='ov on'}
+function openSetup(){editing=1;ep=cur;SET=JSON.parse(JSON.stringify(SET));SET.pages.forEach(function(p){p.s=secs(p).filter(function(k,i,a){return a.indexOf(k)===i})});
+  SET.alarm=JSON.parse(JSON.stringify(AL()));drawSetup();$('setup').className='ov on'}
+var DAY3=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function readAlarm(){var a=SET.alarm;for(var i=0;i<7;i++){var el=document.querySelector('[data-al="'+i+'"]');if(el)a.days[i]=el.value||''}}
 function drawSetup(){
   var P=SET.pages,p=P[ep],n=SET.night,hours=[];
   for(var h=0;h<24;h++)hours.push((h<10?'0':'')+h+':00');
@@ -558,6 +664,10 @@ function drawSetup(){
    ((SET.countdowns||[]).length<8?'<button class="ob" data-cadd>+ Add countdown</button>':'')+'</div>'+
    '<div class="row"><span class="k">Hide calendar events with these words · one per line</span><textarea id="hide" rows="2" style="width:30rem">'+esc((SET.hide||[]).join('\n'))+'</textarea></div>'+
    '<div class="row"><span class="k">At night</span>'+[['page','Night page'],['off','Screen black'],['none','Same as day']].map(function(m){return '<button class="ob'+(n.mode===m[0]?' on':'')+'" data-night="'+m[0]+'">'+m[1]+'</button>'}).join('')+' from '+sel('nf',n.from)+' to '+sel('nt',n.to)+'</div>'+
+   '<div class="row"><span class="k">Alarm · leave a day empty for none</span>'+[1,2,3,4,5,6,0].map(function(i){return '<label class="al"><small>'+DAY3[i]+'</small><input type="time" data-al="'+i+'" value="'+esc(SET.alarm.days[i])+'"></label>'}).join('')+
+   '<div style="margin-top:.4rem"><button class="ob" data-alcopy>Copy Monday to Tue to Fri</button><button class="ob" data-alclear>Clear all</button></div>'+
+   '<div style="margin-top:.4rem">'+[['bells','Bells'],['chime','Chime'],['beep','Beep']].map(function(x){return '<button class="ob'+(SET.alarm.sound===x[0]?' on':'')+'" data-snd="'+x[0]+'">'+x[1]+'</button>'}).join('')+
+   '<button class="ob'+(SET.alarm.sunrise?' on':'')+'" data-sun>Sunrise glow first</button><button class="ob" data-snz>Snooze '+SET.alarm.snooze+' min</button><button class="ob" data-altest>Test it</button></div></div>'+
    '<div class="row"><button class="ob red" data-done>Save and close</button><button class="ob" data-cancel>Cancel</button></div><div class="err" id="serr"></div>';
 }
 $('setup').addEventListener('click',function(e){
@@ -572,11 +682,17 @@ $('setup').addEventListener('click',function(e){
   else if(b.hasAttribute('data-cadd')){SET.countdowns=SET.countdowns||[];SET.countdowns.push({name:'',date:W?W.tomorrow:''})}
   else if(b.getAttribute('data-cx')!=null)SET.countdowns.splice(+b.getAttribute('data-cx'),1);
   else if(b.getAttribute('data-night'))SET.night.mode=b.getAttribute('data-night');
+  else if(b.hasAttribute('data-alcopy')){readAlarm();for(var d=2;d<=5;d++)SET.alarm.days[d]=SET.alarm.days[1]}
+  else if(b.hasAttribute('data-alclear')){SET.alarm.days=['','','','','','','']}
+  else if(b.getAttribute('data-snd')){readAlarm();SET.alarm.sound=b.getAttribute('data-snd')}
+  else if(b.hasAttribute('data-sun')){readAlarm();SET.alarm.sunrise=!SET.alarm.sunrise}
+  else if(b.hasAttribute('data-snz')){readAlarm();var o=[5,9,10,15];SET.alarm.snooze=o[(o.indexOf(SET.alarm.snooze)+1)%o.length]}
+  else if(b.hasAttribute('data-altest')){readAlarm();ringNow('Test');return}
   else if(b.hasAttribute('data-cancel')){editing=0;$('setup').className='ov';load();return}
   else if(b.hasAttribute('data-done')){
     SET.night.from=$('nf').value;SET.night.to=$('nt').value;
-    SET.hide=$('hide').value.split('\n').map(function(x){return x.trim()}).filter(Boolean);
-    api('/api/wall',{pages:SET.pages,night:SET.night,countdowns:SET.countdowns,hide:SET.hide}).then(function(r){
+    SET.hide=$('hide').value.split('\n').map(function(x){return x.trim()}).filter(Boolean);readAlarm();
+    api('/api/wall',{pages:SET.pages,night:SET.night,countdowns:SET.countdowns,hide:SET.hide,alarm:SET.alarm}).then(function(r){
       if(!r.ok){$('serr').textContent='Not saved. Try again.';return}
       SET=r.setup;editing=0;$('setup').className='ov';cur=Math.min(ep,SET.pages.length-1);load();toast('Saved');
     }).catch(function(){$('serr').textContent='Not saved, no connection.'});return;
@@ -588,12 +704,17 @@ $('setup').addEventListener('input',function(e){
   if(t.id==='pname')SET.pages[ep].name=t.value;
   else if(t.getAttribute('data-cn')!=null)SET.countdowns[+t.getAttribute('data-cn')].name=t.value;
   else if(t.getAttribute('data-cd')!=null)SET.countdowns[+t.getAttribute('data-cd')].date=t.value;
+  else if(t.getAttribute('data-al')!=null)SET.alarm.days[+t.getAttribute('data-al')]=t.value||'';
+  // Kept as he types, so tapping another button (which redraws) doesn't lose it.
+  else if(t.id==='hide')SET.hide=t.value.split('\n');
 });
+// A time picker can report only on change, not while it's open.
+$('setup').addEventListener('change',function(e){var t=e.target;if(t.getAttribute('data-al')!=null)SET.alarm.days[+t.getAttribute('data-al')]=t.value||'';if(t.id==='nf')SET.night.from=t.value;if(t.id==='nt')SET.night.to=t.value});
 
 try{cur=+localStorage.getItem('wall-page')||0}catch(e){cur=0}
 load();
 setInterval(load,120000);
-setInterval(tick,15000);
+setInterval(tick,5000);
 })();
 </script>
 </body>

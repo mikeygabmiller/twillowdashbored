@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-03·wall-design';
+const BUILD = '2026-12-03·wall-alarm';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -27358,13 +27358,14 @@ async function apiWeatherOutlook(url) {
 
 const WALL_THEMES = ['church', 'night', 'huge', 'garage', 'dash', 'white', 'paper', 'ember'];
 const WALL_SECTIONS = ['feast', 'events', 'clock', 'weather', 'countdowns', 'texts', 'meditation',
-  'morning', 'rosary', 'nightprayer', 'tomorrow', 'todo', 'upcoming', 'candle'];
+  'morning', 'rosary', 'nightprayer', 'tomorrow', 'todo', 'upcoming', 'candle', 'art'];
 function wallDefault() {
   return {
     pages: [
       { name: 'Morning', theme: 'church', s: ['feast', 'weather', 'events', 'countdowns', 'texts'] },
-      { name: 'Pray', theme: 'church', s: ['meditation', 'morning', 'rosary'] },
-      { name: 'Coming up', theme: 'church', s: ['upcoming', 'countdowns', 'todo'] },
+      // The rosary card is off the defaults: he knows the mysteries (2026-12-03).
+      { name: 'Pray', theme: 'church', s: ['meditation', 'art', 'morning'] },
+      { name: 'Coming up', theme: 'church', s: ['upcoming', 'art', 'countdowns', 'todo'] },
       { name: 'Night', theme: 'night', s: ['nightprayer', 'candle', 'tomorrow'] },
     ],
     todo: [],
@@ -27376,6 +27377,9 @@ function wallDefault() {
     // 9 PM to 5 AM is the night page (Mikey, 2026-12-02: "start at 9:00 and run
     // until 5:00"; 5 AM is the earliest he wakes). At 5 it goes back to page 1.
     night: { mode: 'page', from: '21:00', to: '05:00' },
+    // His alarm, set on the frame (2026-12-03). One time per weekday, Sunday
+    // first; '' is off. The page rings it: nothing here sends or calls.
+    alarm: { days: ['', '', '', '', '', '', ''], sound: 'bells', sunrise: true, snooze: 9 },
   };
 }
 async function loadWall() {
@@ -27413,6 +27417,15 @@ function wallClean(data, cur) {
       .filter((c) => c.name && c.date);
   }
   if (Array.isArray(data.hide)) out.hide = data.hide.slice(0, 20).map((h) => wallLine(h, 40)).filter(Boolean);
+  if (data.alarm && typeof data.alarm === 'object') {
+    const a = data.alarm, days = Array.isArray(a.days) ? a.days : [];
+    out.alarm = {
+      days: [0, 1, 2, 3, 4, 5, 6].map((i) => wallHm(days[i], '')),
+      sound: ['bells', 'chime', 'beep'].includes(a.sound) ? a.sound : 'bells',
+      sunrise: a.sunrise !== false,
+      snooze: [5, 9, 10, 15].includes(+a.snooze) ? +a.snooze : 9,
+    };
+  }
   if (data.night && typeof data.night === 'object') {
     out.night = {
       mode: ['page', 'off', 'none'].includes(data.night.mode) ? data.night.mode : 'page',
@@ -27502,13 +27515,101 @@ function wallAdventWeek(date) {
   if (date < start || date >= xmas) return 0;
   return Math.min(4, Math.floor((Date.parse(date + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / (7 * 86400000)) + 1);
 }
+// A painting for every day (Mikey, 2026-12-03: "I always want some free
+// Catholic painting even if it isn't super relevant, make it have a wide pool
+// of options"). From the Metropolitan Museum's Open Access collection: its
+// European Paintings department, public-domain works only, searched by
+// subject. About 800 works across the subjects below (counted 2026-12-03).
+// The subjects follow the season so the pool leans the right way (the
+// Annunciation in Advent, the Passion in Lent), and the date picks the work,
+// so it changes every morning and stays put all day. The Met's old search
+// endpoint was retired on 2026-10-01; this uses v1.1.
+// The Met's search is full text, so "Virgin" also finds "The Storm" and
+// "Saint" a view inside St. Peter's (checked 2026-12-03). A work only goes up
+// if its own title names a sacred subject and isn't a building or a view.
+const WALL_ART_SACRED = /madonna|virgin|christ|saint|\bst\.|holy|annunciation|visitation|nativity|adoration|crucifixion|crucified|lamentation|piet[aà]|resurrection|ascension|pentecost|angel|magi|shepherds|entombment|descent|assumption|coronation|baptism|apostle|evangelist|transfiguration|last supper|mary|joseph|john the baptist|calvary|deposition|annunciate|flight into egypt|rest on the flight|sacred heart|trinity|martyr|penitent/i;
+const WALL_ART_NOT = /interior of|view of|church of|cathedral|basilica|portrait of/i;
+const WALL_ART_SUBJECTS = {
+  advent: ['Annunciation', 'Madonna and Child', 'Virgin', 'Nativity'],
+  christmas: ['Nativity', 'Adoration', 'Holy Family', 'Madonna and Child'],
+  lent: ['Crucifixion', 'Lamentation', 'Pieta', 'Christ', 'Saint'],
+  easter: ['Resurrection', 'Ascension', 'Christ', 'Madonna and Child'],
+  other: ['Madonna and Child', 'Saint', 'Holy Family', 'Annunciation', 'Adoration', 'Crucifixion', 'Nativity', 'Virgin', 'Angel'],
+};
+// Easter by the Gregorian computus (anonymous algorithm), as YYYY-MM-DD.
+function wallEaster(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return y + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+function wallSeason(date) {
+  if (wallAdventWeek(date)) return 'advent';
+  const md = date.slice(5);
+  if (md >= '12-25' || md <= '01-13') return 'christmas';
+  const y = +date.slice(0, 4), easter = Date.parse(wallEaster(y) + 'T12:00:00Z'), t = Date.parse(date + 'T12:00:00Z'), day = 86400000;
+  if (t >= easter - 63 * day && t < easter) return 'lent';      // Septuagesima to Holy Saturday
+  if (t >= easter && t <= easter + 56 * day) return 'easter';  // to Trinity Sunday
+  return 'other';
+}
+function wallHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+async function wallArtIds(subject) {
+  const key = 'wall:artq:' + subject.toLowerCase();
+  try { const hit = await kv().get(key, { type: 'json' }); if (hit && hit.length) return hit; } catch { /* fetch */ }
+  const res = await fetch('https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&departmentId=11&limit=400&q=' +
+    encodeURIComponent(subject), { cf: { cacheTtl: 86400 } });
+  if (!res.ok) throw new Error('met ' + res.status);
+  const ids = ((await res.json()).objectIDs || []).slice(0, 400);
+  if (ids.length) await kv().put(key, JSON.stringify(ids), { expirationTtl: 30 * 86400 });
+  return ids;
+}
+async function wallArt(date, salt) {
+  const key = 'wall:art:' + date + (salt || '');
+  try { const hit = await kv().get(key, { type: 'json' }); if (hit) return hit.src ? hit : null; } catch { /* pick */ }
+  const subjects = WALL_ART_SUBJECTS[wallSeason(date)];
+  const h = wallHash(date + (salt || ''));
+  let found = null;
+  try {
+    const ids = await wallArtIds(subjects[h % subjects.length]);
+    // A few tries: now and then a work has no image or isn't public domain.
+    for (let i = 0; i < 10 && ids.length && !found; i++) {
+      const id = ids[(h + i * 7919) % ids.length];
+      const r = await fetch('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id, { cf: { cacheTtl: 86400 } });
+      if (!r.ok) continue;
+      const o = await r.json();
+      if (o.isPublicDomain && o.primaryImageSmall && WALL_ART_SACRED.test(o.title || '') && !WALL_ART_NOT.test(o.title || '')) {
+        found = { src: o.primaryImageSmall, title: jdStr(o.title, 120), artist: jdStr(o.artistDisplayName, 80), year: jdStr(o.objectDate, 30) };
+      }
+    }
+  } catch { found = null; }
+  // Kept for the day either way; a miss is retried in an hour.
+  await kv().put(key, JSON.stringify(found || { src: '' }), { expirationTtl: found ? 3 * 86400 : 3600 });
+  return found;
+}
+// Three different paintings for the cards (Pray and Coming up each get their
+// own), none the same as the one standing in for the saint on the feast card.
+async function wallArts(date) {
+  const out = [], seen = new Set();
+  const feastArt = await kv().get('wall:art:' + date, { type: 'json' }).catch(() => null);
+  if (feastArt && feastArt.src) seen.add(feastArt.src);
+  for (const salt of [':b', ':c', ':d', ':e', ':f']) {
+    if (out.length >= 3) break;
+    const a = await wallArt(date, salt).catch(() => null);
+    if (a && !seen.has(a.src)) { seen.add(a.src); out.push(a); }
+  }
+  return out;
+}
 async function wallFeast(date) {
   let day = null;
   try { day = (await wallYear(date.slice(0, 4))).find((d) => d.id === date) || null; } catch { day = null; }
   if (!day) return { date, title: '', color: '', rank: 0, comm: [], advent: wallAdventWeek(date) };
   const [img, gospel] = await Promise.all([wallPicture(day.title), wallGospel(date)]);
+  // No portrait of the day's saint (a feria, a Sunday, a lookup that missed):
+  // a painting from the pool instead, so the card is never without one.
+  const art = img ? null : await wallArt(date).catch(() => null);
   return { date, title: day.title, rank: day.rank, color: WALL_COLORS[day.colors[0]] || '', comm: day.comm.slice(0, 2),
-    img, gospel, advent: wallAdventWeek(date) };
+    img, art, gospel, advent: wallAdventWeek(date) };
 }
 
 // His meditation book, typed in from his photos a few weeks at a time. The
@@ -27573,12 +27674,13 @@ async function apiWall() {
   const dates = [today];
   for (let i = 1; i < 14; i++) dates.push(wxNextDay(dates[i - 1]));
 
-  const [wx, feast, feastTomorrow, events, med] = await Promise.all([
+  const [wx, feast, feastTomorrow, events, med, art] = await Promise.all([
     fetchWeather(3).catch(() => null),
     wallFeast(today).catch(() => null),
     wallFeast(tomorrow).catch(() => null),
     wallEvents(dates, setup.hide).catch(() => null),
     kv().get(wallMedKey(today), { type: 'json' }).catch(() => null),
+    wallArts(today),  // for the painting cards, one per page
   ]);
 
   let weather = null;
@@ -27596,7 +27698,7 @@ async function apiWall() {
     .map((r) => ({ phone: r.phone, name: r.name || '', body: jdStr(r.lastBody, 140), ts: r.lastTs || 0 }));
 
   return json({ ok: true, now: Date.now(), today, tomorrow, sun: jrSun(today), weather, feast, feastTomorrow,
-    events, meditation: med, texts, unread: rows.length, setup });
+    events, meditation: med, art: art[0] || null, arts: art, texts, unread: rows.length, setup });
 }
 
 async function apiWallSave(request) {
