@@ -1,0 +1,198 @@
+# Push-to-talk Claude speaker for the M5Stack ATOM Echo.
+# Hold the button, talk, let go. It answers out loud.
+#
+# LED:  blue = listening   orange = memory full, let go   yellow pulse = thinking   green = talking
+#       red flash = something went wrong (check Cloudflare logs)
+#       purple pulse = no Wi-Fi yet (join the "Echo Voice Setup" network from your phone)
+
+esphome:
+  name: echo-voice
+  friendly_name: Echo Voice
+  min_version: 2026.11.0
+  includes:
+    - echo_voice.h
+  on_boot:
+    priority: 600
+    then:
+      - lambda: |-
+          echo_voice::setup(id(echo_mic), "${worker_url}", "${device_token}", ${mic_gain});
+      - script.execute: led_no_wifi
+
+substitutions:
+  worker_url: !secret worker_url
+  device_token: !secret device_token
+  mic_gain: "4.0"   # raise if it mishears you, lower if it sounds distorted
+
+esp32:
+  board: m5stack-atom
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+# Wi-Fi is set from the browser right after install (web.esphome.io -> Configure Wi-Fi).
+# Somewhere new? If it can't connect for about 90 seconds it makes its own network,
+# "Echo Voice Setup": join it from your phone and pick the new Wi-Fi.
+wifi:
+  ap:
+    ssid: "Echo Voice Setup"
+  on_connect:
+    - script.execute: led_idle
+  on_disconnect:
+    - script.execute: led_no_wifi
+
+captive_portal:
+
+improv_serial:
+
+i2s_audio:
+  - id: i2s_audio_bus
+    i2s_lrclk_pin: GPIO33
+    i2s_bclk_pin: GPIO19
+
+microphone:
+  - platform: i2s_audio
+    id: echo_mic
+    i2s_din_pin: GPIO23
+    adc_type: external
+    pdm: true
+    sample_rate: 16000
+    correct_dc_offset: true
+
+speaker:
+  - platform: i2s_audio
+    id: echo_speaker
+    i2s_dout_pin: GPIO22
+    dac_type: external
+    bits_per_sample: 16bit
+    sample_rate: 16000
+    channel: stereo
+    buffer_duration: 60ms
+
+media_player:
+  - platform: speaker
+    id: echo_player
+    name: None
+    announcement_pipeline:
+      speaker: echo_speaker
+      format: WAV
+      sample_rate: 16000
+      num_channels: 1
+    buffer_size: 6000
+    volume_initial: 0.9
+    volume_min: 0.4
+    on_announcement:
+      - script.execute: led_talk
+    on_idle:
+      - script.execute: led_idle
+
+binary_sensor:
+  - platform: gpio
+    id: echo_button
+    pin:
+      number: GPIO39
+      inverted: true
+    filters:
+      - delayed_on: 30ms
+    on_press:
+      - if:
+          condition:
+            lambda: 'return echo_voice::get_state() == echo_voice::UPLOADING;'
+          then:
+            - logger.log: "Still thinking about the last question"
+          else:
+            - media_player.stop:
+                id: echo_player
+                announcement: true
+            - lambda: 'echo_voice::start_recording();'
+            - script.execute: led_listen
+            - microphone.capture: echo_mic
+    on_release:
+      - if:
+          condition:
+            lambda: 'return echo_voice::get_state() == echo_voice::RECORDING;'
+          then:
+            - lambda: 'echo_voice::stop_recording();'
+            - microphone.stop_capture: echo_mic
+            - wait_until:
+                condition:
+                  lambda: 'return id(echo_mic).is_stopped();'
+                timeout: 1s
+            - if:
+                condition:
+                  lambda: 'return echo_voice::send();'
+                then:
+                  - script.execute: led_think
+                else:
+                  - script.execute: led_idle
+
+# Watches the upload in the background and starts playback when the answer is ready.
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          static bool warned = false;
+          int s = echo_voice::get_state();
+          if (s == echo_voice::RECORDING && echo_voice::limit_reached() && !warned) {
+            warned = true;
+            ESP_LOGW("echo_voice", "Recording limit reached; release the button");
+            id(led_full).execute();
+          }
+          if (s != echo_voice::RECORDING) warned = false;
+          if (s == echo_voice::READY) {
+            std::string url = echo_voice::take_url();
+            id(echo_player).make_call().set_media_url(url).set_announcement(true).perform();
+          } else if (s == echo_voice::FAILED) {
+            echo_voice::clear_error();
+            id(led_error).execute();
+          }
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led
+    pin: GPIO27
+    chipset: SK6812
+    num_leds: 1
+    channel_colors: GRB
+    default_transition_length: 0s
+    effects:
+      - pulse:
+          name: "Pulse"
+          transition_length: 400ms
+          update_interval: 400ms
+          min_brightness: 20%
+          max_brightness: 100%
+
+script:
+  - id: led_idle
+    mode: restart
+    then:
+      - light.turn_off: led
+  - id: led_listen
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 0%, green: 30%, blue: 100%, brightness: 80%, effect: none }
+  - id: led_full
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 100%, green: 35%, blue: 0%, brightness: 100%, effect: none }
+  - id: led_think
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 100%, green: 70%, blue: 0%, brightness: 80%, effect: Pulse }
+  - id: led_talk
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 0%, green: 100%, blue: 20%, brightness: 70%, effect: none }
+  - id: led_no_wifi
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 60%, green: 0%, blue: 100%, brightness: 60%, effect: Pulse }
+  - id: led_error
+    mode: restart
+    then:
+      - light.turn_on: { id: led, red: 100%, green: 0%, blue: 0%, brightness: 100%, effect: none }
+      - delay: 2s
+      - light.turn_off: led
