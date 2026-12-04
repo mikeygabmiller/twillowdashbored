@@ -10,6 +10,7 @@
 //   Secret ANTHROPIC_API_KEY  your Claude key
 //   Secret DEVICE_TOKEN       shared password between the Echo and this Worker
 //   Text   ANTHROPIC_WORKSPACE_ID  only if your key isn't tied to a workspace (starts with wrkspc_)
+//   Text   SPEAKER_LEVEL      optional, 0.05 to 1 (default 0.35). Lower = quieter, less distortion.
 //   Binding AI                Workers AI (variable name must be exactly AI)
 
 const MODEL = "claude-opus-5-5"; // cheaper option: "claude-haiku-5-5"
@@ -84,7 +85,7 @@ async function say(url, env) {
     console.error(`say: unexpected TTS format, first bytes ${hex(audio.slice(0, 8))}`);
     return text("TTS returned an unexpected audio format", 502);
   }
-  normalize(pcm, 0.89);
+  normalize(pcm, speakerLevel(env));
   const wav = pcm16Wav(pcm, RATE);
   return new Response(wav, {
     headers: { "Content-Type": "audio/wav", "Content-Length": String(wav.length), "Cache-Control": "no-store" },
@@ -213,6 +214,13 @@ function pcmFromWav(bytes) {
   return null;
 }
 
+// The Echo's tiny speaker distorts when driven hard, so the voice is set to a fixed, modest level.
+function speakerLevel(env) {
+  const v = parseFloat(env.SPEAKER_LEVEL);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0.05, v)) : 0.35;
+}
+
+// Scales audio so its loudest point hits `target` (0..1 of full scale). Turns loud audio down too.
 function normalize(pcm, target) {
   let peak = 1;
   for (let i = 0; i < pcm.length; i++) {
@@ -220,7 +228,7 @@ function normalize(pcm, target) {
     if (a > peak) peak = a;
   }
   const gain = Math.min((32767 * target) / peak, 8);
-  if (gain <= 1.01) return;
+  if (Math.abs(gain - 1) < 0.01) return;
   for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(pcm[i] * gain);
 }
 

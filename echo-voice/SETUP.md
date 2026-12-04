@@ -71,6 +71,7 @@ It remembers **one** Wi-Fi. Somewhere new, wait for the purple pulse (about 90 s
 - Worker side: Cloudflare → `echo-voice` → **Logs** (live). Shows what it heard (`heard:`) and what it answered (`reply:`).
 
 ### Tuning
+- Distorted / too loud / too quiet voice → in Cloudflare add a **Text** variable `SPEAKER_LEVEL` (0.05–1, default 0.35). Lower = cleaner. No reflash needed.
 - Mishears you / too quiet → raise `mic_gain` in `echo-voice.yaml` (then rebuild).
 - Different voice → change `VOICE` in `worker.js` (angus, asteria, arcas, orion, orpheus, athena, luna, zeus, perseus, helios, hera, stella).
 - Cheaper answers → change `MODEL` in `worker.js` to `claude-haiku-5-5`.
