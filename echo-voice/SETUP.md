@@ -25,6 +25,8 @@ This is a **new** Worker. Don't touch the `texting` Worker.
 5. Worker → **Settings** → **Variables and Secrets** → **Add**:
    - Type **Secret**, name **`ANTHROPIC_API_KEY`**, value = your Claude key → **Deploy**
    - Type **Secret**, name **`DEVICE_TOKEN`**, value = the device token Claude gave you in chat → **Deploy**
+   - Only if `/test` says the key "is not scoped to a workspace": type **Text**, name **`ANTHROPIC_WORKSPACE_ID`**,
+     value = the workspace ID from console.anthropic.com → Settings → Workspaces (starts with `wrkspc_`) → **Deploy**
 
 ### Test in a browser (before touching the Echo)
 1. Open `https://echo-voice.mikeysdetailingsnohomish.workers.dev`. It should say **`echo-voice OK`**.

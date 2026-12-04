@@ -9,6 +9,7 @@
 // Settings in Cloudflare (Worker -> Settings):
 //   Secret ANTHROPIC_API_KEY  your Claude key
 //   Secret DEVICE_TOKEN       shared password between the Echo and this Worker
+//   Text   ANTHROPIC_WORKSPACE_ID  only if your key isn't tied to a workspace (starts with wrkspc_)
 //   Binding AI                Workers AI (variable name must be exactly AI)
 
 const MODEL = "claude-opus-5-5"; // cheaper option: "claude-haiku-5-5"
@@ -121,14 +122,17 @@ async function transcribe(b64Wav, env) {
 
 async function askClaude(question, env) {
   if (!env.ANTHROPIC_API_KEY) return "My Claude key isn't set up yet.";
+  const headers = {
+    "content-type": "application/json",
+    "x-api-key": env.ANTHROPIC_API_KEY.trim(),
+    "anthropic-version": "2026-10-21",
+    "anthropic-beta": "server-side-fallback-2026-07-01",
+  };
+  // Keys that aren't tied to a workspace must say which workspace to bill.
+  if (env.ANTHROPIC_WORKSPACE_ID) headers["anthropic-workspace-id"] = env.ANTHROPIC_WORKSPACE_ID.trim();
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": env.ANTHROPIC_API_KEY,
-      "anthropic-version": "2026-10-21",
-      "anthropic-beta": "server-side-fallback-2026-07-01",
-    },
+    headers,
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 2000,
@@ -146,6 +150,7 @@ async function askClaude(question, env) {
     if (res.status === 401) return "My Claude key was rejected. Check the key in Cloudflare.";
     if (res.status === 429 || res.status === 529) return "Claude is busy right now. Try again in a minute.";
     if (/credit/i.test(why)) return "The Claude account is out of credit.";
+    if (/workspace/i.test(why)) return "My Claude key needs a workspace ID. Check the Cloudflare settings.";
     return "I couldn't reach Claude just now. Try again.";
   }
   if (data.stop_reason === "refusal") return "Sorry, I can't help with that one.";
