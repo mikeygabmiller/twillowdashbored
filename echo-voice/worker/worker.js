@@ -16,6 +16,8 @@ const VOICE = "luna"; // Aura voices: angus asteria arcas orion orpheus athena l
 const RATE = 16000; // must match the Echo firmware
 const MAX_SAY_CHARS = 900;
 
+let lastClaudeError = null; // shown by /test to help troubleshoot
+
 const SYSTEM = `You are a voice assistant inside a small speaker. Your words are read aloud by text-to-speech.
 - Answer in one to three short sentences unless the person asks for more detail.
 - Speak plainly. No markdown, lists, emoji, links, or symbols. Write numbers and units the way you'd say them.
@@ -91,8 +93,11 @@ async function say(url, env) {
 async function test(url, env) {
   if (!tokenOk(url.searchParams.get("k"), env)) return text("Unauthorized", 401);
   const q = (url.searchParams.get("q") || "Say hello in one short sentence.").slice(0, 500);
+  lastClaudeError = null;
   const answer = await askClaude(q, env);
-  return Response.json({ question: q, answer, listen: sayUrl(url.origin, env, answer) });
+  const out = { question: q, answer, listen: sayUrl(url.origin, env, answer) };
+  if (lastClaudeError) out.claude_error = lastClaudeError;
+  return Response.json(out);
 }
 
 // ---------- AI calls ----------
@@ -137,6 +142,7 @@ async function askClaude(question, env) {
   if (!res.ok) {
     const why = (data.error && data.error.message) || "";
     console.error("claude error:", res.status, why);
+    lastClaudeError = { status: res.status, type: data.error && data.error.type, message: why };
     if (res.status === 401) return "My Claude key was rejected. Check the key in Cloudflare.";
     if (res.status === 429 || res.status === 529) return "Claude is busy right now. Try again in a minute.";
     if (/credit/i.test(why)) return "The Claude account is out of credit.";
