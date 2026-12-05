@@ -151,7 +151,12 @@ await page.close();
 
 console.log('\nThe alarm');
 ({ page, errs } = await open([], new Date('2026-12-03T05:40:00-08:00')));
-await page.evaluate(() => { HTMLMediaElement.prototype.play = function () { window.__played = (window.__played || 0) + 1; return Promise.resolve(); }; });
+await page.evaluate(() => {
+  HTMLMediaElement.prototype.play = function () { window.__played = (window.__played || 0) + 1; window.__aud = this; return Promise.resolve(); };
+  // Fully Kiosk's JavaScript interface, recording what the page sets the media volume to.
+  window.__vol = 40; window.__vols = [];
+  window.fully = { getAudioVolume: () => window.__vol, setAudioVolume: (v, st) => { window.__vols.push([v, st]); window.__vol = v; } };
+});
 await page.clock.runFor(8 * 60000);
 await page.waitForTimeout(200);
 ok('the sunrise glow starts before it rings', await page.locator('#sunrise.on').count() === 1);
@@ -159,10 +164,16 @@ await page.clock.runFor(13 * 60000);
 await page.waitForTimeout(300);
 ok('at 6:00 it rings, with the feast', await page.locator('#alarm.on').count() === 1 && /St\. Francis Xavier/.test(await page.locator('#alarm').innerText()));
 ok('and plays the sound', await page.evaluate(() => window.__played) === 1);
+ok('it starts loud enough to hear (60%, not 15%)', await page.evaluate(() => window.__aud.volume) >= 0.6, await page.evaluate(() => window.__aud.volume));
+ok("and turns the frame's media volume all the way up", JSON.stringify(await page.evaluate(() => window.__vols)) === '[[100,3]]', await page.evaluate(() => window.__vols));
+await page.clock.runFor(21000);
+await page.waitForTimeout(100);
+ok('full volume within 20 seconds', await page.evaluate(() => window.__aud.volume) === 1, await page.evaluate(() => window.__aud.volume));
 await shot(page, '7-alarm');
 await page.click('[data-alsnooze]');
 await page.waitForTimeout(100);
 ok('Snooze quiets it', await page.locator('#alarm.on').count() === 0);
+ok("and puts the frame's volume back where it was", await page.evaluate(() => window.__vol) === 40, await page.evaluate(() => window.__vols));
 await page.clock.runFor(9 * 60000 + 6000);
 await page.waitForTimeout(200);
 ok('and it rings again 9 minutes later', await page.locator('#alarm.on').count() === 1);
@@ -240,6 +251,7 @@ const decoded = await page.evaluate(async () => {
 });
 ok('tapping each sound plays it', decoded.length === 3, decoded);
 ok('each is a real sound, not silence', decoded.every((d) => d.secs >= 1.5 && d.peak > 0.2), decoded);
+ok('each is made at full strength (peak near 1, not 0.5)', decoded.every((d) => d.peak >= 0.9 && d.peak <= 1), decoded);
 ok('a preview stops on its own', await (async () => { await page.clock.runFor(5000); return page.evaluate(() => document.querySelectorAll('#alarm.on').length === 0); })());
 await page.click('[data-alsoon]');
 await page.click('[data-done]');
