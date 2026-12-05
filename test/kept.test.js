@@ -57,6 +57,7 @@ const env = new Function(
    ${lift('rollUpDraftVerdicts')}
    ${lift('editWords')}
    ${lift('editSim')}
+   ${liftConst('EDIT_OTHER_SIM')}
    ${lift('recordEdit')}
    return { loadDraftVerdicts, noteDraftVerdict, rollUpDraftVerdicts, recordEdit };`,
 )(
@@ -80,10 +81,25 @@ let r = await rate(30);
 ok('a draft sent untouched is kept', r.kept === 1 && r.sent === 1, r);
 
 section('Rewriting it counts too — as the other half of the same number');
-await env.recordEdit('Runs about $400.', 'That one is $375, can do Saturday.', '', 'claude');
+await env.recordEdit('Runs about $400.', 'Runs about $375.', '', 'claude');
 r = await rate(30);
 ok('the rewrite is recorded, not ignored', r.sent === 2 && r.kept === 1, r);
 // A rate built only from the ones he kept would read 100% forever.
+
+section('A different message is not a failed draft (2026-12-05)');
+// His real log: 18 of 68 "edits" shared almost no words with the draft. He was
+// on his way, or done, and the draft had answered their last text.
+reset();
+await env.recordEdit('Perfect, see you then!', 'Be there in 15', '', 'claude');
+r = await rate(30);
+ok('it stays out of the rate', r.sent === 0 && r.kept === 0, r);
+ok('and is counted on its own', r.other === 1, r);
+ok('and never lands in the edit log', !STORE['voice:edits'], STORE['voice:edits']);
+await env.recordEdit('Perfect, a full detail on your 4Runner usually comes to $409, like the quote said.',
+  'Perfect, all those services on your 4Runner will come out to $380. If you send over your address I can let you know when I can come by.', '', 'claude');
+r = await rate(30);
+ok('a correction on the same subject still counts as an edit', r.sent === 1 && r.other === 1, r);
+ok('and is learned from', JSON.parse(STORE['voice:edits'] || '[]').length === 1);
 
 section('Whitespace is not an edit');
 reset();

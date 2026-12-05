@@ -55,7 +55,7 @@ const BASE = {
 section('With edits that agree on something');
 {
   const { page, errs, sends } = await run(Object.assign({}, BASE, {
-    kept: { sent: 20, kept: 1, rate: 5, light: 6, days: 30, byProvider: {
+    kept: { sent: 20, kept: 1, rate: 5, light: 6, other: 4, days: 30, byProvider: {
       claude: { sent: 13, kept: 1, rate: 8 }, opus: { sent: 6, kept: 0, rate: 0 }, gemini: { sent: 1, kept: 0, rate: null } } },
     lessons: { n: 37, lines: LINES },
   }));
@@ -66,6 +66,10 @@ section('With edits that agree on something');
   ok('and it says every draft now does them', /Every draft is now written to do these itself/.test(txt));
   const light = (await page.locator('#taiLight').innerText().catch(() => '')) || '';
   ok('the near-misses are counted apart from the rewrites', /6 more only needed a word or two changed/.test(light), light);
+  // 2026-12-05: a send that was a different text altogether is kept out of the
+  // rate and named here, so the rate measures the writing.
+  const other = (await page.locator('#taiOther').innerText().catch(() => '')) || '';
+  ok('different-message sends are counted on their own', /4 more times you sent a different message instead/.test(other), other);
   const body = await page.locator('#taiBody').innerText().catch(() => '');
   ok('the hourly drafts get their own row', /Hourly drafts/.test(body), body.slice(0, 600));
   ok('nothing on it sends a text', sends.length === 0, sends);
@@ -81,6 +85,7 @@ section('Before his edits agree on anything');
   }));
   ok('no empty section', await page.locator('#taiLearned').count() === 0);
   ok('and no near-miss line for zero', await page.locator('#taiLight').count() === 0);
+  ok('and no different-message line for zero', await page.locator('#taiOther').count() === 0);
   ok('no page errors', errs.length === 0, errs);
   await page.close();
 }

@@ -61,7 +61,7 @@ async function call(method, path, body) {
 }
 // The same functions, lifted out for the checks that need no HTTP.
 let src = SRC.replace(/^export default \{[\s\S]*?^\};$/m, '');
-const M = new Function('__env__', src + '\n; ENV = __env__; return { concernsIn, concernFault, concernContext, theirLastWords, ownerDecisionLikely, findTell, factsContextFrom, TRAINER_MOMENTS, trainerSummary };')({ MESSAGES: KV });
+const M = new Function('__env__', src + '\n; ENV = __env__; return { concernsIn, concernsToAnswer, editLessons, editsContextFrom, concernFault, concernContext, theirLastWords, ownerDecisionLikely, findTell, factsContextFrom, TRAINER_MOMENTS, trainerSummary };')({ MESSAGES: KV });
 
 // ---------------------------------------------------------------------------
 section('What the customer told him about is found');
@@ -94,6 +94,45 @@ ok('his kind of answer passes', M.concernFault(good, mold) === null, M.concernFa
 ok('one line that names it is still too thin', (M.concernFault('I can steam out the mold smell for you, no problem.', mold) || {}).code === 'thin');
 ok('no worry, no gate', M.concernFault('Sounds good!', []) === null);
 ok('the prompt says what they told him about and his rule', /THEY TOLD YOU ABOUT THE MOLD, THE SMELL/.test(M.concernContext(mold)) && /Never answer a worry with only a price/.test(M.concernContext(mold)));
+
+// Mikey, 2026-12-05: the drafts kept "repeating back" what the customer said.
+section('Heard means named in a few words, never their text played back');
+ok('the prompt forbids repeating their message back', /Never repeat their message back to them/.test(M.concernContext(mold)));
+ok('and no longer asks it to "say back" what they told it', !/Say back what they told you/i.test(M.concernContext(mold)));
+const unheardFault = M.concernFault('That one is $330.', mold);
+ok('the redo asks for a few words, not a replay', unheardFault && /few words/.test(unheardFault.say) && !/Say that back/.test(unheardFault.say), unheardFault);
+
+section('A worry he already answered is not raised again');
+const keys = (t) => M.concernsToAnswer(t).map((c) => c.k);
+const answered = { messages: [
+  { dir: 'in', body: 'My car has mold in the back seat' },
+  { dir: 'out', body: 'Thanks for the info. I can definitely get it cleaned up and disinfected. Could you send a few photos?' },
+  { dir: 'in', body: 'Sure, the mold is mostly on the floor. How much?' },
+] };
+ok('mold, answered two texts ago, is not demanded again', !keys(answered).includes('mold'), keys(answered));
+const fresh = { messages: [{ dir: 'out', body: 'Sounds good!' }, { dir: 'in', body: 'It got moldy after a leak' }] };
+ok('a worry raised for the first time is still answered', keys(fresh).includes('mold'), keys(fresh));
+const ignored = { messages: [
+  { dir: 'in', body: 'There is mold in the back seat' },
+  { dir: 'out', body: 'Sounds good! What day works for you?' },
+  { dir: 'in', body: 'Friday. The mold is pretty bad though' },
+] };
+ok('a worry he never answered is still owed an answer', keys(ignored).includes('mold'), keys(ignored));
+const added = { messages: [
+  { dir: 'in', body: 'There is mold in the back seat' },
+  { dir: 'out', body: 'I can definitely get it cleaned up and disinfected.' },
+  { dir: 'in', body: 'Also the dog hair is everywhere and the mold is still there' },
+] };
+ok('a new worry in the same text is still raised', keys(added).includes('pets') && !keys(added).includes('mold'), keys(added));
+
+section('A different message is not a lesson about how he edits');
+const log = [
+  { from: 'Perfect, see you then!', to: 'Be there in 15' },
+  { from: 'Could you send over a photo or two of the interior?', to: 'Could you send over a photo or general description of the interior?' },
+];
+ok('the lessons count only the real correction', M.editLessons(log).n === 1, M.editLessons(log).n);
+const ctx = M.editsContextFrom(log, '');
+ok('the before-and-after pairs skip the different message', /general description/.test(ctx) && !/Be there in 15/.test(ctx));
 
 section('His own warm phrases are his, not robot talk');
 ok('"I would be more than happy to swing by."', M.findTell('I would be more than happy to swing by.', {}) === '');
