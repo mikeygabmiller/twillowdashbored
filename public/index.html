@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-05·wall-saints-mass";
+  var APP_BUILD="2026-12-05·drafts-hear-not-echo";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -10767,6 +10767,10 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
       // "Sent as written" can't tell a draft that needed one word from one he
       // threw out. This line can (2026-12-01): kept three words in four.
       if(k.light)kh+='<div class="tai-why" id="taiLight">'+esc(String(k.light))+' more only needed a word or two changed.</div>';
+      // Sends that were a different text altogether ("Be there in 15" over a
+      // draft that answered their last message) are kept out of the rate above,
+      // so it measures the writing. Counted here so they don't just vanish.
+      if(k.other)kh+='<div class="tai-why" id="taiOther">'+esc(String(k.other))+' more times you sent a different message instead (like "Be there in 15"). Those don\'t count against it, and it doesn\'t learn from them.</div>';
       // Split by provider, because "is the paid model worth it" is a question
       // only this comparison can answer — and answering it by feel costs real
       // money every month. The hourly drafts on his own Claude plan are their

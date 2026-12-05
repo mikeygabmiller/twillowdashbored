@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-05·wall-saints-mass';
+const BUILD = '2026-12-05·drafts-hear-not-echo';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -9275,7 +9275,7 @@ async function generateReply(thread, cfg, hint, meta) {
   const opening = greetHere ? 'a greeting only as WHEN THIS IS describes' : 'no greeting line';
   // What they told him about (MAKE THEM FEEL HEARD). A worry gets room: "1-3
   // short sentences" was how a moldy car got "yeah $330" and nothing else.
-  const concerns = concernsIn(theirLastWords(thread));
+  const concerns = concernsToAnswer(thread);
   const shape = (quoting || concerns.length)
     ? `Write ONE reply (2-5 sentences, roughly 170-320 characters, ${opening}, no signature, ready to send). `
     : `Write ONE reply (1-3 short complete sentences, ${opening}, no signature, ready to send). `;
@@ -14890,11 +14890,13 @@ async function loadDraftVerdicts() {
 // `light`: he changed it, but kept at least three words in four (editSim). "Sent
 // word for word" alone scored a draft that needed one word fixed the same as
 // one he threw out, which hid how close the drafts were getting.
-async function noteDraftVerdict(kept, by, light) {
+// `other`: what he sent was a different text altogether (see EDIT_OTHER_SIM).
+async function noteDraftVerdict(kept, by, light, other) {
   try {
     const d = await loadDraftVerdicts();
     const row = { at: Date.now(), kept: !!kept, by: by || '' };
     if (!kept && light) row.light = true;
+    if (!kept && other) row.other = true;
     d.rounds.unshift(row);
     if (d.rounds.length > DRAFT_VERDICTS_KEEP) d.rounds.length = DRAFT_VERDICTS_KEEP;
     await kv().put(DRAFT_VERDICT_KEY, JSON.stringify(d));
@@ -14907,7 +14909,12 @@ async function noteDraftVerdict(kept, by, light) {
 const DRAFT_VERDICT_MIN = 5;
 function rollUpDraftVerdicts(d, days) {
   const since = Date.now() - (days || 30) * 86400000;
-  const rows = (d.rounds || []).filter((r) => r && (r.at || 0) >= since);
+  const inWindow = (d.rounds || []).filter((r) => r && (r.at || 0) >= since);
+  // A send that was a different message (he was on his way, or done, and the
+  // draft answered their last text) says nothing about how well it writes, so
+  // it stays out of the rate and is counted on its own.
+  const other = inWindow.filter((r) => r.other).length;
+  const rows = inWindow.filter((r) => !r.other);
   const tally = (list) => {
     const light = list.filter((r) => !r.kept && r.light).length;
     if (list.length < DRAFT_VERDICT_MIN) return { sent: list.length, kept: list.filter((r) => r.kept).length, rate: null, light };
@@ -14918,9 +14925,16 @@ function rollUpDraftVerdicts(d, days) {
   // 'opus' is the hourly drafter (DRAFTER_BY): counted on its own so its drafts
   // can be held up against the instant ones he gets when the text lands.
   for (const name of ['claude', 'gemini', 'opus']) by[name] = tally(rows.filter((r) => r.by === name));
-  return Object.assign(tally(rows), { byProvider: by, days: days || 30 });
+  return Object.assign(tally(rows), { byProvider: by, days: days || 30, other });
 }
 
+// Below this share of words in common (editSim), what he sent was a different
+// text, not a corrected draft. Measured on his 68 logged pairs (2026-12-05):
+// everything under 0.15 was a different message ("Be there in around 11min",
+// "Works for me, 1pm good?"), while corrections on the same subject start
+// just above it (a quote changed from $409 to $380 scored 0.18, a job length
+// fixed to "around 3 hours" 0.17). 0.2 would have thrown those away.
+const EDIT_OTHER_SIM = 0.15;
 async function recordEdit(from, to, asked, by) {
   from = String(from || '').trim();
   to = String(to || '').trim();
@@ -14935,7 +14949,20 @@ async function recordEdit(from, to, asked, by) {
     await recordVoiceSample(to, 'accepted', asked);
     return;
   }
-  await noteDraftVerdict(false, by, editSim(from, to) >= 0.75);
+  const sim = editSim(from, to);
+  // A different message, not an edit (Mikey, 2026-12-05). 18 of his 68 logged
+  // "edits" shared almost no words with the draft: "Perfect, see you then!"
+  // became "Be there in 15", "Got it, I'll get you on the calendar" became
+  // "Finished up with the Civic and locked it up". He wasn't correcting how it
+  // wrote; he was telling them something only he knew. Logged as an edit, every
+  // one taught the drafter a "pattern" that wasn't there and sank the
+  // sent-as-written rate. It is still his own writing, so it stays a voice sample.
+  if (sim < EDIT_OTHER_SIM) {
+    await noteDraftVerdict(false, by, false, true);
+    await recordVoiceSample(to, 'edited', asked);
+    return;
+  }
+  await noteDraftVerdict(false, by, sim >= 0.75);
   const list = await loadEdits();
   list.unshift({ from, to, ts: Date.now() });
   await kv().put(EDITS_KEY, JSON.stringify(list.slice(0, EDITS_KEEP)));
@@ -14951,8 +14978,15 @@ async function editsContext(bucket) {
 // uses it twice (these pairs, and the counts in editLessons). `clean` scrubs
 // each line for a reader that should not see contact details (the hourly
 // drafter).
+// An edit worth learning from: he kept enough of the draft that what he changed
+// is a correction (EDIT_OTHER_SIM). Pairs logged before 2026-12-05 include his
+// different-message sends; they stay in the stored log, untouched, and are just
+// skipped here.
+function isRealEdit(e) {
+  return !!(e && e.from && e.to) && editSim(e.from, e.to) >= EDIT_OTHER_SIM;
+}
 function editsContextFrom(list, bucket, clean) {
-  const all = (list || []).filter((e) => e && e.from && e.to);
+  const all = (list || []).filter(isRealEdit);
   if (!all.length) return '';
   const hits = bucket ? all.filter((e) => voiceBucket(e.to) === bucket) : [];
   const recent = hits.concat(all.filter((e) => !hits.includes(e))).slice(0, 6);
@@ -15013,8 +15047,9 @@ const WRITING_STYLE_GUIDE = [
   "12. **Make them feel heard.** (Mikey's focus, Dec 1, 2026.) When a customer",
   "    tells you about a problem, a worry or a plan (mold, a smell, stains, pet",
   "    hair, a kid's mess, selling the car, a gift, a bad last detailer), answer",
-  "    that first: say back what they told you, say what you'll do about it, and",
-  "    be honest about what you can't promise. Only then the price and the next",
+  "    that first: show you heard it in a few words (name it, don't repeat",
+  "    their text back to them), say what you'll do about it, and be honest",
+  "    about what you can't promise. Only then the price and the next",
   "    step. Never answer a worry with just a number. Section 7.20 has the",
   "    details. Every customer should get a reply worth a 5-star review.",
   "",
@@ -15653,8 +15688,12 @@ const WRITING_STYLE_GUIDE = [
   "5-star review every time. When they tell you about a problem, a worry or a",
   "plan, the reply does four things, in this order:",
   "",
-  "1. **Say back what they told you,** in plain words: the mold, the smell, the",
-  "   dog hair, the sale next week, the gift.",
+  "1. **Show you heard it, in a few words.** Name the one thing (\"the mold\",",
+  "   \"the dog hair\", \"the sale next week\") and move on. Don't replay their",
+  "   message back to them: a reply that restates what they just wrote reads",
+  "   like a machine (Mikey, Dec 5, 2026: the drafts kept \"repeating back\" what",
+  "   the customer said). Only the first time, too: once he has answered a",
+  "   worry, a later text that mentions it again doesn't need it said again.",
   "2. **Say what you'll do about it.** One sentence, in his words: \"I scrub,",
   "   steam, and disinfect them.\" \"I use a special chemical to kill and clean",
   "   organic stains.\" \"I'll go over all the surfaces and get out as much as I",
@@ -15907,8 +15946,8 @@ const WRITING_STYLE_GUIDE = [
   "9. Spelling right, tone casual?",
   "10. Is it a complaint, a discount, a custom job, or an exact time? Stop and",
   "    hand it to Mikey.",
-  "11. Did they mention a problem, a worry or a plan? Say it back, say what",
-  "    you'll do about it, be honest about the limit, and only then the price",
+  "11. Did they mention a problem, a worry or a plan? Show you heard it in a",
+  "    few words (no replaying their text), say what you'll do about it, be honest about the limit, and only then the price",
   "    and the next step (section 7.20).",
   "12. Does it promise a result (\"100%\", \"completely gone\", \"like new\", \"it",
   "    won't come back\")? Take it out. Say what he'll do and where the limit is",
@@ -15934,7 +15973,7 @@ const WRITING_STYLE_GUIDE = [
   "- Own mistakes in one line (\"That's my bad.\", \"Apologies for the delay.\"). Never argue, never chase someone who said no.",
   "- Don't decide alone: complaints, discounts, prices not in the price book, custom jobs, or exact appointment times. Offer a day as \"likely\", say you'll confirm shortly, and hand it to Mikey.",
   "- Day-of texts (ETA, \"I'm here\", \"finished up\") and payment details come from Mikey himself. Never say which days of the week he works. Never flatly refuse today or tomorrow: \"Let me see if I can fit you in,\" then ask Mikey.",
-  "- Make them feel heard (Mikey's focus): when they mention a problem, a worry or a plan (mold, a smell, stains, pet hair, selling the car, a gift), answer that first. Say it back, say what he'll do about it in his words (\"I scrub, steam, and disinfect them.\"), be honest about the limit, then the price and the next step. Never answer a worry with only a price.",
+  "- Make them feel heard (Mikey's focus): when they mention a problem, a worry or a plan (mold, a smell, stains, pet hair, selling the car, a gift), answer that first. Name it in a few words (never repeat their text back), say what he'll do about it in his words (\"I scrub, steam, and disinfect them.\"), be honest about the limit, then the price and the next step. Never answer a worry with only a price.",
   "- Never promise a result: no \"100%\", \"guaranteed\", \"completely gone\", \"like new\", \"it won't come back\" or \"you'll never know\". Mold can come back while water still gets in, so ask if the car is still getting wet. Never say he's licensed or insured. Ask for a review, never for 5 stars, and never offer anything for one.",
   "```",
 ].join('\n');
@@ -16515,7 +16554,7 @@ function editGrams(words, k) {
 }
 const EDIT_SIGNOFF = /(?:-\s*mikey|talk soon[,!.]?|thanks[,!.]?|thank you[,!.]?)\s*$/i;
 function editLessons(pairs) {
-  const list = (pairs || []).filter((e) => e && e.from && e.to).slice(0, 100);
+  const list = (pairs || []).filter(isRealEdit).slice(0, 100);
   const L = { n: list.length, shorter: 0, longer: 0, ratio: 1, light: 0, greetFrom: 0, greetCut: 0, greetAdded: 0,
     qCut: 0, qAdded: 0, exclCut: 0, exclAdded: 0, signCut: 0, signAdded: 0, cut: [], added: [] };
   if (!list.length) return L;
@@ -16683,11 +16722,32 @@ function theirLastWords(thread) {
   for (let i = msgs.length - 1; i >= 0 && msgs[i].dir === 'in'; i--) out.unshift(String(msgs[i].body || ''));
   return out.join('\n');
 }
+// The worries a reply still owes them (Mikey, 2026-12-05: drafts kept
+// "repeating back" what the customer said). concernsIn(theirLastWords()) alone
+// re-raised a worry every time they mentioned it again, so a customer who said
+// "the mold" in three texts got three replies each opening on the mold, even
+// after he'd answered it. A topic they raised before, that one of his texts
+// since then already answered (its `out` words), is dropped: it was heard.
+function concernsToAnswer(thread) {
+  const found = concernsIn(theirLastWords(thread));
+  if (!found.length) return found;
+  const msgs = ((thread && thread.messages) || []).filter((m) => m && m.kind !== 'reaction');
+  // Where the unanswered run starts: everything before it is history.
+  let start = msgs.length;
+  while (start > 0 && msgs[start - 1].dir === 'in') start--;
+  const before = msgs.slice(0, start);
+  return found.filter((c) => {
+    const first = before.findIndex((m) => m.dir === 'in' && c.in.test(String(m.body || '')));
+    if (first < 0) return true;
+    return !before.slice(first + 1).some((m) => m.dir === 'out' && c.out.test(String(m.body || '')));
+  });
+}
 // The prompt half: what they told him about, and his rule for answering it.
 function concernContext(concerns) {
   if (!concerns || !concerns.length) return '';
   return `THEY TOLD YOU ABOUT ${concerns.map((c) => c.say).join(', ').toUpperCase()}. Mikey's rule (guide rule 12, section 7.20): answer that first. ` +
-    `Say back what they told you in plain words, say what he'll do about it (only what the playbook or Mikey's own answers say he does, never a ` +
+    `Show you heard it in a few words: name it ("the mold", "the dog hair") and move on. Never repeat their message back to them, ` +
+    `and never open by restating what they just wrote. Then say what he'll do about it (only what the playbook or Mikey's own answers say he does, never a ` +
     `process or a result you would be inventing), be honest about the limit, and only then the price and the next step. ` +
     `Never answer a worry with only a price. This reply can run 2 to 5 sentences.\n` + concernTips(concerns);
 }
@@ -16707,7 +16767,7 @@ function concernFault(draft, concerns) {
   if (!concerns || !concerns.length || !d.trim()) return null;
   const missed = concerns.filter((c) => !c.out.test(d));
   if (missed.length) {
-    return { code: 'unheard', say: `never answers what they told you about (${missed.map((c) => c.say).join(' and ')}). Say that back first, then what he'll do about it, then the price or the next step` };
+    return { code: 'unheard', say: `never answers what they told you about (${missed.map((c) => c.say).join(' and ')}). Name it in a few words first (never repeat their text back), then what he'll do about it, then the price or the next step` };
   }
   const sentences = (d.match(/[.!?]+(\s|$)/g) || []).length || 1;
   if (sentences < 2) {
@@ -19768,7 +19828,7 @@ async function apiDrafterQueue() {
     const missing = missingFacts(thread, voiceBucket(String(last.body || '')));
     const context = timingContext(thread, cfg, now) +
       (thread.appointmentAt ? `Booked appointment: ${clockAppt(thread.appointmentAt, tz)}.\n` : '') +
-      concernContext(concernsIn(theirLastWords(thread))) +
+      concernContext(concernsToAnswer(thread)) +
       (missing.length ? `Mikey still doesn't know ${missing.join(', or ')}. If it fits, end by asking for the one that moves the job forward fastest.\n` : '');
     out.push({
       id: await drafterId(e.phone, cfg),
