@@ -77,6 +77,9 @@ globalThis.fetch = async (input) => {
       ev('2', 'Altar Serving', '0830', '0915') +
       ev('3', 'Rosary', '2100', '2120') +
       ev('4', 'Morning prayer', '0500', '0515', 'TRANSP:TRANSPARENT\r\n') +
+      ev('5', 'Confession', '1530', '1630', 'TRANSP:TRANSPARENT\r\n') +
+      ev('6', 'Low Mass at St. Anne', '0700', '0730', 'TRANSP:TRANSPARENT\r\n') +
+      ev('7', 'Massage', '1100', '1200', 'TRANSP:TRANSPARENT\r\n') +
       'END:VCALENDAR\r\n', { status: 200 });
   }
   return J({});
@@ -130,8 +133,10 @@ console.log('\nHis events');
 await KV.put(BK_KEY, JSON.stringify({ calendar: { enabled: true, icalUrl: 'https://cal.test/basic.ics' } }));
 r = await call('GET', '/api/wall');
 const todays = (r.data.events && r.data.events[today]) || [];
-ok(todays.length === 3, 'events marked free (his routine) are left out (' + todays.length + ')');
-ok(todays[0].title === 'Altar Serving' && todays[0].start === '08:30', 'in time order');
+ok(!todays.some((e) => /Morning prayer|Massage/.test(e.title)), 'events marked free (his routine) are left out: ' + todays.map((e) => e.title).join(', '));
+ok(todays.some((e) => e.title === 'Confession' && e.start === '15:30') && todays.some((e) => /Low Mass/.test(e.title)), 'except Mass and confession times, even when marked free');
+ok(todays.length === 5, 'five: the game, altar serving, rosary, confession, Mass (' + todays.length + ')');
+ok(todays[0].title === 'Low Mass at St. Anne' && todays[1].title === 'Altar Serving' && todays[1].start === '08:30', 'in time order');
 await call('POST', '/api/wall', { body: { hide: ['rosary'] } });
 r = await call('GET', '/api/wall');
 ok(!(r.data.events[today] || []).some((e) => /rosary/i.test(e.title)), 'his hide list keeps matching titles off');

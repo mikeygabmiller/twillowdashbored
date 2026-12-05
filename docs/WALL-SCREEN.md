@@ -35,7 +35,23 @@ Decisions he made (don't undo without asking):
 - No Gospel reference ("what would I do with it") and no rosary mysteries
   list (he knows them).
 - Events: games, jobs, school. His routine (prayers etc.) is kept off: events
-  marked free/transparent are dropped, and Setup has a hide list.
+  marked free/transparent are dropped, and Setup has a hide list. **Except
+  church** (2026-12-05: his Mass and confession times are marked free): a free
+  event whose title says Mass, Confession, Adoration, Benediction, Vespers,
+  Compline, Holy Hour, Stations of the Cross or Tenebrae shows (`WALL_CHURCH`).
+  Only the wall sees free events (`bkFetchCalAll`); booking still treats free
+  time as open (`bkFetchCal` filters them out).
+- **Three saints to ask for help, morning and night** (2026-12-05, his
+  format: "St. Joseph, patron of …, please help me to …"). A step in the
+  morning prayers after his meditation, and one of the night prayers on the
+  night home screen, before "Into Thy hands". Two lists in `wall.html`
+  (`SAINTS_AM`, `SAINTS_PM`), three a day in turn. Only long-held patronages,
+  nothing invented. Not on the old Night page card: it shrank every prayer
+  there to small print.
+- **A week's warning before the typed-in book runs out**: the home screen
+  says "Meditation book: N days left · Send Claude photos of the next pages".
+  `/api/wall` sends `medThrough`, the last date saved (`wall:medlast`, moved on
+  each save).
 - He wakes at 5 AM at the earliest.
 - Saints get real paintings, not AI images.
 - **His meditation book** ("daily meditations for young Catholics", by
@@ -150,6 +166,9 @@ Offered, not built (ask before building any):
    Fridays, Ember Days, vigils).
 2. The Angelus at 6 AM, noon and 6 PM, with a bell.
 3. A two-line saint blurb under the feast.
+   (Offered 2026-12-05 again with fast-day warnings, the Angelus, First
+   Friday/Saturday and confession counter, leave-by time, birthdays and a night
+   examination; he picked church times, the saints and the book warning.)
 4. A photo slideshow page from a Google Photos album.
 5. "Leave by" time for the first event, from drive time.
 6. Night: the St. Michael prayer, a rotating examination of conscience.

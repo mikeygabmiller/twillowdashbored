@@ -273,6 +273,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #home .npr{position:absolute;left:31%;right:5%;top:6%;height:56%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
 #home .npr h3{-webkit-flex:none;flex:none;font-weight:600;font-size:1rem;letter-spacing:.24em;text-transform:uppercase;color:#e08a5a;margin-bottom:.9rem}
 #home .npr .pt{-webkit-flex:0 1 auto;flex:0 1 auto;min-height:0;overflow:hidden;font-family:Cormorant,Georgia,serif;font-size:2.6rem;line-height:1.38}
+#home .npr .pt p+p{margin-top:.7rem}
 #home .npr .rd{-webkit-flex:none;flex:none;margin-top:1.1rem}
 #home .npr .rd i{display:inline-block;width:.5rem;height:.5rem;border-radius:.3rem;background:#d9a47d;opacity:.25;margin-right:.45rem}
 #home .npr .rd i.on{opacity:.8;width:1.6rem;background:#e08a5a}
@@ -366,6 +367,72 @@ var NIGHT=[
  ['Angel of God','Angel of God, my guardian dear, to whom God\'s love commits me here, ever this night be at my side, to light and guard, to rule and guide. Amen.'],
  ['Into Thy hands','Into Thy hands, O Lord, I commend my spirit.']
 ];
+// Three saints to ask for help, morning and night (Mikey, 2026-12-05: "St
+// Joseph patron of...... please help me to......"). Only patronages the
+// Church has long given them, nothing made up. Two lists so the night ones
+// fit the night (rest, mercy, a good death, the people he prays for); each
+// list turns three a day, so a saint comes back every week or so.
+var SAINTS_AM=[
+ ['St. Homobonus','patron of business people','run my business honestly and be generous with what it earns'],
+ ['St. Matthew','patron of accountants and bankers','be honest with money and never let it come before God'],
+ ['St. Isidore the Farmer','patron of farmers and laborers','work hard today without forgetting to pray'],
+ ['St. Christopher','patron of travelers and drivers','get where I am going safely today'],
+ ['St. Francis de Sales','patron of writers and a model of gentleness','speak gently and patiently with everyone I deal with today'],
+ ['St. Thomas Aquinas','patron of students and schools','think clearly and learn something true today'],
+ ['St. John Berchmans','patron of altar servers','serve at the altar with reverence, and do the small things well'],
+ ['St. Tarcisius','martyr of the Eucharist and patron of altar servers','love and protect the Blessed Sacrament'],
+ ['St. Philip Neri','the saint of joy','serve God today with a cheerful heart'],
+ ['St. Anthony of Padua','patron of lost things','find what I have lost, and never lose my faith'],
+ ['St. Jude','patron of desperate cases','not give up on what looks hopeless'],
+ ['St. Rita of Cascia','patron of impossible causes','trust God with what I cannot fix myself'],
+ ['St. Maria Goretti','patron of purity','keep my eyes and my heart pure today'],
+ ['St. Francis of Assisi','patron of animals and of the poor','live simply and be thankful for what God made'],
+ ['St. Thomas More','patron of lawyers and statesmen','do what is right today even when it costs me'],
+ ['St. Vincent de Paul','patron of charities','notice the people who need help and actually help them'],
+ ['St. Joan of Arc','patron of soldiers','have the courage to do what God asks of me'],
+ ['St. Catherine of Siena','patron of Italy and of nurses','speak the truth with love'],
+ ['St. Francis Xavier','patron of the missions','bring someone a little closer to God today'],
+ ['St. Sebastian','patron of athletes and soldiers','stay strong and disciplined, in body and in soul'],
+ ['St. Martin of Tours','patron of soldiers and the poor','share what I have without counting the cost']
+];
+var SAINTS_PM=[
+ ['St. Joseph','patron of fathers, workers and a happy death','rest in God tonight and die, when my time comes, in His grace'],
+ ['St. Michael the Archangel','protector of the Church','stand firm against temptation and the snares of the devil'],
+ ['St. Raphael the Archangel','patron of healing','be healed of what is sick in me, body and soul'],
+ ['St. Barbara','patron against sudden death','never be caught unprepared to meet God'],
+ ['St. Dymphna','patron of those with anxiety','hand my worries to God and sleep in peace'],
+ ['St. Alphonsus Liguori','patron of confessors','be truly sorry for my sins and trust in God\'s mercy'],
+ ['St. John Vianney','patron of parish priests','make a good confession, and pray for our priests'],
+ ['St. Augustine','patron of theologians','turn from my old sins and let my restless heart rest in God'],
+ ['St. Monica','patron of mothers','be patient with the people I love and never stop praying for them'],
+ ['St. Nicholas','patron of children','pray for the children in my family and keep them safe'],
+ ['St. Peregrine','patron of the sick','bring comfort to everyone I know who is sick'],
+ ['St. Ignatius of Loyola','patron of retreats','look honestly at my day and do better tomorrow'],
+ ['St. Lucy','patron of eyesight','see clearly what God wants of me'],
+ ['St. Thérèse of Lisieux','patron of the missions','trust God like a child and do small things with great love'],
+ ['St. Benedict','patron of monks','keep the devil far from me and this house tonight']
+];
+// The day's three: counted from a fixed day, so every screen shows the same
+// three all day, and the next day the next three.
+function saintsFor(date,night){
+  var L=night?SAINTS_PM:SAINTS_AM,d=Math.floor(Date.parse(String(date||'')+'T12:00:00Z')/86400000);if(isNaN(d))d=0;
+  var out=[],i;for(i=0;i<3;i++)out.push(L[((d*3+i)%L.length+L.length)%L.length]);return out;
+}
+function saintLine(x){return x[0]+', '+x[1]+', please help me to '+x[2]+'.'}
+function saintsHtml(date,night){return saintsFor(date,night).map(function(x){return '<p>'+esc(saintLine(x))+'</p>'}).join('')}
+// The night prayers in turn, with the saints asked before the last line.
+function nightList(){
+  var L=NIGHT.slice(0,-1);
+  L.push(['Ask the saints',saintsFor(W&&W.today,true).map(saintLine).join(' '),saintsHtml(W&&W.today,true)]);
+  return L.concat(NIGHT.slice(-1));
+}
+// How many days of the meditation book are typed in after today. When it is
+// nearly out the home screen says so (Mikey, 2026-12-05), before the Pray
+// page has nothing to show.
+function bookLeft(){
+  if(!W||!W.medThrough||!W.today)return null;
+  return Math.round((Date.parse(W.medThrough+'T12:00:00Z')-Date.parse(W.today+'T12:00:00Z'))/86400000);
+}
 var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null,firstDraw=1;
 var ring=null,snoozeAt=0,audio=null;
 // home: '' (the pages), 'day' or 'night' (the home screen). steps: the prayers being stepped through.
@@ -510,7 +577,9 @@ var R={
   var a=arts.length?arts[n%arts.length]:null;if(!a||!a.src)return '';
   return '<div class="c artc grow rise rise2" style="background-image:url(\''+esc(a.src)+'\')">'+artCap(a)+'</div>';
  },
- nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
+ // The saints are on the night home screen and in the morning prayers, not on
+// this card: with them it shrank every prayer here to small print.
+nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
  candle:function(){return '<div class="c nightart grow">'+candleArt()+'</div>'},
  tomorrow:function(){
   var f=W.feastTomorrow,w=W.weather&&W.weather.tomorrow;
@@ -809,6 +878,10 @@ function facts(){
   }
   if(W&&W.texts&&W.texts.length){var x=W.texts[0];out.push({main:W.unread+' unread text'+(W.unread>1?'s':''),sub:(x.name||x.phone)+': '+x.body,th:x.phone})}
   else{var c=nextCountdown();if(c)out.push({main:c.n===0?c.name+' is today':c.n+' day'+(c.n>1?'s':'')+' to '+c.name,sub:''})}
+  // A week's warning before the typed-in book runs out.
+  var bl=bookLeft();
+  if(bl!=null&&bl<7)out.push(bl<0?{main:'No meditation saved for today',sub:'Send Claude photos of the next pages of your book'}:
+   {main:bl===0?'Last day of your meditation book':'Meditation book: '+bl+' day'+(bl>1?'s':'')+' left',sub:'Send Claude photos of the next pages'});
   return out;
 }
 function factHtml(x){return(x.th?'<button type="button" class="q tx" data-th="'+esc(x.th)+'">':'<div class="q">')+'<b>'+esc(x.main)+'</b>'+(x.sub?'<span>'+esc(x.sub)+'</span>':'')+(x.th?'</button>':'</div>')}
@@ -859,12 +932,17 @@ function drawHome(){
 function prayTime(t){return Math.max(20,String(t).split(/\s+/).length/2.2)*1000}
 function drawPrayer(){
   var box=$('home').querySelector('.npr');if(!box)return;
-  var k=rotI%NIGHT.length,p=NIGHT[k];
-  box.innerHTML='<h3>'+esc(p[0])+'</h3><div class="pt">'+esc(p[1])+'</div><div class="rd">'+NIGHT.map(function(_,i){return '<i class="'+(i===k?'on':'')+'"></i>'}).join('')+'</div>';
+  // The prayer stops above tomorrow's lines on the right, however many of
+  // them there are, so a long one (the saints) shrinks instead of running
+  // into them.
+  var br=$('home').querySelector('.br');box.style.height='';
+  if(br){var room=br.getBoundingClientRect().top-box.getBoundingClientRect().top-20;if(room>160&&room<box.clientHeight)box.style.height=room+'px'}
+  var NL=nightList(),k=rotI%NL.length,p=NL[k];
+  box.innerHTML='<h3>'+esc(p[0])+'</h3><div class="pt">'+(p[2]||esc(p[1]))+'</div><div class="rd">'+NL.map(function(_,i){return '<i class="'+(i===k?'on':'')+'"></i>'}).join('')+'</div>';
   fitIn(box.querySelector('.pt'),box.querySelector('.pt'),.55);
   rotAt=Date.now()+prayTime(p[1]);
 }
-function rotate(by){rotI=(rotI+by+NIGHT.length)%NIGHT.length;drawPrayer()}
+function rotate(by){var n=nightList().length;rotI=(rotI+by+n)%n;drawPrayer()}
 $('home').addEventListener('click',function(e){
   var el=e.target;
   while(el&&el!==this){
@@ -887,6 +965,7 @@ function stepList(){
     if(m.prayer)b.push('<p class="pr">'+esc(m.prayer)+'</p>');
     L.push({t:m.title||'Meditation',b:b,go:'Done'});
   }
+  L.push({t:'Ask the saints',b:saintsFor(W&&W.today,false).map(function(x){return '<p>'+esc(saintLine(x))+'</p>'}),go:'Amen'});
   var f=W&&W.feast,name=feastName(f);
   L.push({t:name||'Today',b:facts().map(function(x){return '<div class="q"><b>'+esc(x.main)+'</b>'+(x.sub?'<span>'+esc(x.sub)+'</span>':'')+'</div>'}),go:'Start the day'});
   return L;

@@ -51,6 +51,7 @@ function wallData(texts, noImg, feastArt) {
       art: feastArt ? { src: 'https://images.metmuseum.org/fx.svg', title: 'The Annunciation', artist: 'Gerard David', year: 'ca. 1506' } : null },
     feastTomorrow: { date: '2026-12-04', title: 'St. Peter Chrysologus', rank: 3, color: 'white', comm: [], advent: 1 },
     events,
+    medThrough: globalThis.__medThrough || '2026-12-31',
     meditation: { title: '(Your book’s title for the day)', verse: '“The verse your book opens with goes here.”',
       text: globalThis.__med || 'This is where the day’s meditation from your book shows, typed in from the photos you send.\n\nIt keeps its paragraphs, in large print, and scrolls if it runs long.',
       prayer: 'The closing prayer from the page goes here.' },
@@ -338,7 +339,13 @@ ok('then his meditation', /typed in from the photos/.test(st), st);
 const fits = await page.evaluate(() => { const el = document.querySelector('#steps .pt'); return el.scrollHeight <= el.clientHeight + 2; });
 ok('nothing cut off', fits);
 await shot(page, '10-steps-meditation');
-// Through the meditation's pages to the last step.
+// Through the meditation's pages to the saints.
+for (let i = 0; i < 6 && !/Ask the saints/.test(await page.locator('#steps h1').innerText()); i++) { await page.click('[data-sn]'); await page.waitForTimeout(120); }
+st = await page.locator('#steps .pt').innerText();
+ok('then three saints to ask for help', (st.match(/please help me to/g) || []).length === 3 && /^St\. /.test(st.trim()), st);
+ok('the saints fit, nothing cut off', await page.evaluate(() => { const el = document.querySelector('#steps .pt'); return el.scrollHeight <= el.clientHeight + 2; }));
+const amSaints = st;
+await shot(page, '10b-steps-saints');
 for (let i = 0; i < 6 && !/Start the day/.test(await page.locator('#steps .sf').innerText()); i++) { await page.click('[data-sn]'); await page.waitForTimeout(120); }
 st = await page.locator('#steps').innerText();
 ok('then the day', /St\. Francis Xavier/.test(st) && /Rain from 2 PM/.test(st) && /Altar Serving practice/.test(st), st);
@@ -390,6 +397,20 @@ ok('after its time, the next prayer', /Act of Contrition/i.test(await page.locat
 await page.locator('#home .npr').click();
 await page.waitForTimeout(100);
 ok('a tap moves on', /Visit, we beseech Thee/.test(await page.locator('#home .npr').innerText()));
+await page.locator('#home .npr').click();
+await page.waitForTimeout(100);
+await page.locator('#home .npr').click();
+await page.waitForTimeout(100);
+const ntSaints = await page.locator('#home .npr').innerText();
+ok('the saints come before the last night prayer: three of them', /Ask the saints/i.test(ntSaints) && (ntSaints.match(/please help me to/g) || []).length === 3, ntSaints);
+ok('and they fit', await page.evaluate(() => { const el = document.querySelector('#home .npr .pt'); return el.scrollHeight <= el.clientHeight + 2; }));
+ok("without running into tomorrow's lines", await page.evaluate(() => document.querySelector('#home .npr .pt').getBoundingClientRect().bottom <= document.querySelector('#home .br').getBoundingClientRect().top),
+  await page.evaluate(() => [document.querySelector('#home .npr .pt').getBoundingClientRect().bottom, document.querySelector('#home .br').getBoundingClientRect().top]));
+ok('different saints at night than in the morning', !ntSaints.split(/\n/).some((l) => /^St\./.test(l) && amSaints.includes(l.split(',')[0] + ',')), ntSaints);
+await shot(page, '12b-night-saints');
+await page.locator('#home .npr').click();
+await page.waitForTimeout(100);
+ok('then Into Thy hands', /Into Thy hands/.test(await page.locator('#home .npr').innerText()));
 await page.click('#home [data-goodnight]');
 await page.waitForTimeout(100);
 ok('Goodnight turns it black', await page.locator('#dark.on').count() === 1);
@@ -420,6 +441,28 @@ const cut = await page.evaluate(() => [...document.querySelectorAll('.pg .prayer
   const box = getComputedStyle(el).overflowY === 'auto' ? el : el.parentNode; return box.scrollHeight <= box.clientHeight + 2; }));
 ok('the offering and night prayers fit their cards', cut.length >= 2 && cut.every(Boolean), cut);
 await page.close();
+
+console.log('\nA warning before the meditation book runs out');
+globalThis.__setup = homeSetup;
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+await page.waitForTimeout(400);
+ok('weeks of pages left: nothing said', !/Meditation book|meditation saved/.test(await page.locator('#home').innerText()));
+await page.close();
+globalThis.__medThrough = '2026-12-06';
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+await page.waitForTimeout(400);
+let bw = await page.locator('#home').innerText();
+ok('three days left: the home screen says so, and what to do', /Meditation book: 3 days left/.test(bw) && /Send Claude photos of the next pages/.test(bw), bw);
+await page.close();
+globalThis.__medThrough = '2026-12-02';
+({ page, errs } = await open([], new Date('2026-12-03T07:10:00-08:00')));
+await page.waitForTimeout(400);
+bw = await page.locator('#home').innerText();
+ok('run out: it says none is saved for today', /No meditation saved for today/.test(bw), bw);
+ok('no page errors', errs.length === 0, errs);
+await page.close();
+globalThis.__medThrough = '';
+globalThis.__setup = null;
 
 await browser.close();
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-05·wall-alarm-louder';
+const BUILD = '2026-12-05·wall-saints-mass';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -21811,14 +21811,22 @@ async function dispatchBookingHeadsUps(now = Date.now()) {
 // manual settings give him instant, exact control alongside it.
 // ===========================================================================
 let CAL_CACHE = { url: '', at: 0, events: [] };
-async function bkFetchCal(url) {
+// Events he marked "free" are kept in the cache but tagged, and bkFetchCal
+// leaves them out: free time never blocks a booking, and every caller that
+// was written before the wall still sees exactly what it always did. Only the
+// wall asks for them (bkFetchCalAll), to show his Mass and confession times.
+async function bkFetchCalAll(url) {
   const now = Date.now();
-  if (CAL_CACHE.url === url && (now - CAL_CACHE.at) < 600000) return CAL_CACHE.events;
+  if (CAL_CACHE.url === url && (now - CAL_CACHE.at) < 600000 && CAL_CACHE.all) return CAL_CACHE.all;
   const res = await fetch(url, { cf: { cacheTtl: 300 } });
   if (!res.ok) throw new Error('ical ' + res.status);
-  const events = bkParseIcs(await res.text());
-  CAL_CACHE = { url, at: now, events };
-  return events;
+  const all = bkParseIcs(await res.text(), true);
+  CAL_CACHE = { url, at: now, all, events: all.filter((e) => !e.free) };
+  return all;
+}
+async function bkFetchCal(url) {
+  await bkFetchCalAll(url);
+  return CAL_CACHE.events;
 }
 // Busy intervals (LA minutes-of-day) on `date`, from the iCal feed. Never throws.
 async function bkCalBusy(cfg, date) {
@@ -21857,13 +21865,20 @@ function bkParseRrule(s) {
   return { freq: o.FREQ, byday, untilMs };
 }
 // Parse VEVENTs into a shape bkEventBusyOnDate can evaluate against any date.
-function bkParseIcs(text) {
+function bkParseIcs(text, keepFree) {
   const unfolded = String(text || '').replace(/\r?\n[ \t]/g, '');
   const lines = unfolded.split(/\r?\n/);
   const events = []; let cur = null, inAlarm = false;
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') { cur = {}; inAlarm = false; continue; }
-    if (line === 'END:VEVENT') { if (cur) { const ev = bkBuildEvent(cur); if (ev) events.push(ev); } cur = null; continue; }
+    if (line === 'END:VEVENT') {
+      if (cur) {
+        const free = (cur.transp || '').toUpperCase() === 'TRANSPARENT';   // marked "free"
+        const ev = (free && !keepFree) ? null : bkBuildEvent(Object.assign({}, cur, { transp: '' }));
+        if (ev) { if (free) ev.free = true; events.push(ev); }
+      }
+      cur = null; continue;
+    }
     // A reminder sits inside its event with a SUMMARY of its own ("Alarm
     // notification"), which would otherwise replace the event's real title.
     if (line === 'BEGIN:VALARM') { inAlarm = true; continue; }
@@ -27669,6 +27684,19 @@ async function wallFeast(date) {
 // book is copyrighted and this repo is public, so the text lives in KV only,
 // one key per date, and is never written into the code or a test fixture.
 function wallMedKey(date) { return 'wall:med:' + date; }
+// The last date the book is typed in through, so the wall can say when it is
+// about to run out (Mikey, 2026-12-05). Kept in its own key and moved on each
+// save, so the wall's two-minute refresh never has to list every day. Built
+// once from the list if it was never written (days saved before this existed).
+const WALL_MED_LAST = 'wall:medlast';
+async function wallMedThrough() {
+  const kept = await kv().get(WALL_MED_LAST);
+  if (kept) return kept;
+  let last = '', cursor;
+  do { const r = await kv().list({ prefix: 'wall:med:', cursor }); for (const k of r.keys) { const d = k.name.slice(9); if (d > last) last = d; } cursor = r.list_complete ? null : r.cursor; } while (cursor);
+  if (last) await kv().put(WALL_MED_LAST, last);
+  return last || null;
+}
 async function apiWallMeditation(request, url) {
   if (request.method === 'GET') {
     const date = url.searchParams.get('date');
@@ -27691,23 +27719,33 @@ async function apiWallMeditation(request, url) {
     await kv().put(wallMedKey(it.date), JSON.stringify(med));
     saved.push(it.date);
   }
+  if (saved.length) {
+    const last = saved.slice().sort().pop(), was = await kv().get(WALL_MED_LAST);
+    if (!was || last > was) await kv().put(WALL_MED_LAST, last);
+  }
   return json({ ok: true, saved });
 }
 
 // His own events, from the same secret iCal feed the booking page reads.
 // Events he marked free are already left out there, which is where his routine
 // lives; anything matching his hide list goes too.
+const WALL_CHURCH = /\b(mass|masses|confessions?|adoration|benediction|vespers|compline|holy hour|stations of the cross|tenebrae)\b/i;
 async function wallEvents(dates, hide) {
   const cfg = await loadBookingConfig();
   if (!(cfg.calendar && cfg.calendar.enabled && cfg.calendar.icalUrl)) return null;
   let events;
-  try { events = await bkFetchCal(cfg.calendar.icalUrl); } catch { return null; }
+  try { events = await bkFetchCalAll(cfg.calendar.icalUrl); } catch { return null; }
   const low = (hide || []).map((h) => h.toLowerCase());
   const out = {};
   for (const date of dates) {
     out[date] = [];
     for (const ev of events) {
       const title = jdStr(ev.title, 120);
+      // His routine is marked free and stays off, except church: Mass,
+      // confession and the like (Mikey, 2026-12-05: "mass and confession
+      // times that's on there already"). His own prayers (rosary, morning
+      // prayer) are routine, not a time to be somewhere, so they stay off.
+      if (ev.free && !WALL_CHURCH.test(title)) continue;
       if (low.some((h) => title.toLowerCase().includes(h))) continue;
       const iv = bkEventBusyOnDate(ev, date);
       if (!iv) continue;
@@ -27727,13 +27765,14 @@ async function apiWall() {
   const dates = [today];
   for (let i = 1; i < 14; i++) dates.push(wxNextDay(dates[i - 1]));
 
-  const [wx, feast, feastTomorrow, events, med, art] = await Promise.all([
+  const [wx, feast, feastTomorrow, events, med, art, medThrough] = await Promise.all([
     fetchWeather(3).catch(() => null),
     wallFeast(today).catch(() => null),
     wallFeast(tomorrow).catch(() => null),
     wallEvents(dates, setup.hide).catch(() => null),
     kv().get(wallMedKey(today), { type: 'json' }).catch(() => null),
     wallArts(today),  // for the painting cards, one per page
+    wallMedThrough().catch(() => null),
   ]);
 
   let weather = null;
@@ -27751,7 +27790,7 @@ async function apiWall() {
     .map((r) => ({ phone: r.phone, name: r.name || '', body: jdStr(r.lastBody, 140), ts: r.lastTs || 0 }));
 
   return json({ ok: true, now: Date.now(), today, tomorrow, sun: jrSun(today), weather, feast, feastTomorrow,
-    events, meditation: med, art: art[0] || null, arts: art, texts, unread: rows.length, setup });
+    events, meditation: med, medThrough, art: art[0] || null, arts: art, texts, unread: rows.length, setup });
 }
 
 // When it rains today, from this hour on: the first run of hours at 50% or
