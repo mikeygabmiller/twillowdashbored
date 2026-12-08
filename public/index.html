@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-05·drafts-hear-not-echo";
+  var APP_BUILD="2026-12-08·updates-key";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -9349,6 +9349,19 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
         '</span>'+
         '<span id="cfgDrafterMsg" style="color:var(--muted2);font-size:12px">'+esc(drafterKeyLine(c.drafterKey))+'</span></div>'+
       '<div class="hint">Once an hour from 8 to 8, Claude on <b>your own Claude plan</b> reads who\'s waiting on you and writes a better draft with your writing guide, into the same <b>Drafted for you</b> box. It only replaces the instant draft if you haven\'t touched it. This key is all it gets: it can see who\'s waiting and leave a draft, and it <b>can\'t send a text</b>, see money or settings, or read anyone who isn\'t waiting on you.<br><br>The key is shown <b>once</b>, so copy it straight into Claude. <b>Make a new key</b> stops the old one right away, and <b>Turn it off</b> stops the drafter. Your instant drafts keep coming either way.</div>'+
+      // The read-only updates key (UPDATES_ROUTES in the Worker): its own key,
+      // so making a new drafter key never breaks it, and the other way round.
+      '<div class="fu-col"><span class="lbl2">Updates from Claude (read only)</span>'+
+        '<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+
+          '<button id="cfgUpdatesMake" class="btn">'+(((c.updatesKey||{}).set)?'Make a new key':'Make the key')+'</button>'+
+          '<button id="cfgUpdatesOff" class="btn" style="'+(((c.updatesKey||{}).set)?'':'display:none')+'">Turn it off</button>'+
+        '</span>'+
+        '<span id="cfgUpdatesKeyRow" style="display:none;gap:6px;align-items:center">'+
+          '<input type="text" id="cfgUpdatesKey" readonly spellcheck="false" autocomplete="off" style="flex:1;min-width:170px;font-family:monospace">'+
+          '<button id="cfgUpdatesCopy" class="btn">Copy</button>'+
+        '</span>'+
+        '<span id="cfgUpdatesMsg" style="color:var(--muted2);font-size:12px">'+esc(drafterKeyLine(c.updatesKey))+'</span></div>'+
+      '<div class="hint">Lets Claude check in on its own and tell you only when something changed: new bookings, who\'s waiting on a reply, missed calls and voicemails, texts stuck in the queue, and where today\'s jobs are. It <b>can\'t send a text</b>, save a draft, change a booking or a setting, or see money. It never gets a full phone number, email or street address, and looking doesn\'t mark anything read.<br><br>This is a <b>separate key</b> from the hourly drafter\'s, so changing one never breaks the other. It\'s shown <b>once</b>. <b>Make a new key</b> stops the old one right away, and <b>Turn it off</b> stops the updates.</div>'+
       '<div class="fu-col"><span class="lbl2">What the AI is actually costing</span></div>'+
       '<div id="aiUseCard" class="hint">Counting\u2026</div>'+
       '<div class="fu-row"><span class="lbl2">AI keyboard <span style="color:var(--muted2);font-weight:400">· suggests your next word</span></span><span class="sw'+(c.predictive!==false?" on":"")+'" id="cfgPredict"></span></div>'+
@@ -9468,6 +9481,41 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
         el("cfgDrafterMake").textContent="Make the key";
         el("cfgDrafterMsg").textContent=drafterKeyLine(d.drafterKey);
         toast("Hourly drafter off");
+      });
+    };
+    // The read-only updates key. Same shape as the drafter's just above: shown
+    // once, updated in place so a re-render can't wipe it off the screen.
+    el("cfgUpdatesMake").onclick=function(){
+      var had=!!(state.config.updatesKey&&state.config.updatesKey.set);
+      if(had&&!confirm("Make a new key? The old one stops working right away, so Claude's updates will need the new one."))return;
+      var m=el("cfgUpdatesMsg");m.textContent="Making it…";
+      post("/api/updates/key",{}).then(function(d){
+        if(!d||!d.ok||!d.key){m.textContent="Couldn't make a key. Try again.";return}
+        state.config.updatesKey=d.updatesKey;
+        el("cfgUpdatesKey").value=d.key;
+        el("cfgUpdatesKeyRow").style.display="flex";
+        el("cfgUpdatesOff").style.display="";
+        el("cfgUpdatesMake").textContent="Make a new key";
+        m.textContent="Copy it now and paste it into Claude. It won't be shown again.";
+      });
+    };
+    el("cfgUpdatesCopy").onclick=function(){
+      var box=el("cfgUpdatesKey");box.select();
+      var done=function(){toast("Key copied")};
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(box.value).then(done,function(){document.execCommand("copy");done()});
+      else{document.execCommand("copy");done()}
+    };
+    el("cfgUpdatesOff").onclick=function(){
+      if(!confirm("Turn off Claude's updates? Its key stops working right away."))return;
+      post("/api/updates/key",{revoke:true}).then(function(d){
+        if(!d||!d.ok){toast("Couldn't turn it off",{bad:true});return}
+        state.config.updatesKey=d.updatesKey;
+        el("cfgUpdatesKey").value="";
+        el("cfgUpdatesKeyRow").style.display="none";
+        el("cfgUpdatesOff").style.display="none";
+        el("cfgUpdatesMake").textContent="Make the key";
+        el("cfgUpdatesMsg").textContent=drafterKeyLine(d.updatesKey);
+        toast("Claude's updates off");
       });
     };
     // The one place a raw provider error is shown. Everywhere else a failure
@@ -14892,8 +14940,15 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     var row=el("cfgDrafterKeyRow");if(row)row.style.display="none";
     var m=el("cfgDrafterMsg");if(m)m.textContent=drafterKeyLine(state.config&&state.config.drafterKey);
   }
+  // Same for the updates key: once he leaves, it's gone from the screen.
+  function updatesKeyForget(){
+    var box=el("cfgUpdatesKey");if(!box||!box.value)return;
+    box.value="";
+    var row=el("cfgUpdatesKeyRow");if(row)row.style.display="none";
+    var m=el("cfgUpdatesMsg");if(m)m.textContent=drafterKeyLine(state.config&&state.config.updatesKey);
+  }
   function openMore(view){
-    drafterKeyForget();
+    drafterKeyForget();updatesKeyForget();
     MORE.view=view||"root";
     el("moreApp").classList.add("show");
     setNavActive("more");
