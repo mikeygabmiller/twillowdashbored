@@ -80,6 +80,7 @@ async function open(viewport, path = '/voice') {
     if (p === '/api/ai/style') return json({ ok: true, style: { start: ['Hey', 'Sounds good'] } });
     if (p === '/voice') return route.fulfill({ status: 200, contentType: 'text/html', body: read('voice.html') });
     if (p === '/app/app.js') return route.fulfill({ status: 200, contentType: 'application/javascript', body: read('app/app.js') });
+    if (p === '/app/mail.js') return route.fulfill({ status: 200, contentType: 'application/javascript', body: read('app/mail.js') });
     if (p === '/app/app.css') return route.fulfill({ status: 200, contentType: 'text/css', body: read('app/app.css') });
     if (p === '/api/threads') return json({ ok: true, threads: ROWS });
     if (p === '/api/thread') { const ph = u.searchParams.get('phone'); return json({ ok: true, thread: [THREAD, DRAFTED, ASKING].find((t) => t.phone === ph) || { phone: ph, messages: [] } }); }
@@ -105,7 +106,7 @@ section('Laptop: the Voice layout');
   const { ctx, page, errs, posted, got } = await open({ width: 1280, height: 800 });
   ok('the Voice top bar with its search', await page.locator('.gv-top .gv-logo').isVisible() && (await page.locator('#q').getAttribute('placeholder')) === 'Search Google Voice');
   const rail = await page.locator('.gv-rail .nv').allInnerTexts();
-  ok('the rail is Calls, Messages, Voicemail', rail.map((s) => s.trim().replace(/\d+/g, '').trim()).join() === 'Calls,Messages,Voicemail', rail);
+  ok('the rail is Calls, Messages, Voicemail, Email', rail.map((s) => s.trim().replace(/\d+/g, '').trim()).join() === 'Calls,Messages,Voicemail,Email', rail);
   ok('Messages is selected to start', await page.locator('.gv-rail [data-nav="messages"]').evaluate((b) => b.classList.contains('on')));
   const list = await page.locator('#list').innerText();
   ok('the list starts with Send new message', /^Send new message/.test(list.trim()), list.slice(0, 60));
@@ -464,7 +465,7 @@ section('Phone: the Voice app');
   const { ctx, page, errs } = await open({ width: 390, height: 844 });
   ok('no laptop top bar on a phone', !(await page.locator('.gv-top').isVisible()));
   ok('a search pill on top', await page.locator('.gv-msearch').isVisible());
-  ok('bottom tabs are Calls, Messages, Voicemail', (await page.locator('.gv-bnav .nv').allInnerTexts()).map((s) => s.replace(/\d+/g, '').trim()).join() === 'Calls,Messages,Voicemail');
+  ok('bottom tabs are Calls, Messages, Voicemail, Email', (await page.locator('.gv-bnav .nv').allInnerTexts()).map((s) => s.replace(/\d+/g, '').trim()).join() === 'Calls,Messages,Voicemail,Email');
   ok('the square Send message button floats over the list', await page.locator('#fab').isVisible() && (await page.locator('#fab').getAttribute('aria-label')) === 'Send message');
   ok('the search bar says Search Google Voice', (await page.locator('#mq').getAttribute('placeholder')) === 'Search Google Voice');
   await page.locator('[data-open="+14255550301"]').click();

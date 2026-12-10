@@ -277,3 +277,41 @@ conversations laid out exactly like Google Voice, and the rule for it is
   `test/gvoice.ui.test.js`.
 - Opening a chat there marks it read (as Voice does), unlike the classic app's
   peek. `awaitingReply` is separate, so "Waiting on you" still holds.
+
+## The Email tab on `/voice` (his Gmail, in the dashboard)
+
+Mikey, 2026-12-10: "a Gmail copy that I can add what I need to and only need
+to have my dashboard open", his Gmail accounts side by side (work and
+personal; no school account). It's the fourth tab beside Calls, Messages and
+Voicemail, drawn after his Gmail Android screenshots (dark): card rows with a
+letter circle, star and label chip, the Promotions row on top of Primary, a
+"Compose" pill, a thread with Archive / Delete / Mark unread and Reply /
+Forward pills, compose with From / To / Subject. Same rule as the rest of
+`/voice`: **everyday Gmail first, then only the extras he names.**
+
+- **How it reaches Gmail:** one Apps Script per account (`MAIL_SCRIPT` in
+  `src/index.js`), deployed by him as a web app (Execute as Me, Anyone), the
+  same pattern as the calendar script. No Google Cloud project, no app review,
+  no 7-day token expiry. Each account has its own key; the page never gets a
+  key or a script link back (`mailPublic`). Accounts live in `mail:accounts`.
+  Nothing else about his mail is stored: every list and thread is read from
+  Gmail on the spot, so the tab and his phone's Gmail always agree.
+- **Routes:** `GET/POST /api/mail/setup` (script, add, rename, remove),
+  `POST /api/mail` (only `MAIL_OPS`: list, thread, send, act, labels, count,
+  contacts), `GET /api/mail/att` (attachments; anything but images, PDF, text,
+  audio and video is a download, never a page). Owner only: not on the helper,
+  drafter or updates lists. Claude sessions sign in as owner, so they can read
+  it too; say so if he asks who can.
+- **Front end:** `public/app/mail.js`, handed voice.html's helpers. voice.html
+  only routes to it (`S.view === "email"`, `?mail=1`, `&mt=acct:thread`).
+- **Emails are someone else's web page.** Bodies draw in a sandboxed iframe with
+  no `allow-scripts` and a CSP that blocks scripts; the folded-email preview
+  uses `DOMParser` because a detached `<div>` loads images and runs
+  `onerror` on the dashboard itself (caught by `test/gmail.ui.test.js`).
+  Remote images do load (Gmail proxies them; this doesn't), which tells a
+  sender he opened it.
+- **Limits:** Gmail lets a script send to about 100 recipients a day; each
+  list is a second or two because it's a live trip to Gmail. Not built yet:
+  Gmail's own drafts (a new email's draft is kept on the phone), snooze,
+  scheduled send, smart replies, inline (cid) images in signatures.
+- Tests: `test/gmail.ui.test.js`, `test/mailtab.test.js`.

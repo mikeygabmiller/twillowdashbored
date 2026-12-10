@@ -363,11 +363,129 @@ body{margin:0}
   .gv-grp .col{max-width:calc(100% - 88px)}
   .gv-cmp{padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));gap:12px}
 }
+
+/* ---- the Email tab (public/app/mail.js) ------------------------------------
+   Gmail's Android app from his screenshots (2026-12-10, dark): the list sits
+   on a lighter grey with every conversation a darker rounded card, a letter in
+   a coloured circle, a pill "Compose" button, and Reply / Forward pills. */
+.gv.gm-view .gv-list{background:var(--gv-nav)}
+.gm-row{display:flex;gap:16px;align-items:flex-start;margin:6px 8px;padding:14px 12px 12px 16px;border-radius:20px;background:var(--gv-bg);cursor:pointer;
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.gm-row:hover{background:var(--gv-hover)}
+.gm-row.sel,.gm-row.picked{background:var(--gv-sel)}
+.gm-pick{flex:none;border-radius:50%}
+.gm-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#1b1b1f;font-size:20px;font-weight:500;flex:none}
+.gm-av.ok{background:#4c8df6}
+.gm-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.gm-m .l1{display:flex;align-items:center;gap:6px}
+.gm-m .who{flex:0 1 auto;min-width:0;font-size:16px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--gv-ink2)}
+.gm-m .n{font-size:13px;color:var(--gv-muted)}
+.gm-m .tm{margin-left:auto;font-size:12.5px;color:var(--gv-muted);white-space:nowrap;padding-left:8px}
+.gm-m .l2,.gm-m .sn{font-size:14.5px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--gv-ink2)}
+.gm-m .l3{display:flex;align-items:center;gap:8px}
+.gm-m .sn{flex:1;min-width:0;color:var(--gv-muted)}
+.gm-row.unread .who,.gm-row.unread .l2,.gm-row.unread .tm{font-weight:700;color:var(--gv-ink)}
+.gm-row .imp svg.i,.gm-subj .imp svg.i{width:18px;height:18px;fill:#a9b4e8}
+.gm-row .imp{display:inline-flex}
+.gm-chip{display:inline-block;font-size:12px;line-height:18px;padding:1px 8px;border-radius:6px;background:var(--gv-pill);color:var(--gv-ink);white-space:nowrap;vertical-align:middle}
+.gm-row .st,.gm-subj .st{width:36px;height:36px;margin:-6px -6px -6px 0;display:grid;place-items:center;color:var(--gv-muted);flex:none;border-radius:50%}
+.gm-row .st.on,.gm-subj .st.on{color:#f6bf26}
+.gm-accts{display:flex;gap:8px;overflow-x:auto;padding:4px 12px 4px;flex:none;scrollbar-width:none}
+.gm-acct{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--gv-line);white-space:nowrap;font-weight:500;color:var(--gv-ink2)}
+.gm-acct.on{background:var(--gv-pill);border-color:transparent;color:var(--gv-ink)}
+.gm-acct b{font-weight:700;color:var(--gv-red)}
+.gm-lh{display:flex;align-items:center;gap:8px;padding:10px 16px 4px 20px}
+.gm-box{display:flex;align-items:center;gap:2px;font-size:16px;color:var(--gv-ink)}
+.gm-box svg.i{width:20px;height:20px}
+.gm-me{margin-left:auto;font-size:12px;color:var(--gv-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-promo{display:flex;gap:20px;align-items:center;margin:6px 8px;padding:14px 16px 14px 24px;border-radius:20px;background:var(--gv-bg);width:calc(100% - 16px);text-align:left}
+.gm-promo>svg.i{color:#81c995}
+.gm-promo>span{min-width:0;flex:1;display:flex;flex-direction:column}
+.gm-promo b{font-size:16px}
+.gm-promo i{font-style:normal;font-size:12px;color:var(--gv-green);margin-left:6px}
+.gm-promo span span{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-selbar{display:flex;align-items:center;gap:4px;padding:4px 8px;flex:none}
+.gm-selbar .sp{flex:1}
+.gm-err{margin:8px 12px;padding:10px 12px;border-radius:12px;background:var(--gv-soft);color:var(--gv-red);font-size:13px}
+.gm-err button{color:var(--gv-blue);font-weight:500;margin-left:6px}
+.gm-more{padding:16px;text-align:center;color:var(--gv-muted)}
+.gv.gm-view .gv-fab{width:auto;padding:0 20px 0 16px;gap:12px;display:flex;align-items:center;border-radius:16px;font-weight:500;font-size:15px}
+.gv-fab span{display:none}
+.gv.gm-view .gv-fab span{display:inline}
+.gm-ph .sp{flex:1}
+.gm-tl{flex:1;overflow-y:auto;padding:8px 12px 24px}
+.gm-subj{display:flex;align-items:flex-start;gap:8px;font-size:22px;line-height:30px;padding:8px 8px 16px}
+.gm-subj>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.gm-subj .gm-chip{margin-left:6px;font-size:13px}
+.gm-subj .imp{display:inline-flex;vertical-align:middle;margin-left:6px}
+.gm-subj .st{margin:0}
+.gm-msg{background:var(--gv-soft);border-radius:20px;padding:12px 8px 12px 16px;margin-bottom:8px}
+.gm-mh{display:flex;align-items:flex-start;gap:12px}
+.gm-mw{flex:1;min-width:0;cursor:pointer}
+.gm-mw .r1{display:flex;align-items:baseline;gap:8px}
+.gm-mw .r1 b{font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-mw .tm{font-size:12.5px;color:var(--gv-muted);white-space:nowrap}
+.gm-mw .to{display:flex;align-items:center;gap:2px;color:var(--gv-muted);font-size:14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-mw .to svg.i{width:18px;height:18px}
+.gm-mw .peek{display:none;color:var(--gv-muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-msg.shut .peek{display:block}
+.gm-msg.shut .full,.gm-msg.shut .gm-body,.gm-msg.shut .gm-atts,.gm-msg.shut .gm-det,.gm-msg.shut .gm-mh>.ib{display:none}
+.gm-mh .ib{width:40px;height:40px;color:var(--gv-ink)}
+.gm-det{margin:8px 8px 0 52px;font-size:13px;color:var(--gv-ink2);display:grid;gap:2px;overflow-wrap:anywhere}
+.gm-det span{display:inline-block;width:44px;color:var(--gv-muted)}
+.gm-body{display:block;width:100%;border:0;height:60px;margin-top:12px;border-radius:12px;background:transparent}
+.gm-atts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.gm-att{display:flex;align-items:center;gap:8px;max-width:100%;padding:8px 12px;border:1px solid var(--gv-line);border-radius:12px;color:var(--gv-ink);text-decoration:none}
+.gm-att span{display:flex;flex-direction:column;min-width:0}
+.gm-att b{font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.gm-att i{font-style:normal;font-size:12px;color:var(--gv-muted)}
+.gm-acts{display:flex;gap:10px;margin:16px 4px 8px;flex-wrap:wrap}
+.gm-pill{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:48px;padding:0 22px;border-radius:24px;background:var(--gv-pill);color:var(--gv-ink);font-weight:500;font-size:15px;flex:1 1 auto}
+.gm-pill.sm{height:32px;padding:0 12px;font-size:13px;flex:none}
+.gm-pill.on{background:var(--gv-blue);color:var(--gv-bg);flex:none}
+.gm-pill[disabled]{opacity:.5}
+.gm-cmp{flex:1;overflow-y:auto;display:flex;flex-direction:column}
+.gm-cmp .f{display:flex;align-items:center;gap:16px;min-height:56px;padding:0 8px 0 20px;border-bottom:1px solid var(--gv-line)}
+.gm-cmp .f>span:first-child{color:var(--gv-ink2);width:44px;flex:none;font-size:16px}
+.gm-cmp input,.gm-cmp select,.gm-cmp textarea{flex:1;min-width:0;border:0;background:transparent;color:var(--gv-ink);font:16px Roboto,Arial,sans-serif;outline:none;padding:14px 0}
+.gm-cmp select{appearance:none;-webkit-appearance:none}
+.gm-cmp select option{background:var(--gv-bg)}
+.gm-cmp .fixed{flex:1;min-width:0;font-size:16px;overflow-wrap:anywhere;padding:14px 0}
+.gm-cmp .ib.sm{width:40px;height:40px;color:var(--gv-ink2)}
+.gm-cmp textarea{min-height:240px;resize:none;padding:16px 20px;flex:1}
+.gm-sugs{display:flex;flex-direction:column;border-bottom:1px solid var(--gv-line);background:var(--gv-soft)}
+.gm-sugs button{display:flex;align-items:center;gap:14px;padding:8px 20px;text-align:left}
+.gm-sugs button:hover{background:var(--gv-hover)}
+.gm-sugs .gm-av{width:32px;height:32px;font-size:15px}
+.gm-sugs span:not(.gm-av){display:flex;flex-direction:column;min-width:0}
+.gm-sugs i,.gm-acrow i{font-style:normal;font-size:12.5px;color:var(--gv-muted)}
+.gm-files{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px}
+.gm-file{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border:1px solid var(--gv-line);border-radius:12px;font-size:13px}
+.gm-file i{font-style:normal;color:var(--gv-muted)}
+.gm-quote{margin:8px 20px 16px;padding-left:10px;border-left:2px solid var(--gv-line);color:var(--gv-muted);font-size:13px}
+.gm-setup{padding:8px 24px 32px;text-align:center}
+.gm-setup h3{font-size:20px;font-weight:400;margin:0 0 8px}
+.gm-setup p{color:var(--gv-ink2);margin:0 0 20px}
+.gm-steps .gv-card{max-width:640px}
+.gm-steps h3{font-size:18px;font-weight:500;margin:0 0 8px}
+.gm-steps ol{padding-left:20px;margin:0 0 12px;display:grid;gap:10px;color:var(--gv-ink2)}
+.gm-steps a{color:var(--gv-blue)}
+.gm-in{display:block;width:100%;height:48px;margin:0 0 8px;padding:0 14px;border-radius:12px;border:1px solid var(--gv-line);background:var(--gv-bg);color:var(--gv-ink);font:15px Roboto,Arial,sans-serif}
+.gm-msg2{min-height:20px;margin-top:8px;font-size:13.5px;color:var(--gv-red)}
+.gm-note{font-size:12.5px;color:var(--gv-muted);margin:8px 0 0}
+.gm-acrow{display:flex;align-items:center;gap:12px;padding:8px 0}
+.gm-acrow>span:not(.gm-av){flex:1;min-width:0;display:flex;flex-direction:column}
+.gm-acrow b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:899px){
+  .gv.gm-view .gv-fab{height:56px}
+  .gm-row{margin:6px 10px;padding:16px 12px 14px 18px}
+}
 @media (prefers-reduced-motion:reduce){.gv-pane,.gv-drawer{transition:none}}
 </style>
 </head>
 <body>
 <script src="/app/app.js"></script>
+<script src="/app/mail.js"></script>
 <script>
 (function(){
 "use strict";
@@ -404,6 +522,8 @@ var P = {
   dialpad:'M12 19c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM6 1c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12-8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-6 8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
   info:'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
   check:'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  pencil:'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  mail:'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z',
   unarch:'M20.55 5.22l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.15.55L3.46 5.22C3.17 5.57 3 6.01 3 6.5V19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.49-.17-.93-.45-1.28zM12 9.5l5.5 5.5H14v2h-4v-2H6.5L12 9.5zM5.12 5l.82-1h12l.93 1H5.12z',
   exit:'M10.09 15.59L11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z'
 };
@@ -449,7 +569,7 @@ document.body.insertAdjacentHTML("afterbegin",
 '</div>');
 function el(id){ return document.getElementById(id); }
 function navHtml(){
-  return [["calls","Calls","call"],["messages","Messages","chat"],["voicemail","Voicemail","voicemail"]].map(function(n){
+  return [["calls","Calls","call"],["messages","Messages","chat"],["voicemail","Voicemail","voicemail"],["email","Email","mail"]].map(function(n){
     return '<button class="nv" data-nav="'+n[0]+'"><span class="pl">'+ic(n[2])+'<span class="bdg" data-bdg="'+n[0]+'" hidden></span></span>'+n[1]+'</button>';
   }).join('');
 }
@@ -495,7 +615,7 @@ function drawer(){
   // now, and Today, Work and Money still live in the main app. ?classic=1 keeps
   // that tab in the main app, so it doesn't bounce straight back here.
   d.innerHTML = '<div class="hd">'+MARK+'Voice</div>'+
-    [["calls","Calls","call"],["messages","Messages","chat"],["voicemail","Voicemail","voicemail"],["archive","Archive","archive"]].map(function(n){
+    [["calls","Calls","call"],["messages","Messages","chat"],["voicemail","Voicemail","voicemail"],["archive","Archive","archive"],["email","Email","mail"]].map(function(n){
       return '<button class="it'+(S.view===n[0]?' on':'')+'" data-go="'+n[0]+'">'+ic(n[2])+n[1]+'</button>';
     }).join('')+'<hr><button class="it" data-go="settings">'+ic("gear")+'Settings</button>'+
     '<button class="it" data-go="dash">'+ic("exit")+'Dashboard</button>';
@@ -652,6 +772,8 @@ function callWord(c){
 // turned away, or one still ringing, isn't a call anyone made to him.
 var CALL_KINDS = { answered:1, missed:1, past:1, outgoing:1, voicemail:1, declined:1 };
 function renderList(){
+  if (S.view === "email") return MAIL.renderList();
+  el("list").classList.remove("gm-on");
   var h = '';
   if (S.view === "messages" || S.view === "archive") {
     if (S.view === "messages") h += '<button class="gv-new" id="newBtn"><span class="c">'+ic("add")+'</span>Send new message</button>';
@@ -698,35 +820,41 @@ el("list").addEventListener("click", function(e){
   if (b) return openThread(b.dataset.open, true);
   var c = e.target.closest("[data-call]"); if (c) return openCall(c.dataset.call, true);
 });
-function onSearch(v){ S.q = v.trim().toLowerCase(); renderList(); }
+function onSearch(v){ if (S.view === "email") return MAIL.search(v); S.q = v.trim().toLowerCase(); renderList(); }
 el("q").addEventListener("input", function(){ el("mq").value = this.value; onSearch(this.value); });
 el("mq").addEventListener("input", function(){ el("q").value = this.value; onSearch(this.value); });
 
 function setView(v, keepPane){
   if (SEL.on && v !== S.view) { SEL.on = false; SEL.set = {}; el("gv").classList.remove("selecting"); }
+  if (S.view === "email" && v !== "email") MAIL.hide();
   S.view = v;
+  // Gmail's search words, Gmail's placeholder.
+  ["q","mq"].forEach(function(id){ var i = el(id); i.placeholder = v === "email" ? "Search in mail" : "Search Google Voice"; i.value = ""; });
+  if (v !== "email") S.q = "";
+  el("gv").classList.toggle("gm-view", v === "email");
   document.querySelectorAll("[data-nav]").forEach(function(b){ b.classList.toggle("on", b.dataset.nav === v || (v === "archive" && b.dataset.nav === "messages")); });
   el("fab").hidden = v === "archive";
   // Voice's square button: a plus over Messages, the dial pad over Calls and
   // Voicemail.
   var dial = v === "calls" || v === "voicemail";
-  el("fab").innerHTML = ic(dial ? "dialpad" : "add");
-  el("fab").setAttribute("aria-label", dial ? "Make a call" : "Send message");
+  el("fab").innerHTML = v === "email" ? ic("pencil")+'<span>Compose</span>' : ic(dial ? "dialpad" : "add");
+  el("fab").setAttribute("aria-label", v === "email" ? "Compose" : dial ? "Make a call" : "Send message");
   // Opening Calls or Voicemail is "I've seen them", the same as the Calls
   // screen in the main app, so the red counts clear in both places.
   if ((v === "calls" || v === "voicemail") && S.callsLoaded && S.calls.some(function(c){ return c.ts > S.seenTs; })) {
     A.post("/api/calls/seen", {}).then(function(d){ if (d && d.seenTs) { S.seenTs = d.seenTs; badges(); } });
   }
   if (!keepPane) blankPane();
-  renderList();
+  if (v === "email") MAIL.show(); else renderList();
 }
 document.addEventListener("click", function(e){ var b = e.target.closest("[data-nav]"); if (b) setView(b.dataset.nav); });
-el("fab").onclick = function(){ if (S.view === "calls" || S.view === "voicemail") dialer(); else newMessage(); };
+el("fab").onclick = function(){ if (S.view === "email") return MAIL.compose(); if (S.view === "calls" || S.view === "voicemail") dialer(); else newMessage(); };
 
 // ---- the pane -------------------------------------------------------------
 function blankPane(){
   var pm = el("msg"); if (S.pane === "thread" && S.phone && pm) setDraft(S.phone, pm.value);
   S.pane = null; S.phone = null; S.thread = null; S.callId = null;
+  if (S.view === "email") return MAIL.blank();
   el("gv").classList.remove("open");
   var t = { messages:["chat","No conversation selected"], archive:["archive","No conversation selected"], calls:["call","No call selected"], voicemail:["voicemail","No voicemail selected"] }[S.view];
   el("pane").innerHTML = '<div class="gv-blank"><div>'+ic(t[0])+t[1]+'</div></div>';
@@ -1587,12 +1715,15 @@ function route(first){
   var q = location.search, m;
   if ((m = q.match(/[?&]c=([^&#]+)/))) return openThread(decodeURIComponent(m[1]), false);
   if ((m = q.match(/[?&](vm|call)=([^&#]+)/))) { setView(m[1] === "vm" ? "voicemail" : "calls", true); return openCall(decodeURIComponent(m[2]), false); }
+  if (/[?&]mail=/.test(q)) { if (S.view !== "email") setView("email", true); return MAIL.route(q); }
   if (!first) { blankPane(); renderList(); }
 }
+var MAIL = window.GVMail({ A:A, esc:esc, el:el, ic:ic, S:S, snack:snack, menu:menu, push:push, setBadge:setBadge,
+  showPane:showPane });
 setView("messages");
 loadStyle();
 Promise.all([loadList(), loadCalls()]).then(function(){
-  if (/[?&](c|vm|call)=/.test(location.search)) { try { history.replaceState({ gv:1 }, "", location.href); } catch(e){} }
+  if (/[?&](c|vm|call|mail)=/.test(location.search)) { try { history.replaceState({ gv:1 }, "", location.href); } catch(e){} }
   route(true);
 });
 window.addEventListener("pagehide", function(){ var m = el("msg"); if (m && S.phone && S.pane === "thread") setDraft(S.phone, m.value); });
@@ -1600,6 +1731,12 @@ window.addEventListener("pagehide", function(){ var m = el("msg"); if (m && S.ph
 setInterval(function(){ if (!document.hidden) loadList(); }, 20000);
 setInterval(function(){ if (!document.hidden) pollThread(); }, 8000);
 setInterval(function(){ if (!document.hidden) loadCalls(); }, 60000);
+// Email: the list every minute while it's showing, the red count every three
+// minutes from any tab. Each one is a trip to Gmail through his script, so
+// it's slower than the texts on purpose.
+setInterval(function(){ if (!document.hidden && S.view === "email") MAIL.refresh(); }, 60000);
+setInterval(function(){ if (!document.hidden) MAIL.counts(); }, 180000);
+setTimeout(function(){ MAIL.counts(); }, 1500);
 })();
 </script>
 </body>
