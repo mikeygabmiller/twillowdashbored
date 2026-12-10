@@ -51,6 +51,12 @@ ok(!(await call('POST', '/api/mail/setup', { op: 'add', url: 'https://evil.examp
 reply = () => ({ ok: false, error: 'wrong key' });
 const bad = await call('POST', '/api/mail/setup', { op: 'add', url: URL1 });
 ok(!bad.data.ok && /old key/.test(bad.data.error), 'a script with the wrong key is refused, in plain words', bad.data);
+reply = (b) => b.op === 'ping' ? { ok: true, email: '' } : { ok: true };
+const blank = await call('POST', '/api/mail/setup', { op: 'add', url: URL1 });
+ok(!blank.data.ok && /old copy/.test(blank.data.error), 'a script that answers with no address says to update it, not "did not answer"', blank.data);
+reply = (b) => b.op === 'ping' ? { ok: false, error: 'Exception: You do not have permission' } : { ok: true };
+const perm = await call('POST', '/api/mail/setup', { op: 'add', url: URL1 });
+ok(!perm.data.ok && /answered with an error: Exception: You do not have permission/.test(perm.data.error), 'the script\'s own error is shown', perm.data);
 reply = (b) => b.op === 'ping' ? { ok: b.key === key1, email: 'Mikeysdetailing4u@gmail.com' } : { ok: true };
 const add = await call('POST', '/api/mail/setup', { op: 'add', url: URL1, label: 'Work' });
 ok(add.data.ok && add.data.account.email === 'mikeysdetailing4u@gmail.com' && add.data.account.label === 'Work', 'added with its address and tab name', add.data);
@@ -113,6 +119,7 @@ console.log('\nThe script itself');
   const txt = eval(src.slice(i + 19, j + 2));
   let parses = true; try { new Function(txt); } catch { parses = false; }
   ok(parses, 'the Apps Script parses');
+  ok(!/getActiveUser/.test(txt) && /Session\.getEffectiveUser\(\)\.getEmail\(\)/.test(txt), 'it asks for the account it runs as (getActiveUser is blank for the dashboard)');
   ok(/if \(d\.key !== KEY\) return out\(\{ ok: false, error: 'wrong key' \}\)/.test(txt), 'it checks the key before anything else');
   ok(/sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"/.test(fs.readFileSync(new URL('../public/app/mail.js', import.meta.url), 'utf8')), 'the email frame\'s sandbox has no allow-scripts');
 }
