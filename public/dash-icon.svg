@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4256"/>
+      <stop offset=".55" stop-color="#d0182c"/>
+      <stop offset="1" stop-color="#7d0c16"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe3e6"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="120" fill="url(#bg)"/>
+  <!-- gauge arc (dashboard) -->
+  <path d="M136 352 A136 136 0 1 1 376 352" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="30" stroke-linecap="round"/>
+  <path d="M136 352 A136 136 0 0 1 345 160" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/>
+  <!-- water drop (detailing) -->
+  <path d="M256 168 C256 168 196 238 196 280 A60 60 0 0 0 316 280 C316 238 256 168 256 168 Z" fill="url(#drop)"/>
+  <path d="M232 268 a26 26 0 0 0 12 30" fill="none" stroke="#d0182c" stroke-opacity=".55" stroke-width="10" stroke-linecap="round"/>
+  <!-- sparkle -->
+  <path d="M388 106 l8 14 14 8 -14 8 -8 14 -8 -14 -14 -8 14 -8 Z" fill="#fff"/>
+</svg>

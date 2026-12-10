@@ -3,8 +3,8 @@
  * app shell. API calls are always live (never cached). Also receives Web Push
  * so new texts, missed calls and the morning brief ring the phone instantly
  * instead of waiting for the next poll. */
-const CACHE = 'mkd-shell-v19';
-const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'mkd-shell-v20';
+const SHELL = ['/', '/manifest.webmanifest', '/dash-icon.svg', '/dash-192.png', '/dash-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -81,7 +81,7 @@ self.addEventListener('push', (e) => {
     } catch (_) { /* never let the badge cost the notification */ }
     await self.registration.showNotification(d.title, {
       body: d.body,
-      icon: '/icon-192.png',
+      icon: '/dash-192.png',
       badge: '/icon-192.png',
       tag: 'mkd-activity',
       renotify: true,

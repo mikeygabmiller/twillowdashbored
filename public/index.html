@@ -66,12 +66,12 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<title>Mikey's Dashboard</title>
+<title>Detailers Dashboard</title>
 <link rel="manifest" href="/manifest.webmanifest" />
-<link rel="apple-touch-icon" href="/icon-180.png" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-<link rel="icon" type="image/png" href="/icon-192.png" />
-<meta name="apple-mobile-web-app-title" content="Mikey's Dashboard" />
+<link rel="apple-touch-icon" href="/dash-180.png" />
+<link rel="icon" type="image/svg+xml" href="/dash-icon.svg" />
+<link rel="icon" type="image/png" href="/dash-192.png" />
+<meta name="apple-mobile-web-app-title" content="Detailers Dashboard" />
 <style>
   :root{
     --bg:#0a0a0c; --panel:#121216; --panel2:#1a1b21; --panel3:#23252d;
@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-10·email-tab-2";
+  var APP_BUILD="2026-12-10·app-icon";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
