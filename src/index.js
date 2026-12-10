@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-08·updates-key';
+const BUILD = '2026-12-10·email-tab';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -680,6 +680,10 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/emails')     return apiEmails();
   if (request.method === 'POST' && pathname === '/api/email-read') return apiEmailRead(request);
   if ((request.method === 'GET' || request.method === 'POST') && pathname === '/api/email-setup') return apiEmailSetup(request);
+  // The Email tab on /voice: his Gmail accounts through their own scripts.
+  if ((request.method === 'GET' || request.method === 'POST') && pathname === '/api/mail/setup') return apiMailSetup(request);
+  if (request.method === 'POST' && pathname === '/api/mail')           return apiMail(request);
+  if (request.method === 'GET'  && pathname === '/api/mail/att')       return apiMailAttachment(url);
   if (request.method === 'POST' && pathname === '/api/assist/practice') return apiAssistPractice(request);
   // Voice training — teaching the AI to sound like Mikey (see the VOICE module).
   if (request.method === 'GET'  && pathname === '/api/voice/stats')        return apiVoiceStats();
@@ -21692,6 +21696,320 @@ async function apiGcalSyncAll() {
     if (r && r.ok) added++; else { failed++; lastError = (r && r.error) || lastError; }
   }
   return json({ ok: failed === 0, added, failed, error: lastError });
+}
+
+// ---------------------------------------------------------------------------
+// Email tab: his Gmail accounts inside /voice (Mikey, 2026-12-10)
+// ---------------------------------------------------------------------------
+// "A Gmail copy that I can add what I need to and only need to have my
+// dashboard open." Each Gmail account runs its own copy of MAIL_SCRIPT, the
+// same pattern as the calendar script: it runs inside that Google account, as
+// him, so there's no Google Cloud project, no app review and no login that
+// lapses every seven days. The dashboard only ever talks to the script, with
+// a key that's different for every account, and only for the owner: helper,
+// drafter and updates keys are stopped at the gate like any route not on
+// their lists.
+//
+// Nothing is copied into KV but the account list. The mail stays in Gmail and
+// is read through the script each time, so archiving here is archiving there,
+// and his phone's Gmail app always agrees with this tab.
+const MAIL_KV = 'mail:accounts';        // [{ id, label, email, url, key, addedAt }]
+const MAIL_PENDING_KV = 'mail:pending'; // the key baked into the script he's about to deploy
+const MAIL_OPS = { list: 1, thread: 1, send: 1, act: 1, labels: 1, count: 1, contacts: 1 };
+
+const MAIL_SCRIPT = `// Mikey's Detailing: puts this Gmail account in the dashboard's Email tab.
+//
+// This runs inside YOUR Google account, as you. The dashboard asks it for your
+// mail and it answers; nothing is copied anywhere else. Setup steps are in the
+// dashboard: Email tab, Add account.
+//
+// Don't share the link you get when you deploy this. The key below is what
+// stops anyone else reading this mailbox, and the dashboard fills it in. To
+// cut the dashboard off, delete this project (or its deployment).
+var KEY = '__KEY__';
+var VER = 1;
+
+function doPost(e) {
+  try {
+    var d = JSON.parse(e.postData.contents);
+    if (d.key !== KEY) return out({ ok: false, error: 'wrong key' });
+    var f = OPS[d.op];
+    if (!f) return out({ ok: false, error: 'unknown op' });
+    var r = f(d) || {};
+    if (r.ok === undefined) r.ok = true;
+    r.ver = VER;
+    return out(r);
+  } catch (err) {
+    return out({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+function doGet() { return ContentService.createTextOutput('The Email tab script is running.'); }
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+// The folders, as Gmail search words. Inbox is Primary, like the Gmail app.
+var BOX = {
+  primary: 'in:inbox category:primary', inbox: 'in:inbox', starred: 'is:starred', important: 'is:important',
+  sent: 'in:sent', all: '-in:spam -in:trash', spam: 'in:spam', trash: 'in:trash',
+  promotions: 'in:inbox category:promotions', social: 'in:inbox category:social', updates: 'in:inbox category:updates'
+};
+function boxQuery(b) {
+  b = String(b || 'primary');
+  if (b.indexOf('label:') === 0) return 'label:' + b.slice(6).toLowerCase().replace(/[\\s\\/&]+/g, '-');
+  return BOX[b] || BOX.primary;
+}
+
+var ME = null;
+function me() {
+  if (ME) return ME;
+  ME = {};
+  ME[String(Session.getActiveUser().getEmail()).toLowerCase()] = 1;
+  try { GmailApp.getAliases().forEach(function (a) { ME[String(a).toLowerCase()] = 1; }); } catch (e) {}
+  return ME;
+}
+function addr(s) { var m = String(s || '').match(/<([^>]+)>/); return (m ? m[1] : String(s || '')).trim().toLowerCase(); }
+function nameOf(s) {
+  s = String(s || '').split(',')[0].trim();
+  var n = s.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+  return n || addr(s).split('@')[0];
+}
+function snip(s) { return String(s || '').replace(/\\s+/g, ' ').trim().slice(0, 180); }
+
+function row(t, sentBox) {
+  var ms = t.getMessages(), last = ms[ms.length - 1], mine = me(), people = [], seen = {}, other = last;
+  ms.forEach(function (m) {
+    if (m.isDraft()) return;
+    var who = mine[addr(m.getFrom())] ? 'me' : nameOf(m.getFrom());
+    if (!seen[who]) { seen[who] = 1; people.push(who); }
+  });
+  for (var i = ms.length - 1; i >= 0; i--) if (!mine[addr(ms[i].getFrom())]) { other = ms[i]; break; }
+  var to = last.getTo();
+  return {
+    id: t.getId(),
+    subject: t.getFirstMessageSubject() || '(no subject)',
+    people: sentBox ? ['To: ' + nameOf(to)] : people.slice(-3),
+    email: sentBox ? addr(to) : addr(other.getFrom()),
+    count: ms.length,
+    snippet: snip(last.getPlainBody()),
+    date: t.getLastMessageDate().getTime(),
+    unread: t.isUnread(),
+    starred: t.hasStarredMessages(),
+    important: t.isImportant(),
+    inbox: t.isInInbox(),
+    labels: t.getLabels().map(function (l) { return l.getName(); })
+  };
+}
+
+var OPS = {};
+OPS.ping = function () { return { email: Session.getActiveUser().getEmail(), aliases: GmailApp.getAliases() }; };
+OPS.list = function (d) {
+  var max = Math.min(50, Math.max(1, Number(d.max) || 20)), start = Math.max(0, Number(d.start) || 0);
+  var q = boxQuery(d.box) + (d.q ? ' ' + String(d.q) : '');
+  var ts = GmailApp.search(q, start, max);
+  var res = { threads: ts.map(function (t) { return row(t, d.box === 'sent'); }), more: ts.length === max };
+  // The row the Gmail app puts on top of Primary: newest promotion, and how many unread.
+  if (d.box === 'primary' && !d.q && !start) {
+    var p = GmailApp.search('in:inbox category:promotions', 0, 1);
+    if (p.length) {
+      var pm = p[0].getMessages();
+      res.promo = { from: nameOf(pm[pm.length - 1].getFrom()), subject: p[0].getFirstMessageSubject(),
+        unread: GmailApp.search('in:inbox category:promotions is:unread', 0, 100).length };
+    }
+  }
+  return res;
+};
+OPS.count = function () { return { unread: GmailApp.search('in:inbox category:primary is:unread', 0, 100).length }; };
+OPS.labels = function () {
+  return { labels: GmailApp.getUserLabels().map(function (l) { return l.getName(); }).sort() };
+};
+// Who he writes to, newest first, for the To box.
+OPS.contacts = function () {
+  var seen = {}, outp = [], mine = me();
+  GmailApp.search('in:sent', 0, 40).forEach(function (t) {
+    t.getMessages().forEach(function (m) {
+      if (!mine[addr(m.getFrom())]) return;
+      String(m.getTo() + ',' + m.getCc()).split(',').forEach(function (s) {
+        var a = addr(s); if (!a || a.indexOf('@') < 0 || seen[a] || mine[a]) return;
+        seen[a] = 1; outp.push({ email: a, name: nameOf(s) });
+      });
+    });
+  });
+  return { contacts: outp.slice(0, 60) };
+};
+OPS.thread = function (d) {
+  var t = GmailApp.getThreadById(d.id);
+  if (!t) return { ok: false, error: 'That email is gone (deleted, or moved out of this account).' };
+  var mine = me();
+  var msgs = t.getMessages().filter(function (m) { return !m.isDraft(); }).map(function (m) {
+    return {
+      id: m.getId(), from: m.getFrom(), to: m.getTo(), cc: m.getCc(), replyTo: m.getReplyTo(),
+      date: m.getDate().getTime(), subject: m.getSubject(), html: m.getBody(),
+      unread: m.isUnread(), starred: m.isStarred(), mine: !!mine[addr(m.getFrom())],
+      atts: m.getAttachments({ includeInlineImages: false }).map(function (a, i) {
+        return { i: i, name: a.getName(), type: a.getContentType(), size: a.getSize() };
+      })
+    };
+  });
+  if (d.markRead && t.isUnread()) t.markRead();
+  return { id: t.getId(), subject: t.getFirstMessageSubject() || '(no subject)', inbox: t.isInInbox(),
+    trash: t.isInTrash(), spam: t.isInSpam(), important: t.isImportant(),
+    labels: t.getLabels().map(function (l) { return l.getName(); }), messages: msgs };
+};
+OPS.attachment = function (d) {
+  var m = GmailApp.getMessageById(d.msg);
+  var a = m && m.getAttachments({ includeInlineImages: false })[Number(d.i) || 0];
+  if (!a) return { ok: false, error: 'not found' };
+  if (a.getSize() > 15 * 1024 * 1024) return { ok: false, error: 'Too big to open here. Open it in Gmail.' };
+  return { name: a.getName(), type: a.getContentType(), data: Utilities.base64Encode(a.getBytes()) };
+};
+OPS.send = function (d) {
+  var o = {};
+  if (d.cc) o.cc = d.cc;
+  if (d.bcc) o.bcc = d.bcc;
+  if (d.html) o.htmlBody = d.html;
+  if (d.from) o.from = d.from;
+  if (d.files && d.files.length) o.attachments = d.files.map(function (f) {
+    return Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'application/octet-stream', f.name);
+  });
+  var body = String(d.body || '');
+  if (d.mode === 'reply' || d.mode === 'replyAll') {
+    var m = GmailApp.getMessageById(d.msg);
+    if (!m) return { ok: false, error: 'The email you were answering is gone.' };
+    // Answering his own email would send it to himself: write to whoever he wrote to instead.
+    if (me()[addr(m.getFrom())]) {
+      var s = m.getSubject();
+      GmailApp.sendEmail(m.getTo(), /^re:/i.test(s) ? s : 'Re: ' + s, body, o);
+    } else if (d.mode === 'replyAll') m.replyAll(body, o);
+    else m.reply(body, o);
+  } else if (d.mode === 'forward') {
+    var fm = GmailApp.getMessageById(d.msg);
+    if (!fm) return { ok: false, error: 'The email you were forwarding is gone.' };
+    if (d.subject) o.subject = d.subject;
+    if (!o.htmlBody) o.htmlBody = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\\n/g, '<br>') + '<br><br>' + fm.getBody();
+    fm.forward(d.to, o);
+  } else {
+    GmailApp.sendEmail(d.to, d.subject || '', body, o);
+  }
+  return { sent: true, left: MailApp.getRemainingDailyQuota() };
+};
+OPS.act = function (d) {
+  var ts = (d.ids || []).slice(0, 100).map(function (id) { return GmailApp.getThreadById(id); }).filter(Boolean);
+  if (!ts.length) return { n: 0 };
+  var a = d.a, l;
+  if (a === 'archive') GmailApp.moveThreadsToArchive(ts);
+  else if (a === 'inbox' || a === 'notspam' || a === 'untrash') GmailApp.moveThreadsToInbox(ts);
+  else if (a === 'trash') GmailApp.moveThreadsToTrash(ts);
+  else if (a === 'spam') GmailApp.moveThreadsToSpam(ts);
+  else if (a === 'read') GmailApp.markThreadsRead(ts);
+  else if (a === 'unread') GmailApp.markThreadsUnread(ts);
+  else if (a === 'important') GmailApp.markThreadsImportant(ts);
+  else if (a === 'unimportant') GmailApp.markThreadsUnimportant(ts);
+  else if (a === 'star') ts.forEach(function (t) { var ms = t.getMessages(); GmailApp.starMessage(ms[ms.length - 1]); });
+  else if (a === 'unstar') ts.forEach(function (t) { t.getMessages().forEach(function (m) { if (m.isStarred()) GmailApp.unstarMessage(m); }); });
+  else if (a === 'label' || a === 'unlabel') {
+    l = GmailApp.getUserLabelByName(String(d.label || ''));
+    if (!l) return { ok: false, error: 'No label called ' + d.label };
+    if (a === 'label') l.addToThreads(ts); else l.removeFromThreads(ts);
+  } else return { ok: false, error: 'unknown action' };
+  return { n: ts.length };
+};
+`;
+
+function mailScript(key) { return MAIL_SCRIPT.replace('__KEY__', key); }
+async function mailAccounts() { const a = await kv().get(MAIL_KV, { type: 'json' }); return Array.isArray(a) ? a : []; }
+// What the page gets: never the keys or the script links, which are what open the mailbox.
+function mailPublic(a) { return { id: a.id, label: a.label, email: a.email, addedAt: a.addedAt }; }
+
+async function mailPost(acct, payload) {
+  if (!acct || !acct.url || !acct.key) return { ok: false, error: 'not_set_up' };
+  try {
+    // text/plain, the same as the calendar script: Apps Script reads the body
+    // either way, and a plain POST is the one it never answers with a login page.
+    const res = await fetch(acct.url, { method: 'POST', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({}, payload, { key: acct.key })) });
+    const txt = await res.text();
+    try { return JSON.parse(txt); }
+    catch { return { ok: false, error: `Google answered with a page, not the script (${res.status}). Check "Who has access" is set to Anyone.` }; }
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+
+// GET: his accounts, and the script with a fresh key already in it (the same
+// key until an account is added with it, so reloading the page mid-setup is
+// safe). POST: add (the link he got from deploying; proven with a ping),
+// rename, remove.
+async function apiMailSetup(request) {
+  let list = await mailAccounts();
+  if (request.method === 'GET') {
+    let key = await kv().get(MAIL_PENDING_KV);
+    if (!key) { key = genId() + genId() + genId(); await kv().put(MAIL_PENDING_KV, key); }
+    return json({ ok: true, accounts: list.map(mailPublic), script: mailScript(key) });
+  }
+  const d = await readJson(request);
+  if (d.op === 'remove') {
+    list = list.filter((a) => a.id !== d.id);
+    await kv().put(MAIL_KV, JSON.stringify(list));
+    return json({ ok: true, accounts: list.map(mailPublic) });
+  }
+  if (d.op === 'rename') {
+    const a = list.find((x) => x.id === d.id);
+    if (!a) return json({ ok: false, error: 'No such account.' });
+    a.label = jdStr(d.label, 30) || a.email;
+    await kv().put(MAIL_KV, JSON.stringify(list));
+    return json({ ok: true, accounts: list.map(mailPublic) });
+  }
+  if (d.op !== 'add') return json({ ok: false, error: 'unknown op' });
+  const url = jdStr(d.url, 300);
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)) {
+    return json({ ok: false, error: 'That isn\'t a web app link. It starts https://script.google.com/macros/s/ and ends /exec.' });
+  }
+  const key = await kv().get(MAIL_PENDING_KV);
+  if (!key) return json({ ok: false, error: 'Copy the script first.' });
+  const r = await mailPost({ url, key }, { op: 'ping' });
+  if (!r.ok || !r.email) return json({ ok: false, error: r.error === 'wrong key'
+    ? 'That script has an old key in it. Copy the script again, paste it over the old one, and deploy a new version.'
+    : (r.error || 'The script did not answer.') });
+  const email = String(r.email).toLowerCase();
+  // The same mailbox twice is a re-deploy, not a second account: keep its
+  // place and name, take the new link.
+  const had = list.find((a) => a.email === email);
+  const acct = had || { id: genId(), addedAt: Date.now() };
+  Object.assign(acct, { email, url, key, label: jdStr(d.label, 30) || (had && had.label) || email });
+  if (!had) list.push(acct);
+  await kv().put(MAIL_KV, JSON.stringify(list));
+  await kv().delete(MAIL_PENDING_KV);
+  return json({ ok: true, account: mailPublic(acct), accounts: list.map(mailPublic) });
+}
+
+// Everything the tab does, passed through to that account's script. Only the
+// listed ops: the script answers more (ping), and this keeps the door no wider
+// than the tab needs.
+async function apiMail(request) {
+  const d = await readJson(request);
+  if (!MAIL_OPS[d.op]) return json({ ok: false, error: 'unknown op' }, 400);
+  const acct = (await mailAccounts()).find((a) => a.id === d.acct);
+  if (!acct) return json({ ok: false, error: 'no_account' }, 404);
+  const payload = Object.assign({}, d); delete payload.acct; delete payload.key;
+  const r = await mailPost(acct, payload);
+  return json(Object.assign(r && typeof r === 'object' ? r : { ok: false }, { acct: acct.id }));
+}
+
+// An attachment, as a file the browser can open or save.
+async function apiMailAttachment(url) {
+  const acct = (await mailAccounts()).find((a) => a.id === url.searchParams.get('acct'));
+  if (!acct) return json({ ok: false, error: 'no_account' }, 404);
+  const r = await mailPost(acct, { op: 'attachment', msg: url.searchParams.get('msg') || '', i: Number(url.searchParams.get('i')) || 0 });
+  if (!r.ok || !r.data) return json({ ok: false, error: r.error || 'not found' }, 404);
+  const bin = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
+  const name = String(r.name || 'attachment').replace(/["\r\n]/g, '');
+  // Anything that could run as a page on this domain is saved, never shown.
+  const type = /^(image\/(png|jpe?g|gif|webp)|application\/pdf|text\/plain|audio\/|video\/)/i.test(r.type || '') ? r.type : 'application/octet-stream';
+  return new Response(bin, { headers: {
+    'Content-Type': type,
+    'Content-Disposition': `${type === 'application/octet-stream' ? 'attachment' : 'inline'}; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; img-src data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+    'Cache-Control': 'private, max-age=300',
+  } });
 }
 
 // ---------------------------------------------------------------------------
