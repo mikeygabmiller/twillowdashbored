@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-10·app-icon';
+const BUILD = '2026-12-11·email-tab-3';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -21727,7 +21727,7 @@ const MAIL_SCRIPT = `// Mikey's Detailing: puts this Gmail account in the dashbo
 // stops anyone else reading this mailbox, and the dashboard fills it in. To
 // cut the dashboard off, delete this project (or its deployment).
 var KEY = '__KEY__';
-var VER = 2;
+var VER = 3;
 
 function doPost(e) {
   try {
@@ -21758,11 +21758,31 @@ function boxQuery(b) {
   return BOX[b] || BOX.primary;
 }
 
+// Which address this mailbox is, read off the mail itself: the Delivered-To
+// line Gmail stamps on what lands in the inbox. Asking Google for the
+// account's address needs a second permission that an updated script never
+// gets asked for (2026-12-10), so this uses only the Gmail one.
+var ADDR = null;
+function myAddress() {
+  if (ADDR !== null) return ADDR;
+  var votes = {}, best = '', n = 0;
+  try {
+    GmailApp.search('in:inbox', 0, 10).forEach(function (t) {
+      var h = '';
+      try { h = t.getMessages()[0].getHeader('Delivered-To'); } catch (e) {}
+      var a = addr(h);
+      if (a.indexOf('@') > 0) votes[a] = (votes[a] || 0) + 1;
+    });
+  } catch (e) {}
+  for (var k in votes) if (votes[k] > n) { best = k; n = votes[k]; }
+  ADDR = best;
+  return best;
+}
 var ME = null;
 function me() {
   if (ME) return ME;
   ME = {};
-  ME[String(Session.getEffectiveUser().getEmail()).toLowerCase()] = 1;
+  if (myAddress()) ME[myAddress()] = 1;
   try { GmailApp.getAliases().forEach(function (a) { ME[String(a).toLowerCase()] = 1; }); } catch (e) {}
   return ME;
 }
@@ -21800,10 +21820,7 @@ function row(t, sentBox) {
 }
 
 var OPS = {};
-// The effective user, not the active one: the dashboard calls this as nobody in
-// particular, and then the "active" user is blank. The effective user is the
-// account the script runs as, which is the mailbox.
-OPS.ping = function () { return { email: Session.getEffectiveUser().getEmail(), aliases: GmailApp.getAliases(), inbox: GmailApp.getInboxUnreadCount() }; };
+OPS.ping = function () { return { email: myAddress(), aliases: GmailApp.getAliases(), inbox: GmailApp.getInboxUnreadCount() }; };
 OPS.list = function (d) {
   var max = Math.min(50, Math.max(1, Number(d.max) || 20)), start = Math.max(0, Number(d.start) || 0);
   var q = boxQuery(d.box) + (d.q ? ' ' + String(d.q) : '');
@@ -21970,18 +21987,19 @@ async function apiMailSetup(request) {
   const r = await mailPost({ url, key }, { op: 'ping' });
   // Each failure in its own words: on 2026-12-10 the first script answered
   // with a blank address and all he saw was "did not answer".
-  if (!r.ok || !r.email) return json({ ok: false, error: r.error === 'wrong key'
+  if (!r.ok) return json({ ok: false, error: r.error === 'wrong key'
     ? 'That script has an old key in it. Copy the script again, paste it over the old one, and deploy a new version.'
     : r.error === 'unknown op' ? 'That link is a different script. Use the link from the Email tab script.'
     : r.error ? `The script answered with an error: ${String(r.error).slice(0, 160)}`
-    : r.ok ? 'The script is an old copy. Copy the script again, paste it over everything in the editor, save, then Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy, and try the same link again.'
     : 'The script did not answer.' });
-  const email = String(r.email).toLowerCase();
+  // A mailbox with nothing in its inbox can't say its own address (see
+  // myAddress in the script). It still works; the name he types stands in.
+  const email = String(r.email || '').toLowerCase();
   // The same mailbox twice is a re-deploy, not a second account: keep its
   // place and name, take the new link.
-  const had = list.find((a) => a.email === email);
+  const had = list.find((a) => (email && a.email === email) || a.url === url);
   const acct = had || { id: genId(), addedAt: Date.now() };
-  Object.assign(acct, { email, url, key, label: jdStr(d.label, 30) || (had && had.label) || email });
+  Object.assign(acct, { email: email || (had && had.email) || '', url, key, label: jdStr(d.label, 30) || (had && had.label) || email || 'Gmail' });
   if (!had) list.push(acct);
   await kv().put(MAIL_KV, JSON.stringify(list));
   await kv().delete(MAIL_PENDING_KV);
