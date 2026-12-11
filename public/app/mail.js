@@ -455,7 +455,7 @@ function compose(o){
       '<label class="ib" aria-label="Attach file" title="Attach file">'+mi("attach")+'<input type="file" id="cmpFile" multiple hidden></label>'+
       '<button class="ib" id="cmpSend" aria-label="Send" title="Send">'+ic("sendo")+'</button></div>'+
     '<div class="gm-cmp">'+
-      '<label class="f"><span>From</span><select id="cmpFrom"'+(o.mode ? ' disabled' : '')+'>'+acs.map(function(a){ return '<option value="'+esc(a.id)+'"'+(a.id===acct?' selected':'')+'>'+esc(a.email)+'</option>'; }).join('')+'</select></label>'+
+      '<label class="f"><span>From</span><select id="cmpFrom"'+(o.mode ? ' disabled' : '')+'>'+acs.map(function(a){ return '<option value="'+esc(a.id)+'"'+(a.id===acct?' selected':'')+'>'+esc(a.email || a.label)+'</option>'; }).join('')+'</select></label>'+
       '<label class="f"><span>To</span>'+(fixedTo ? '<span class="fixed" id="cmpToFixed">'+esc(to)+'</span>' : '<input id="cmpTo" type="email" multiple autocomplete="off" value="'+esc(to)+'">')+
         '<button class="ib sm" id="cmpCcBtn" type="button" aria-label="Show Cc and Bcc">'+mi("down")+'</button></label>'+
       '<div class="gm-sugs" id="cmpSugs" hidden></div>'+
