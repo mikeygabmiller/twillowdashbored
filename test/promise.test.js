@@ -59,7 +59,7 @@ new Function('ctx', 'ENV', 'publicBase',
   NAMES.map(lift).join('\n') + '\n' +
   ['MAILC', 'MAILF', 'TZFMT', 'PROM_ME_RE', 'PROM_ACT_RE',
     'PROM_DEADLINE_RE', 'PROM_CHASE_RE',
-    'REACTION_RE', 'REACTION_ANY_RE', 'REACTION_REMOVED_RE', 'TAPBACKS'].map(liftConst).join('\n') + '\n' +
+    'REACTION_RE', 'REACTION_ANY_RE', 'REACTION_BARE_RE', 'TAPBACK_WORDS', 'REACTION_REMOVED_RE', 'TAPBACKS'].map(liftConst).join('\n') + '\n' +
   NAMES.map((n) => `ctx.${n} = ${n};`).join(''),
 )(ctx, { ALERT_EMAIL: 'mikey@example.com' }, () => 'https://dash.example.com');
 

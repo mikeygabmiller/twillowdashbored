@@ -115,7 +115,7 @@ check('a wordless photo is not a writing sample',
 console.log('\n-- Twilio gets repeated MediaUrl params, absolute --');
 const sendSms = lift('sendSms');
 check('appended as MediaUrl', /params\.append\('MediaUrl', abs\)/.test(sendSms), true);
-check('always through photoAbsolute', /const abs = photoAbsolute\(/.test(sendSms), true);
+check('always through photoAbsolute', /\.map\(\(u\) => photoAbsolute\(/.test(sendSms), true);
 check('capped at the Twilio limit', /\.slice\(0, PHOTO_MAX_PER_MSG\)/.test(sendSms), true);
 check('the opt-out guard still runs first',
   sendSms.indexOf('recipient_opted_out') < sendSms.indexOf('MediaUrl'), true);
