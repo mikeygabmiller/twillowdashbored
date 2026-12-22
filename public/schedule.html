@@ -45,7 +45,12 @@ var SIZE = { sedan:"Sedan", suv:"SUV / pickup", truck:"Van / 3-row" };
 
 function load(){
   return Promise.all([A.api("/api/bookings"), A.api("/api/threads")]).then(function(r){
-    if (r[0] && r[0].ok) S.bookings = r[0].bookings || [];
+    // A job settled by text is on the day the texts say, and isn't waiting for him
+    // to confirm it (`txt`, from bkWithTexts in src/index.js).
+    if (r[0] && r[0].ok) S.bookings = (r[0].bookings || []).map(function(b){
+      var x = b.txt; if (!x || !x.settled) return b;
+      return Object.assign({}, b, { apptAt:x.at, status:x.state === "done" || x.state === "came" ? "done" : "confirmed", byText:b.status === "pending" });
+    });
     if (r[1] && r[1].ok) S.rows = r[1].threads || [];
     render();
   });
@@ -74,27 +79,28 @@ function card(b){
   if (b.status === "pending") {
     acts.push('<button class="btn sm primary" data-act="confirm" data-id="'+esc(b.id)+'">'+icon("check")+'Confirm</button>');
     acts.push('<button class="btn sm" data-act="decline" data-id="'+esc(b.id)+'">Decline</button>');
-  } else if (b.status === "confirmed" && !b.text) {
+  } else if (b.status === "confirmed" && !b.text && !b.byText && (b.txt || {}).state !== "off") {
     if (!b.startedAt) acts.push('<button class="btn sm" data-act="start" data-id="'+esc(b.id)+'">'+icon("clock")+'Start job</button>');
     acts.push('<button class="btn sm primary" data-act="complete" data-id="'+esc(b.id)+'">'+icon("check")+'Finished</button>');
   }
-  acts.push('<a class="btn sm" href="/inbox?c='+encodeURIComponent(b.phone)+'">'+icon("msg")+'Text</a>');
+  acts.push('<a class="btn sm" href="/voice?c='+encodeURIComponent(b.phone)+'">'+icon("msg")+'Text</a>');
   if (addr) acts.push('<a class="btn sm" href="'+esc(A.mapsUrl(addr))+'" target="_blank" rel="noopener">'+icon("map")+'Directions</a>');
   var extra = [];
   if (b.vehicle) extra.push(esc(b.vehicle) + (b.condition ? " · " + esc(b.condition) : ""));
   if (addr) extra.push('<a href="'+esc(A.mapsUrl(addr))+'" target="_blank" rel="noopener">'+esc(addr)+'</a>');
+  if (b.txt && b.txt.line) extra.push(b.txt.state === "off" ? '<span class="pill amber">'+esc(b.txt.line)+'</span>' : esc(b.txt.line));
   if (b.notes) extra.push(esc(b.notes));
   if (b.startedAt && !b.doneAt) extra.push('<span class="pill amber">'+icon("clock")+'Started '+esc(A.clock(b.startedAt))+'</span>');
   if (b.startedAt && b.doneAt) extra.push('<span class="pill">Took '+esc(dur(b.doneAt - b.startedAt))+(b.durationMin ? ' (planned '+esc(dur(b.durationMin*60000))+')' : '')+'</span>');
   return '<div class="job '+esc(b.status)+'">'+
-    '<div class="l1"><span class="tm">'+esc(A.clock(b.apptAt))+'</span><span class="nm">'+esc(A.displayName(b))+'</span>'+(b.estimate ? '<span class="px">'+esc(A.money(b.estimate))+'</span>' : '')+'</div>'+
+    '<div class="l1"><span class="tm">'+esc(b.txt && b.txt.settled && !b.txt.hm && b.status !== "done" ? "No time yet" : A.clock(b.apptAt))+'</span><span class="nm">'+esc(A.displayName(b))+'</span>'+(b.estimate ? '<span class="px">'+esc(A.money(b.estimate))+'</span>' : '')+'</div>'+
     '<div class="l2"><span>'+esc(what)+(b.rainReady ? ' · <span class="pill green">Rain-Ready extras free</span>' : '')+'</span>'+extra.map(function(x){ return '<span>'+x+'</span>'; }).join('')+'</div>'+
     '<div class="acts">'+acts.join('')+'</div></div>';
 }
 function render(){
   var now = Date.now(), d0 = A.startOfDay(now);
   var all = S.bookings.filter(function(b){ return b.status !== "declined" && b.status !== "cancelled"; }).concat(jobsFromText());
-  var pending = all.filter(function(b){ return b.status === "pending"; }).sort(function(a,b){ return a.apptAt - b.apptAt; });
+  var pending = all.filter(function(b){ return b.status === "pending" && b.apptAt >= d0; }).sort(function(a,b){ return a.apptAt - b.apptAt; });
   var upcoming = all.filter(function(b){ return b.status === "confirmed" && b.apptAt >= d0; }).sort(function(a,b){ return a.apptAt - b.apptAt; });
   var recent = all.filter(function(b){ return b.status === "done" && b.apptAt >= d0 - 14*A.DAY; }).sort(function(a,b){ return b.apptAt - a.apptAt; });
   var h = '';

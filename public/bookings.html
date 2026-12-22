@@ -84,7 +84,8 @@
   .contact{display:flex;gap:9px;margin-top:11px;}
   .contact a{flex:1;text-align:center;background:var(--card2);border:1.5px solid var(--line2);color:var(--txt);text-decoration:none;padding:10px;border-radius:11px;font-weight:700;font-size:13.5px;}
   .book-link{background:var(--card);border:1px dashed var(--line2);border-radius:12px;padding:12px 14px;margin:6px 0 2px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;}
-  .book-link a{font-weight:700;}
+  .book-link a{font-weight:700;overflow-wrap:anywhere;min-width:0;}
+  .fromtext{color:var(--green);} .fromtext.off{color:var(--amber);} .fromtext q{display:block;color:var(--muted);font-weight:400;margin-top:2px;}
 
   /* settings */
   .sec{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;}
@@ -134,7 +135,7 @@
 <body>
 <header>
   <div class="head-in">
-    <a class="back" href="/">← Dashboard</a>
+    <a class="back" href="/?classic=1">← Dashboard</a>
     <div class="htitle"><span class="dot"></span> Bookings</div>
     <button class="refresh" id="refreshBtn">↻ Refresh</button>
   </div>
@@ -154,7 +155,7 @@
     </div>
     <div id="capCard"></div>
     <div class="tabs">
-      <div class="tab on" data-f="pending">Pending<span class="c" id="cPending">0</span></div>
+      <div class="tab on" data-f="pending">Need you<span class="c" id="cPending">0</span></div>
       <div class="tab" data-f="upcoming">Upcoming<span class="c" id="cUpcoming">0</span></div>
       <div class="tab" data-f="all">All</div>
     </div>
@@ -224,21 +225,34 @@ function load(){
   api("/api/bookings").then(function(d){ state.bookings=(d&&d.bookings)||[]; render();
   }).catch(function(e){ if(e&&e.auth) authMsg($("#list")); else $("#list").innerHTML='<div class="msg">Couldn\'t load. <a href="#" onclick="load();return false">Try again</a>.</div>'; });
 }
-function counts(){ var b=state.bookings||[], now=Date.now();
-  var p=b.filter(function(x){return x.status==="pending";}).length;
-  var u=b.filter(function(x){return x.status==="confirmed"&&x.apptAt>=now-3600000;}).length;
+// `txt` is what the texts say about a booking (bkWithTexts in src/index.js). He
+// settles jobs by text and never taps Confirm, so one that's agreed there is a
+// job coming up, on the day they agreed, and not something still waiting on him.
+function T(b){ return b.txt||{}; }
+function when(b){ return T(b).settled?T(b).at:b.apptAt; }
+function isOpen(b){ return b.status==="pending"||b.status==="confirmed"; }
+function been(b){ return T(b).state==="done"||T(b).state==="came"; }
+function needs(b){ return isOpen(b)&&b.apptAt>=Date.now()-3600000&&(T(b).state==="off"||(b.status==="pending"&&!T(b).settled)); }
+function ahead(b){ return isOpen(b)&&!needs(b)&&!been(b)&&(b.status==="confirmed"||T(b).settled)&&when(b)>=Date.now()-3600000; }
+function byWhen(a,b){ return when(a)-when(b); }
+function counts(){ var b=state.bookings||[];
+  var p=b.filter(needs).length, u=b.filter(ahead).length;
   $("#cPending").textContent=p; $("#cUpcoming").textContent=u; $("#cPending").style.display=p?"":"none";
 }
-function visible(){ var b=state.bookings||[], now=Date.now();
-  if(state.filter==="pending") return b.filter(function(x){return x.status==="pending";});
-  if(state.filter==="upcoming") return b.filter(function(x){return x.status==="confirmed"&&x.apptAt>=now-3600000;});
+function visible(){ var b=state.bookings||[];
+  if(state.filter==="pending") return b.filter(needs).sort(byWhen);
+  if(state.filter==="upcoming") return b.filter(ahead).sort(byWhen);
   return b; }
 function render(){ counts(); var items=visible();
-  if(!items.length){ var m=state.filter==="pending"?"No pending requests. 🎉":state.filter==="upcoming"?"No upcoming jobs booked yet.":"No bookings yet.";
+  if(!items.length){ var m=state.filter==="pending"?"Nothing needs you. 🎉":state.filter==="upcoming"?"No upcoming jobs booked yet.":"No bookings yet.";
     $("#list").innerHTML='<div class="empty">'+m+'</div>'; return; }
   $("#list").innerHTML=items.map(card).join(""); bindCards(); }
 function card(b){
-  var d=new Date(b.date+"T12:00:00Z");
+  var x=T(b), on=isOpen(b)&&x.settled, date=on?x.date:b.date, slot=on?x.hm:b.slot;
+  var past=isOpen(b)&&b.status==="pending"&&!on&&b.apptAt<Date.now()-3600000;
+  var word=on?(x.state==="done"?"done":x.state==="came"?"you were there":x.state==="moved"?"moved":b.status==="pending"?"agreed":b.status):x.state==="off"?"called off":past?"date passed":b.status;
+  var pcls=on?(been(b)?"done":"confirmed"):past?"done":b.status;
+  var d=new Date(date+"T12:00:00Z");
   var dow=d.toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"}), dnum=d.toLocaleDateString("en-US",{day:"numeric",timeZone:"UTC"}), mon=d.toLocaleDateString("en-US",{month:"short",timeZone:"UTC"});
   var meta=[];
   meta.push('<div class="row"><span class="k">Vehicle</span><span>'+esc(b.sizeLabel||b.size)+(b.vehicle?" · "+esc(b.vehicle):"")+'</span></div>');
@@ -246,19 +260,27 @@ function card(b){
   if(b.wantQuote) meta.push('<div class="row"><span class="k">Also</span><span class="quote">Wants ceramic / paint quote</span></div>');
   meta.push('<div class="row"><span class="k">Where</span><span>'+esc(b.address||"")+", "+esc(b.city||"")+'</span></div>');
   meta.push('<div class="row"><span class="k">Est.</span><span class="est">$'+(b.estimate||b.base||0)+'</span></div>');
-  if(b.ackWaterPower===false) meta.push('<div class="row"><span class="k">⚠</span><span class="warn">No water/power confirmed — sort out on site</span></div>');
+  if(b.ackWaterPower===false) meta.push('<div class="row"><span class="k">⚠</span><span class="warn">No water or power confirmed. Sort it out on site</span></div>');
   if(b.notes) meta.push('<div class="row"><span class="k">Notes</span><span>'+esc(b.notes)+'</span></div>');
   // Booked on the website with automatic texts off: nothing has gone to them,
   // and the site told them he'd text to confirm. Different time? Decline
   // frees this one (no text goes out unless he's switched that text on).
-  if(b.status==="pending"&&b.noText) meta.push('<div class="row nottexted"><span class="k">💬</span><span class="warn">Not texted yet. Text them first, then Confirm. Need another time? Decline frees this one.</span></div>');
+  if(isOpen(b)&&x.line) meta.push('<div class="row"><span class="k">💬</span><span class="fromtext'+(on?"":" off")+'">'+esc(x.line)+(x.said?'<q>'+esc(x.said)+'</q>':'')+'</span></div>');
+  if(x.state==="moved"&&isOpen(b)) meta.push('<div class="row"><span class="k">Booked</span><span>'+esc(new Date(b.date+"T12:00:00Z").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"})+" at "+fmt12(b.slot))+' on the website</span></div>');
+  if(b.status==="pending"&&b.noText&&!past&&(!b.txt||x.state==="new")) meta.push('<div class="row nottexted"><span class="k">💬</span><span class="warn">Not texted yet. Text them first, then Confirm. Need another time? Decline frees this one.</span></div>');
   var tel=(b.phone||"").replace(/[^\d+]/g,""), actions="";
-  if(b.status==="pending"){ actions='<div class="contact"><a href="tel:'+tel+'">📞 Call</a><a href="sms:'+tel+'">💬 Text</a></div>'
+  // Text opens the conversation here, from his business number. It was an sms:
+  // link, which opened the phone's own texting app and his personal number.
+  var contact='<div class="contact"><a href="tel:'+tel+'">📞 Call</a><a href="/voice?c='+encodeURIComponent(b.phone||"")+'">💬 Text</a></div>';
+  // Settled by text: Confirm would text them all over again.
+  if(b.status==="pending"&&(on||past||x.state==="off")){ actions=contact
+    +(been(b)?"":'<div class="bk-actions"><button class="b danger sm" data-act="decline" data-id="'+b.id+'">Decline and free the time</button></div>'); }
+  else if(b.status==="pending"){ actions=contact
     +'<div class="bk-actions"><button class="b primary" data-act="confirm" data-id="'+b.id+'">✓ Confirm &amp; text</button><button class="b danger sm" data-act="decline" data-id="'+b.id+'">Decline</button></div>'; }
-  else if(b.status==="confirmed"){ actions='<div class="contact"><a href="tel:'+tel+'">📞 Call</a><a href="sms:'+tel+'">💬 Text</a></div>'
+  else if(b.status==="confirmed"){ actions=contact
     +'<div class="bk-actions"><button class="b call" data-act="complete" data-id="'+b.id+'">Mark done</button><button class="b ghost sm" data-act="cancel" data-id="'+b.id+'">Cancel</button></div>'; }
-  return '<div class="bk"><div class="bk-top"><div class="bk-when"><div class="dow">'+dow+'</div><div class="dnum">'+dnum+'</div><div class="mon">'+mon+'</div><div class="time">'+esc(fmt12(b.slot))+'</div></div>'
-    +'<div class="bk-main"><div class="bk-name">'+esc(b.name||"—")+' <span class="pill '+b.status+'">'+b.status+'</span></div><div class="bk-svc">'+esc(b.serviceName||b.service||"")+'</div><div class="bk-meta">'+meta.join("")+'</div></div></div>'+actions+'</div>';
+  return '<div class="bk"><div class="bk-top"><div class="bk-when"><div class="dow">'+dow+'</div><div class="dnum">'+dnum+'</div><div class="mon">'+mon+'</div><div class="time">'+esc(slot?fmt12(slot):"No time yet")+'</div></div>'
+    +'<div class="bk-main"><div class="bk-name">'+esc(b.name||"—")+' <span class="pill '+pcls+'">'+word+'</span></div><div class="bk-svc">'+esc(b.serviceName||b.service||"")+'</div><div class="bk-meta">'+meta.join("")+'</div></div></div>'+actions+'</div>';
 }
 function bindCards(){ $$("[data-act]").forEach(function(btn){ btn.onclick=function(){
   var act=btn.getAttribute("data-act"), id=btn.getAttribute("data-id");

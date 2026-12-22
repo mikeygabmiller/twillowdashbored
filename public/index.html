@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-22·texting-fast-2";
+  var APP_BUILD="2026-12-22·bookings-read-texts";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -6914,7 +6914,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     var t=w[0],more=w.length-1;
     return '<button class="dn-quiet" data-open="'+esc(t.phone)+'"><span class="dn-qi">'+ic("message-square",18)+'</span>'+
       '<span class="dn-qt"><b>'+esc(displayName(t))+'</b> is still waiting on a reply'+
-      (more?', and '+more+' other'+(more===1?"":"s"):"")+'. Everything else can keep till morning.</span>'+
+      (more?', and '+more+' other'+(more===1?"":"s"):"")+'. Everything else can wait.</span>'+
       '<span class="dn-qg">Open</span></button>';
   }
   function homeWindDown(waiting){
@@ -14573,7 +14573,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     {g:"Insights",rows:[
       // Nine reports behind one door. It lost its nav pill on the evidence and
       // gained an index in exchange, so this row is now the main way in.
-      {t:"Insights — ten reports",ic:"bar-chart",go:function(){closeMore();openAnalytics("index")}},
+      {t:"Insights: twelve reports",ic:"bar-chart",go:function(){closeMore();openAnalytics("index")}},
       {t:"Word of mouth",ic:"users",go:function(){closeMore();refSheet()}},
       {t:"Star page (idea)",ic:"star",into:"rate"}
     ]},
