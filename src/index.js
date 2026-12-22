@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-22·texting-fast';
+const BUILD = '2026-12-22·texting-fast-2';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -199,6 +199,8 @@ async function runCron() {
   await dispatchDueReminders();
   // A week, 3 days and a day before every booked job: email and a push.
   await dispatchBookingHeadsUps().catch(() => {});
+  // Finished jobs file themselves in the evening: money, review draft, booking.
+  await closeoutCron().catch(() => {});
   // The helper's own follow-up reminders buzz THEIR phone, never Mikey's inbox.
   await dispatchHelperFollowups().catch(() => {});
   // "Ruth has been waiting two hours." One email per unanswered text.
@@ -364,7 +366,7 @@ function waitNudgeMail(e, thread, cfg, now) {
   // Text first: it's the SMS fallback and what a reply is parsed against, so the
   // cut marker and ref follow the same rules as the first alert.
   const T = [`${who} texted ${waited} ago and hasn't heard back:\n"${p.msg}"`];
-  if (p.draft) T.push(`✍️  HERE'S WHAT I'D SEND BACK\n   "${p.draft}"\n   Reply YES and it goes out as written.`);
+  if (p.draft) T.push(`✍️  HERE'S WHAT I'D SEND BACK\n   "${p.draft}"\n   Reply SEND and it goes out as written.`);
   if (p.choices.length) T.push(`❓ ${p.question || 'Pick one and I\'ll write it up'}\n   Reply "write: " plus your answer: ${p.choices.join(' · ')}`);
   T.push(`⏱  NO TIME TO THINK IT THROUGH?\n   Reply "send: ${WAIT_STALL_TEXT}" and they'll know you've seen it.`);
   let text = T.join('\n\n');
@@ -379,7 +381,7 @@ function waitNudgeMail(e, thread, cfg, now) {
     let inner = mailLabel("Here's what I'd send back", MAILC.greenInk) +
       `<div style="font:600 17px/1.5 ${MAILF};color:${MAILC.ink};background:${MAILC.card};border:1px solid #bbf7d0;border-radius:12px;padding:14px;">${mailLines(p.draft)}</div>`;
     inner += byEmail
-      ? `<div style="height:14px;line-height:14px;">&nbsp;</div>` + mailBtn(assistMailto('YES', phone), '✅  Send it', MAILC.green)
+      ? `<div style="height:14px;line-height:14px;">&nbsp;</div>` + mailBtn(assistMailto('SEND', phone), '✅  Send it', MAILC.green)
       : `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Open the dashboard to send it.</div>`;
     B.push(mailCard(inner, { bg: MAILC.greenBg, border: '#bbf7d0', edge: MAILC.green }));
   }
@@ -722,6 +724,8 @@ async function handle(request) {
   // ---- Booking management (authed — the Bookings dashboard view) ----
   if (request.method === 'GET'  && pathname === '/api/openings')   return apiOpenings(url);
   if (request.method === 'GET'  && pathname === '/api/bookings')   return apiBookings(url);
+  if (request.method === 'GET'  && pathname === '/api/closeout')   return apiCloseout(url);
+  if (request.method === 'POST' && pathname === '/api/closeout')   return apiCloseoutAdd(request);
   if (request.method === 'POST' && pathname === '/api/booking')    return apiBookingAction(request);
   if (request.method === 'GET'  && pathname === '/api/booking-settings') return apiBookingSettings();
   if (request.method === 'POST' && pathname === '/api/booking-settings') return apiSaveBookingSettings(request);
@@ -3025,7 +3029,7 @@ async function apiChannelsPost(request) {
 const ASSIST_HELP =
   'Answer a customer from your phone:\n' +
   '• Just type what you want to say. It goes out in your words — I only fix spelling and punctuation.\n' +
-  '• "yes" sends the reply I wrote out for you in the alert. "no" drops it.\n' +
+  '• "send" sends the reply I wrote out for you in the alert. "no" drops it.\n' +
   '• "@ruth on my way" to pick who.\n' +
   '• "send: ..." for your exact keystrokes, typos and all.\n' +
   '• "write: 375, thursday works" if you\'d rather give me the facts and have me word it.\n' +
@@ -3067,12 +3071,24 @@ function assistPickTarget(index, token) {
   return null;
 }
 
-// A bare yes or no answering the reply we wrote out in the alert. Kept tight on
-// purpose: anything with more in it is him telling us what to say instead, and
-// should go through the normal path rather than firing off a draft.
-const ASSIST_YES = /^(y|ya|yes+|yep|yeah|yup|ok|okay|k|sure|send|send it|send that|do it|go|go ahead|perfect|sounds good|looks good|that works|👍|👌|✅)[\s.!]*$/i;
+// A bare SEND or NO answering the reply we wrote out in the alert. SEND is the
+// only word that puts the AI's draft in front of a customer (Mikey, 2026-12-02:
+// "make the only way to send it the word send"). Not "yes", not "send it": "yes"
+// is also a real answer he texts customers, and one word is easy to remember.
+// Everything else is his own answer and goes to the customer as typed.
+//
+// It used to also take "sounds good", "ok", "perfect", "sure", "yep", 👍 and the
+// like as a YES. Those are exactly what he texts customers, so on 2026-12-02 a
+// customer wrote "I'll be in a meeting, Joel will have my keys", he replied to
+// the alert "sounds good" meaning those two words, and the AI draft went out
+// instead, with a plan in it nobody had made ("Joel can meet me and I'll let him
+// know once I'm done"). The alert promises "type your own answer and that goes
+// to them"; a casual word swapping in a sentence he never read breaks that.
+const ASSIST_YES = /^send[\s.!]*$/i;
 const ASSIST_CANCEL = /^(cancel|cancel it|cancel that|undo|nvm|nevermind|never mind|stop that|wait)[\s.!]*$/i;
-const ASSIST_NO = /^(n|no+|nope|nah|don'?t|don'?t send|do not send|no thanks|skip|skip it|scrap it|scrap that|delete|toss it|👎)[\s.!]*$/i;
+// Same rule the other way: "nope" or "no thanks" can be his answer to a customer,
+// so only the plain NO from the alert, or an unmistakable "don't send it", drops.
+const ASSIST_NO = /^(n|no|don'?t send|don'?t send it|do not send|skip it|scrap it|scrap that|toss it|👎)[\s.!]*$/i;
 
 // Which draft is he answering? An email reply is threaded to one customer's
 // alert, so it names itself. A text from his cell means the newest one still
@@ -3135,7 +3151,7 @@ async function assistAnswerDraft(yes, { index, cfg, reply, channel, forcedPhone 
   if (yes) {
     const stale = assistDraftStale(thread);
     if (stale) {
-      await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a YES for ${who} was held back — the conversation had moved on` });
+      await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a SEND for ${who} was held back — the conversation had moved on` });
       await reply(stale);
       return;
     }
@@ -3291,7 +3307,7 @@ async function assistPolish(text, cfg) {
 function assistOutboundBlocked(text) {
   const t = String(text || '');
   if (t.includes(ASSIST_CUT)) return 'it still had the "reply above this line" marker in it';
-  if (/\[ref:/i.test(t)) return 'it still had the routing line ([ref:…]) in it';
+  if (/\[(?:ref|job):/i.test(t)) return 'it still had the routing line ([ref:…]) in it';
   if (ASSIST_ATTRIB.test(t) || /^\s*>/m.test(t) || /^\s*From:\s.+@/m.test(t)) {
     return 'it looked like a quoted email had come along for the ride';
   }
@@ -3514,7 +3530,7 @@ async function runAssist({ text, cfg, reply, channel, forcedPhone }) {
       await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a reply to ${assistWho(target)} was held — ${drift}` });
       await reply(
         `I stopped short of sending this one, because ${drift}:\n"${out}"\n\n` +
-        `Nothing went to ${assistWho(target)}. Reply YES and it goes out exactly as written, or tell me the right wording and I'll redo it.`,
+        `Nothing went to ${assistWho(target)}. Reply SEND and it goes out exactly as written, or tell me the right wording and I'll redo it.`,
       );
       return;
     }
@@ -3746,12 +3762,12 @@ function assistAlertHtml(cfg, o) {
       `<div style="font:600 17px/1.5 ${MAILF};color:${MAILC.ink};background:${MAILC.card};border:1px solid #bbf7d0;border-radius:12px;padding:14px;">${mailLines(offer)}</div>`;
     if (byEmail && assistMailto('')) {
       inner += `<div style="height:14px;line-height:14px;">&nbsp;</div>` +
-        mailBtn(assistMailto('YES', phone), '✅  Send it', MAILC.green) +
+        mailBtn(assistMailto('SEND', phone), '✅  Send it', MAILC.green) +
         `<div style="height:8px;line-height:8px;">&nbsp;</div>` +
         mailBtn(assistMailto('NO', phone), '✋  No — drop it', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) +
-        `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Buttons not working? Just hit <b>Reply</b> and type <b>YES</b> or <b>NO</b>.</div>`;
+        `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Buttons not working? Just hit <b>Reply</b> and type <b>SEND</b> or <b>NO</b>.</div>`;
     } else {
-      inner += `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Reply <b>YES</b> and it goes out as written. Reply <b>NO</b> and I'll drop it.</div>`;
+      inner += `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Reply <b>SEND</b> and it goes out as written. Reply <b>NO</b> and I'll drop it.</div>`;
     }
     B.push(mailCard(inner, { bg: MAILC.greenBg, border: '#bbf7d0', edge: MAILC.green }));
   }
@@ -3788,7 +3804,7 @@ function assistAlertHtml(cfg, o) {
   const tips = [];
   if (quickOk && byEmail) {
     tips.push(offer
-      ? `Hit <b>Reply</b>: <b>YES</b> sends it, <b>NO</b> drops it — or just type your own answer and <b>that</b> goes to them, in your words. Free — no text message used.`
+      ? `Hit <b>Reply</b>: <b>SEND</b> sends it, <b>NO</b> drops it — or just type your own answer and <b>that</b> goes to them, in your words. Free — no text message used.`
       : `Hit <b>Reply</b> and type your answer. It goes to ${htmlEsc(who)} <b>in your words</b> — I only fix spelling and punctuation. Free — no text message used.`);
   }
   if (quickOk && cfg.assistSms !== false) {
@@ -3837,12 +3853,12 @@ function assistAlertBody(cfg, opts) {
   const offer = quickOk && draft ? String(draft).trim() : '';
   const block = assistAskBlock(ask, !!offer);
   const draftBlock = offer
-    ? `\n✍️  HERE'S WHAT I'D SEND BACK\n   "${offer}"\n\n   Reply YES and it goes out as written. Reply NO and I'll drop it.\n`
+    ? `\n✍️  HERE'S WHAT I'D SEND BACK\n   "${offer}"\n\n   Reply SEND and it goes out as written. Reply NO and I'll drop it.\n`
     : '';
   const foot = [];
   if (quickOk && byEmail) {
     foot.push(offer
-      ? `💡 Hit REPLY: YES sends it, NO drops it — or just type your own answer and that goes to them, in your words. Free — no text message used.`
+      ? `💡 Hit REPLY: SEND sends it, NO drops it — or just type your own answer and that goes to them, in your words. Free — no text message used.`
       : `💡 Hit REPLY and type your answer. It goes to ${who} in your words — I only fix spelling and punctuation. Free — no text message used.`);
   }
   if (quickOk && cfg.assistSms !== false) {
@@ -3894,7 +3910,7 @@ function assistStripQuoted(raw) {
   // The ref rides along in the body when he answered by tapping a button (the
   // mailto pre-fills "YES\n\n[ref:…]"), and it's routing, not words — leaving it
   // in would stop a bare "YES" looking like a bare YES.
-  s = s.replace(/\[ref:[^\]]*\]/g, '');
+  s = s.replace(/\[(?:ref|job):[^\]]*\]/g, '');
   return unwrapEmail(s).trim();
 }
 
@@ -4039,6 +4055,13 @@ async function handleAssistEmail(cfg, email, phone, ver) {
   if (!text) {
     await assistHealthMark({ skippedAt: Date.now(), skippedWhy: 'a reply came through with no words in it' });
     await say("Your reply came through, but I couldn't find any words in it — nothing was sent.\n\nWrite your answer above the quoted text and send it again.");
+    return;
+  }
+  // An answer to a job close-out is a command about the job, never words for the
+  // customer, so it must not reach runAssist at all.
+  if (coIsReply(email)) {
+    await assistHealthMark({ replyAt: Date.now(), replyWords: text.slice(0, 80), scriptVer: String(ver || '1').slice(0, 8), lastError: '', lastErrorAt: 0 });
+    await coReply(cfg, email, phone, text);
     return;
   }
   // The version tells the setup screen whether he's still on the old script — the
@@ -12311,6 +12334,7 @@ async function apiSaveConfig(request) {
   if (typeof data.missedCallTextback === 'boolean') next.missedCallTextback = data.missedCallTextback;
   if (typeof data.missedCallText === 'string') next.missedCallText = data.missedCallText.slice(0, 320);
   if (typeof data.autoReplyAlert === 'boolean') next.autoReplyAlert = data.autoReplyAlert;
+  if (typeof data.closeOut === 'boolean') next.closeOut = data.closeOut;
   if (typeof data.waitNudge === 'boolean') next.waitNudge = data.waitNudge;
   if (data.waitNudgeHours != null && !isNaN(+data.waitNudgeHours)) next.waitNudgeHours = Math.max(0.5, Math.min(12, Math.round(+data.waitNudgeHours * 2) / 2));
   if (typeof data.waitCheckins === 'boolean') next.waitCheckins = data.waitCheckins;
@@ -14046,6 +14070,7 @@ function defaultConfig() {
     emailToken: '',          // shared secret for the /email-in ingest (generated in-app)
     missedCallTextback: true,// auto-text a caller we missed so the lead becomes a text thread
     missedCallText: '',      // custom missed-call text (blank = the friendly default)
+    closeOut: true,          // a finished job files itself in the evening (see THE JOB CLOSE-OUT)
     autoReplyAlert: true,    // text Mikey the moment the quote-form auto-reply actually
                              // reaches the customer. The "NEW QUOTE" alert fires on
                              // submission; this one fires a few minutes later when the text
@@ -19678,6 +19703,696 @@ async function flushThreadDue(thread, now, ctx, extra = []) {
     if (mine) await maybePromise(thread.phone).catch(() => {});
   }
   return sent;
+}
+
+// ===========================================================================
+// THE JOB CLOSE-OUT: a finished job files itself
+// ---------------------------------------------------------------------------
+// Mikey never taps "done" (6 Won out of 195 chats, no income logged for four
+// months), so a finished job left nothing behind: no money, no review ask, no
+// rebook, and a booking still sitting open. His ask (2026-12-22): close it off
+// his own finish text, and when there isn't one, off the agreed time passing.
+//
+// What counts as proof, strongest first (measured on his real texts):
+//   1. A finish text. "All finished up with the Jeep".
+//   2. An ETA text. "Be there in 20" means a job is happening TODAY, whatever
+//      date the booking still says. Customers move days by text all the time and
+//      the booking never hears about it, so this beats the booking's own date.
+//      The job is closed once the time it should take has passed.
+//   3. The agreed time passing with nothing said. Closed the same way, unless
+//      the texts talk about another day. Then it is left open and he is asked,
+//      because a job that never happened must not turn into money.
+//
+// It runs in the evening off a scan of the day's conversations, not off the send
+// route, so a finish text counts whether he sent it, scheduled it or answered an
+// alert by email. One email per job; he answers it by replying. NOTHING here
+// texts a customer: the review ask and the rebook text are drafts until he
+// replies SEND.
+// ===========================================================================
+const CO_KEY = 'closeout:v1';
+const CO_JOB_ID = /\[job:\s*([a-z0-9]{6,40})\s*\]/i;
+const CO_SETTLE_MS = 45 * 60000;        // after a finish text: time for the total and the payment to come up
+const CO_GRACE_MS = 90 * 60000;         // past the longest the job should take
+const CO_LOOKBACK_MS = 36 * 3600000;    // an evening run, and the next morning's catch-up
+const CO_ASK_AFTER_MS = 4 * 86400000;   // a moved job gets this long to turn up on its new day
+const CO_TOUCHUP_MS = 7 * 86400000;     // a second trip this soon is a touch-up, not a new job
+const CO_KEEP = 400;
+
+const CO_CAR = '(?:detail|job|car|truck|suv|van|rv|camper|trailer|interior and exterior|[a-z]+ detail)';
+// Anchored to the start of a sentence: "should be finished", "until it's done"
+// and "Roof is done" all have the word in them and none of them is a finish.
+const CO_FINISH = new RegExp('^(?:(?:hey|hi|hello|good (?:morning|afternoon|evening))\\b[^,.!]{0,30}[,.!]?\\s*)?(?:it\'?s mikey[.,!]?\\s*)?(?:ok(?:ay)?,?\\s+|alright,?\\s+)?(?:' +
+  '(?:i\'?m |i am |we\'?re |i |we )?(?:(?:just|all|now|have|got) )*(?:finished|wrapped)(?: up)?(?=$|[\\s,.!])' +
+  '|(?:the |your )' + CO_CAR + '(?:\'s| is) (?:all )?(?:done|finished|ready)\\b' +
+  '|(?:it\'?s |i\'?m )?all done\\b)', 'i');
+const CO_NOT_FINISH = /\?|\b(should|will be|gonna|going to|once|when|until|before|almost|nearly|not|still|if|hoping|except)\b|\b(interior|exterior|inside|outside|roof|front|back|first|other|previous|last|class|school|lunch|appointment)\b(?!.*\b(looks?|turned)\b)|\b(be there|on my way|heading|head over|working on|moving on|now on|just need|come back|tomorrow)\b/i;
+// Only a finish when he was already there that day.
+const CO_WEAK = /^(?:(?:the |your )?\w+ is )?(?:ready|done|all set)\b(?: for (?:you|ya))?[\s.!]*(?:💪|$|\p{Extended_Pictographic})|\bi am all set\b|\bhere is (?:the|my) (?:zelle|venmo)\b|\bpayment through (?:zelle|venmo)\b|\bsend (?:over )?the payment\b/iu;
+const CO_ETA = /\bbe there in\s+(?:about |around |like )?(\d{1,3})\s*(?:-?ish)?\s*(?:min|m\b|$|[.!])|\b(?:current )?eta(?: is| of|:)?\s*(?:now |around |about |at )?\d|\b(\d{1,2})\s*min(?:ute)?s?\s*(?:out|away)\b|\b(?:i'?m|i am) (?:on my way|here now|outside|pulling up)\b|^on my way\b|^omw\b|\bjust (?:got here|pulled up|arrived)\b|\beverything is going (?:well|great|good)\b/i;
+const CO_NOT_ETA = /\blet you know\b|\btext you\b|\bshoot you\b|\bwhen i'?m\b|\bwhen i am\b|\bheads[- ]up\b|\bkeep you posted\b|\bcan i\b|\bcould i\b|\?/i;
+const CO_OFF = /\b(emergency|car (?:issues?|trouble)|flat tire|broke down|won'?t be able|unable to|can'?t (?:come|do it|make)|still coming|sick today|finish (?:it |up )?tomorrow|come back tomorrow)\b/i;
+const CO_WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+function coClean(s) { return String(s || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim(); }
+function coIsFinish(body) {
+  const t = coClean(body);
+  if (!t || /\b(be there|on my way) in?\b/i.test(t)) return false;
+  // The first two sentences only: past that he is describing the work.
+  const parts = t.split(/(?<=[.!?])\s+/).slice(0, 2);
+  return parts.some((p) => CO_FINISH.test(p) && !CO_NOT_FINISH.test(p));
+}
+function coIsWeakFinish(body) {
+  const t = coClean(body);
+  if (/\balmost\b|\bnot (?:done|ready)\b/i.test(t)) return false;
+  return CO_WEAK.test(t) || coTotal(t) > 0;
+}
+// Minutes until he gets there, or -1 when this isn't an "on my way" text.
+function coEtaMin(body) {
+  const t = coClean(body);
+  const m = t.match(CO_ETA);
+  if (!m) return -1;
+  // "Everything is going great, want a scent?" is him already there, question or not.
+  if (/^(?:just|everything)/i.test(m[0])) return 0;
+  if (CO_NOT_ETA.test(t)) return -1;
+  return Math.min(180, Number(m[1] || m[2]) || 15);
+}
+// "Total is $370", "$480 is the total". Never a bare number, so a phone's last
+// four digits or a year can't become a price.
+function coTotal(body) {
+  const t = coClean(body);
+  const m = t.match(/\btotal\b(?: (?:is|comes to|will be|would be|came to|of))?\s*:?\s*\$?\s?(\d{1,2},\d{3}|\d{2,4})(?:\.\d\d)?(?![\d/])/i) ||
+    t.match(/\$\s?(\d{1,2},\d{3}|\d{2,4})(?:\.\d\d)?\s+(?:is\s+)?(?:(?:the|your)\s+)?total\b/i);
+  const n = m ? Number(m[1].replace(',', '')) : 0;
+  return n >= 20 && n <= 9999 ? n : 0;
+}
+function coPaidByHim(body) {
+  const t = coClean(body);
+  if (/\?|\b(haven'?t|hasn'?t|not|once|until|didn'?t|yet)\b/i.test(t)) return false;
+  return /^received\b|\b(?:payment|zelle|venmo|check|money)\b.{0,20}\b(?:received|came through|went through)\b|\b(?:got|received) (?:(?:the|your) )?(?:payment|zelle|venmo|check|money)\b/i.test(t);
+}
+function coPaidByThem(body) {
+  const t = coClean(body);
+  if (/\?|\b(will|can|going to|gonna|try|trying|have her|have him|let me)\b/i.test(t)) return false;
+  return /^(?:(?:ok|yep|yes|great|perfect)[,.! ]+)?(?:all |just )?(?:sent|paid)\b|\b(?:i|we|it'?s|just|payment|money)\s+(?:just |already )?(?:sent|paid)\b(?! you)|\bsent (?:the |you the |in the |over the )?(?:payment|money)\b/i.test(t);
+}
+// Does this text talk about a day that isn't `day`? Said about a booked job, it
+// usually means the job moved. Erring this way only costs a question.
+// coSameDay is the other half: "I'll see you Saturday", said the week of it, puts
+// it back. The last word on the day is the one that counts.
+function coSameDay(body, ts, day, tz) {
+  const t = coClean(body).toLowerCase(), said = localDateStr(ts, tz), D = new Date(day + 'T12:00:00Z');
+  if (Date.parse(day) - Date.parse(said) > 6 * 86400000 || said > day) return false;
+  if (/\b(tomorrow|tmrw|tmw)\b/.test(t)) return bkAddDays(said, 1) === day;
+  if (/\btoday\b/.test(t) && said === day) return true;
+  return new RegExp('\\b' + CO_WD[D.getUTCDay()].slice(0, 3) + '[a-z]*\\b').test(t) || new RegExp('\\bthe ' + D.getUTCDate() + '(?:st|nd|rd|th)\\b').test(t);
+}
+function coOtherDay(body, ts, day, tz) {
+  const t = coClean(body).toLowerCase();
+  const D = new Date(day + 'T12:00:00Z');
+  const said = localDateStr(ts, tz);
+  if (/\b(tomorrow|tmrw|tmw)\b/.test(t) && bkAddDays(said, 1) !== day) return true;
+  if (/\btoday\b|\btonight\b/.test(t) && /\b(come|swing|by|start|get to|do it|work)\b/.test(t) && said !== day) return true;
+  for (const m of t.matchAll(/\b(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?\b/g)) {
+    const i = CO_WD.findIndex((w) => w.startsWith(m[1].slice(0, 3)));
+    if (i >= 0 && i !== D.getUTCDay()) return true;
+  }
+  const dn = D.getUTCDate();
+  for (const m of t.matchAll(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/g)) if (Number(m[1]) !== dn) return true;
+  for (const m of t.matchAll(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? (\d{1,2})\b/g)) if (Number(m[1]) !== dn) return true;
+  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})\b/g)) {
+    if (Number(m[1]) <= 12 && Number(m[2]) <= 31 && (Number(m[2]) !== dn || Number(m[1]) !== D.getUTCMonth() + 1)) return true;
+  }
+  return false;
+}
+function coCalledOff(body) { const t = coClean(body); return DET_CANCEL_RE.test(t) || CO_OFF.test(t); }
+
+// One customer's jobs since `since`, read out of their texts and what's on the
+// books. Pure: the caller hands over the thread, their bookings and board jobs.
+// Returns [{ day, verdict: 'done'|'ask'|'wait'|'moved', how, endAt, ... }].
+function coJobsFor(o) {
+  const { thread, bookings = [], board = [], since, now, tz, R, past = [] } = o;
+  const msgs = (thread.messages || []).filter((m) => m && m.ts && !m.error && (m.dir === 'in' || m.dir === 'out'));
+  const days = new Map();
+  const at = (day) => { if (!days.has(day)) days.set(day, { day, eta: 0, etaMin: 0, fin: null, sched: null, bks: [], board: null }); return days.get(day); };
+  const open = bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed');
+
+  for (const m of msgs) {
+    if (m.dir !== 'out' || m.ts < since || m.ts > now) continue;
+    const day = localDateStr(m.ts, tz);
+    const eta = coEtaMin(m.body);
+    if (eta >= 0) { const d = at(day); if (!d.eta) { d.eta = m.ts; d.etaMin = eta; } continue; }
+    if (coIsFinish(m.body)) { const d = at(day); if (!d.fin || d.fin.weak) d.fin = { ts: m.ts, body: coClean(m.body) }; }
+  }
+  for (const b of open) if (b.apptAt >= since && b.apptAt <= now) { const d = at(b.date); d.bks.push(b); d.sched = d.sched ? Math.min(d.sched, b.apptAt) : b.apptAt; }
+  for (const j of board) if (j.at >= since && j.at <= now) { const d = at(j.date); d.board = j; if (!d.sched) d.sched = j.at; }
+  const ap = thread.appointmentAt || 0;
+  if (ap >= since && ap <= now) {
+    const day = localDateStr(ap, tz);
+    // An appointment that belongs to a booking he already closed or cancelled is
+    // not a second job.
+    if (!bookings.some((b) => b.date === day && !open.includes(b))) { const d = at(day); if (!d.sched) d.sched = ap; }
+  }
+  // The softer finishes ("Ready for you!", "Total is $290"), only on a day he
+  // was already on his way or booked, and only once he's been there a while.
+  for (const m of msgs) {
+    if (m.dir !== 'out' || m.ts < since || m.ts > now) continue;
+    const d = days.get(localDateStr(m.ts, tz));
+    if (!d || d.fin || !(d.eta || d.sched)) continue;
+    const from = d.eta ? d.eta + d.etaMin * 60000 : d.sched;
+    if (m.ts > from + 30 * 60000 && coIsWeakFinish(m.body)) d.fin = { ts: m.ts, body: coClean(m.body), weak: true };
+  }
+
+  const out = [];
+  for (const d of [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1))) {
+    const real = d.fin || d.eta;
+    // A real job on a day with no booking: the booking kept its old date. Take
+    // the nearest open one, so it doesn't sit there texting reminders.
+    if (real && !d.bks.length) {
+      const near = open.filter((b) => !out.some((x) => x.how !== 'time' && x.bookingIds.includes(b.id)) &&
+        b.apptAt > (d.eta || d.fin.ts) - 45 * 86400000 && b.apptAt < (d.eta || d.fin.ts) + 21 * 86400000 && (b.createdAt || 0) <= (d.fin ? d.fin.ts : d.eta));
+      near.sort((a, b) => Math.abs(a.apptAt - (d.eta || d.fin.ts)) - Math.abs(b.apptAt - (d.eta || d.fin.ts)));
+      if (near[0]) d.bks = [near[0]];
+    }
+    // A second trip within the week is either a touch-up or their other car, and
+    // the texts can't tell them apart. So he's asked, and nothing is logged. A
+    // bare saved time right after a real job is only that job's old time.
+    const lately = past.filter((p) => p.state === 'closed').concat(out.filter((x) => x.verdict === 'done'))
+      .filter((p) => p.day < d.day && Date.parse(d.day) - Date.parse(p.day) <= CO_TOUCHUP_MS);
+    const again = !d.fin && lately.length > 0 && ((!d.bks.length && !d.board) || lately.some((p) => (p.bookingIds || []).some((id) => d.bks.some((b) => b.id === id))));
+    if (again && !d.eta) continue;
+    const bk = d.bks[0] || null;
+    const service = (bk && bk.serviceName) || (d.board && d.board.service) || '';
+    const dur = d.bks.reduce((n, b) => n + (Number(b.durationMin) || 0), 0) || (d.board && Number(d.board.durationMin)) || detGuessDuration(R, service || 'interior');
+    const j = { day: d.day, bookingIds: d.bks.map((b) => b.id), boardId: d.board ? d.board.id : '', service: bkTextService(service || 'Detail'),
+      vehicle: (bk && bk.vehicle) || (d.board && d.board.vehicle) || '', city: (bk && bk.city) || (d.board && d.board.city) || '',
+      schedAt: d.sched || 0, etaAt: d.eta, said: d.fin ? d.fin.body.slice(0, 160) : '' };
+    const dayEnd = bkLaEpoch(bkAddDays(d.day, 1), '00:00');
+    const todays = msgs.filter((m) => localDateStr(m.ts, tz) === d.day);
+
+    if (d.fin) {
+      j.how = 'text'; j.endAt = d.fin.ts;
+      j.verdict = now >= d.fin.ts + CO_SETTLE_MS ? 'done' : 'wait';
+    } else if (d.eta) {
+      j.how = 'eta'; j.endAt = d.eta + (d.etaMin + dur) * 60000;
+      const off = msgs.some((m) => m.ts > d.eta && m.ts < d.eta + (d.etaMin + 60) * 60000 && coCalledOff(m.body));
+      j.verdict = now < j.endAt + CO_GRACE_MS ? 'wait' : off || again ? 'ask' : 'done';
+      if (again) j.why = 'you were just there a few days before, so it could be a touch-up or a second car';
+      if (off) j.why = 'a text that day sounded like it was called off';
+    } else {
+      j.how = 'time'; j.endAt = d.sched + dur * 60000;
+      const from = (bk && bk.createdAt) || d.sched - 21 * 86400000;
+      const talk = msgs.filter((m) => m.ts >= from && m.ts < dayEnd && m.kind !== 'booking' && m.kind !== 'auto' && m.kind !== 'call');
+      let moved = false;
+      for (const m of talk) {
+        if (coCalledOff(m.body) || coOtherDay(m.body, m.ts, d.day, tz)) moved = true;
+        else if (coSameDay(m.body, m.ts, d.day, tz)) moved = false;
+      }
+      if (now < j.endAt + CO_GRACE_MS) j.verdict = 'wait';
+      else if (d.board && (d.board.maybe || d.board.tentative)) { j.verdict = 'ask'; j.why = 'that day was only a maybe'; }
+      else if (moved) {
+        // Already found on its real day? Then this date is just the old one.
+        if (past.some((p) => p.state === 'closed' && p.day !== d.day && (p.bookingIds || []).some((id) => j.bookingIds.includes(id)))) continue;
+        j.verdict = now >= j.endAt + CO_ASK_AFTER_MS ? 'ask' : 'moved';
+        j.why = 'the texts talk about a different day';
+      } else j.verdict = 'done';
+    }
+    Object.assign(j, coPrice(d, bk, thread, todays, msgs, j));
+    out.push(j);
+  }
+  // A moved booking whose job then turned up on another day in this same read.
+  const kept = out.filter((j) => !(j.how === 'time' && out.some((x) => x.how !== 'time' && x.bookingIds.some((id) => j.bookingIds.includes(id)))));
+  // One "did this happen?" per person at a time: a job that moved twice leaves
+  // two old dates behind and they are the same question.
+  const asked = past.some((p) => p.state !== 'closed' && now - (p.at || 0) < 10 * 86400000);
+  let seen = asked;
+  return kept.filter((j) => { if (j.how !== 'time' || j.verdict === 'done' || j.verdict === 'wait') return true; if (seen) return false; seen = true; return true; });
+}
+
+// What it cost and whether it's paid. A total he texted that day beats the
+// quote, because the quote is what the site guessed before he saw the car.
+function coPrice(d, bk, thread, todays, msgs, j) {
+  const r = { amount: 0, from: '', other: 0, paid: false, theySaid: '' };
+  for (const m of todays) if (m.dir === 'out') { const n = coTotal(m.body); if (n) { r.amount = n; r.from = 'text'; } }
+  if (!r.amount) {
+    const est = d.bks.reduce((n, b) => n + (Number(b.estimate) || Number(b.base) || 0), 0) || (d.board && Number(d.board.price)) || 0;
+    const q = thread.quote && thread.quote.at > j.endAt - 60 * 86400000 && thread.quote.at < j.endAt ? Number(thread.quote.total) || 0 : 0;
+    r.amount = est || q;
+    if (r.amount) r.from = 'quote';
+    // He often settles on another number in the texts ("just the interior would
+    // be $320"). Not safe to log on a guess, worth putting in front of him.
+    const from = (bk && bk.createdAt) || j.endAt - 45 * 86400000;
+    for (const m of msgs) {
+      if (m.dir !== 'out' || m.ts < from || m.ts > j.endAt + 12 * 3600000 || (m.kind && m.kind !== 'manual' && m.kind !== 'assist' && m.kind !== 'scheduled')) continue;
+      for (const x of coClean(m.body).matchAll(/\$\s?(\d{2,4})\b/g)) if (Number(x[1]) >= 90) r.other = Number(x[1]);
+    }
+    if (r.other === r.amount) r.other = 0;
+  }
+  const after = todays.filter((m) => m.ts >= (d.fin ? d.fin.ts - 10 * 60000 : d.eta || d.sched));
+  for (const m of after) {
+    if (m.dir === 'out' && coPaidByHim(m.body)) r.paid = true;
+    if (m.dir === 'in' && !m.kind && coPaidByThem(m.body)) r.theySaid = coClean(m.body).slice(0, 80);
+  }
+  return r;
+}
+
+async function coLoad() {
+  const d = (await kv().get(CO_KEY, { type: 'json' })) || {};
+  return { start: Number(d.start) || 0, jobs: Array.isArray(d.jobs) ? d.jobs : [] };
+}
+// ⚠ KV WRITE: once per run that closed something, once per reply he sends.
+async function coSave(doc) {
+  const old = Date.now() - 30 * 86400000;
+  doc.jobs = doc.jobs.slice(-CO_KEEP).map((j) => {
+    if (j.at > old || !j.undo) return j;
+    const c = Object.assign({}, j); delete c.undo; return c;   // too late to undo; keep it small
+  });
+  await kv().put(CO_KEY, JSON.stringify(doc));
+}
+
+// Everything on the books and in the texts since `since`, decided. Read only.
+async function coScan(doc, cfg, since, now, everyone) {
+  const [index, bookings, bcfg] = await Promise.all([loadIndex(), loadBookings(), loadBookingConfig().catch(() => null)]);
+  const board = [];
+  for (let day = localDateStr(Math.max(since, now - 6 * 86400000), cfg.tz); day <= localDateStr(now, cfg.tz); day = bkAddDays(day, 1)) {
+    const dd = await loadDay(day);
+    for (const m of dd.manual) {
+      const st = (dd.state[m.id] || {}).state;
+      if (m.phone && m.slot && st !== 'skipped') board.push(Object.assign({}, m, { date: day, at: bkLaEpoch(day, m.slot) }));
+    }
+  }
+  const recent = everyone ? 0 : now - CO_LOOKBACK_MS;
+  const phones = new Set();
+  for (const e of index) if ((e.lastTs || 0) >= recent || (e.appointmentAt >= since && e.appointmentAt <= now)) phones.add(e.phone);
+  for (const b of bookings) if ((b.status === 'pending' || b.status === 'confirmed') && b.apptAt >= since && b.apptAt <= now) phones.add(b.phone);
+  for (const j of board) phones.add(j.phone);
+  const out = [];
+  for (const phone of phones) {
+    if (!phone || isPracticePhone(phone)) continue;
+    const thread = await loadThread(phone);
+    const past = doc.jobs.filter((j) => j.phone === phone);
+    const jobs = coJobsFor({ thread, bookings: bookings.filter((b) => b.phone === phone), board: board.filter((j) => j.phone === phone),
+      since, now, tz: cfg.tz, R: bcfg && bcfg.rules, past });
+    for (const j of jobs) {
+      if (past.some((p) => p.day === j.day)) continue;
+      j.phone = phone;
+      const bk = bookings.find((b) => j.bookingIds.includes(b.id));
+      j.name = (bk && bk.name) || thread.name || '';
+      out.push({ job: j, thread });
+    }
+  }
+  return out;
+}
+
+function coFirst(name) { return tidyName(name || '').split(' ')[0] || ''; }
+function coReviewDraft(name, cfg) {
+  const first = coFirst(name);
+  const text = `Thanks again${first ? ' ' + first : ''}! If you have a minute, a Google review would really help me out: ${cfg.reviewUrl}`;
+  return sayBanned(text, cfg) ? '' : sayFinish(text, cfg, 'every');
+}
+function coRebookDraft(rec, thread, cfg) {
+  const first = coFirst(rec.name || thread.name) || 'there';
+  const d = Math.round((Date.now() - rec.endAt) / 86400000);
+  const span = d >= 75 ? `${Math.round(d / 30)} months` : `${Math.max(1, Math.round(d / 7))} week${Math.round(d / 7) > 1 ? 's' : ''}`;
+  const what = rec.vehicle ? `since I detailed your ${rec.vehicle}` : 'since your last detail';
+  const text = `Hey ${first}, it's Mikey. It's been about ${span} ${what}. Want me to get you back on the schedule?`;
+  return sayBanned(text, cfg) ? '' : sayFinish(text, cfg, 'every');
+}
+// One ask per customer. If the link already went to them, by any route, there
+// is nothing to offer.
+function coReviewSentAt(thread, cfg) {
+  const key = (String(cfg.reviewUrl || '').match(/g\.page\/r\/[\w-]+/) || [])[0];
+  const m = (thread.messages || []).filter((x) => x.dir === 'out' && !x.error && ((key && String(x.body || '').includes(key)) || /g\.page\/r\/|\/(?:write)?review\b/.test(String(x.body || ''))));
+  return m.length ? m[m.length - 1].ts : 0;
+}
+
+// The money line for one job. Never a second one: if he logged it himself, that
+// entry is the job's entry.
+async function coMoney(rec, set) {
+  const month = rec.day.slice(0, 7);
+  const doc = await loadMonth(month);
+  let i = doc.entries.findIndex((e) => e.id === rec.moneyId);
+  if (i < 0 && !rec.moneyId) {
+    i = doc.entries.findIndex((e) => e.type === 'job' && !e.gift && e.phone === rec.phone && Math.abs(Date.parse(e.date) - Date.parse(rec.day)) <= 86400000);
+    if (i >= 0) { rec.moneyId = doc.entries[i].id; rec.moneyHis = true; }
+    if (i >= 0 && set.first) { rec.amount = doc.entries[i].amount; rec.paid = !(doc.entries[i].owed > 0); rec.from = 'logged'; return; }
+  }
+  if (set.amount != null) { rec.amount = set.amount; if (!set.first) rec.from = 'you'; }
+  if (set.paid != null) rec.paid = set.paid;
+  if (set.method) rec.method = set.method;
+  if (!(rec.amount > 0)) {
+    if (i >= 0 && !rec.moneyHis) { doc.entries.splice(i, 1); await saveMonth(month, doc); }
+    rec.moneyId = rec.moneyHis ? rec.moneyId : '';
+    return;
+  }
+  const prev = i >= 0 ? doc.entries[i] : {};
+  const e = sanitizeMoneyEntry(Object.assign({ service: rec.service, name: rec.name, city: rec.city, note: rec.vehicle }, prev,
+    { type: 'job', date: prev.date || rec.day, amount: rec.amount, phone: rec.phone, owed: rec.paid ? 0 : rec.amount, method: rec.method || prev.method, ts: prev.ts || rec.endAt }),
+    i >= 0 ? prev.id : 'co' + rec.id);
+  if (!e) return;
+  if (i >= 0) doc.entries[i] = e; else doc.entries.push(e);
+  rec.moneyId = e.id;
+  await saveMonth(month, doc);
+}
+
+// Close it everywhere, and keep what it took to put it all back.
+async function coApply(rec, thread, cfg, quiet) {
+  const all = await loadBookings();
+  const mine = all.filter((b) => rec.bookingIds.includes(b.id) && (b.status === 'pending' || b.status === 'confirmed'));
+  rec.undo = {
+    bookings: mine.map((b) => ({ id: b.id, status: b.status })),
+    thread: { status: thread.status || '', statusAt: thread.statusAt || 0, lastJob: thread.lastJob || null, followup: thread.followup || null, appointmentAt: thread.appointmentAt || null },
+    scheduled: (thread.scheduled || []).filter((s) => s.bkId && rec.bookingIds.includes(s.bkId)),
+  };
+  for (const b of mine) { b.status = 'done'; b.doneAt = rec.endAt; bkPurgeScheduled(thread, b.id); }
+  if (mine.length) await saveBookings(all);
+  const dayEnd = bkLaEpoch(bkAddDays(rec.day, 1), '00:00');
+  // The old date of a job that was done early: off the board, or the site and
+  // the reminders still think he's busy that day.
+  if (thread.appointmentAt > dayEnd && mine.some((b) => b.apptAt === thread.appointmentAt)) thread.appointmentAt = null;
+  if (thread.status !== 'won') thread.status = 'won';
+  thread.statusAt = rec.endAt;
+  thread.lastJob = { at: rec.endAt, service: rec.service, jobId: rec.bookingIds[0] || rec.boardId || '' };
+  // This does the review ask and the rebook from here, so the follow-up engine
+  // doesn't raise both of them a second time.
+  thread.followup = Object.assign({}, thread.followup || {}, { lastStepKey: 'won:rebook' });
+  if (thread.suggested && /^won:/.test(String(thread.suggested.stepKey || ''))) thread.suggested = null;
+  await saveThread(thread);
+  await updateIndexEntry(thread);
+  await coMoney(rec, { first: true, amount: rec.amount || null, paid: rec.paid });
+  rec.state = 'closed';
+  const every = thread.plan && !thread.plan.paused ? Number(thread.plan.every) : Number(cfg.rebookDays) || 90;
+  rec.rebookAt = rec.endAt + every * 86400000;
+  if (!quiet) for (const b of mine) background(b.apptAt > dayEnd ? gcalPost({ op: 'delete', id: b.id }).catch(() => {}) : bkGcalSync(b));
+}
+
+async function coUndo(rec) {
+  const u = rec.undo;
+  if (!u) return false;
+  const all = await loadBookings();
+  const back = [];
+  for (const x of u.bookings || []) { const b = all.find((y) => y.id === x.id); if (b && b.status === 'done') { b.status = x.status; delete b.doneAt; back.push(b); } }
+  if (back.length) await saveBookings(all);
+  const t = await loadThread(rec.phone);
+  // Only what the close-out set. If he has marked it something else since, his wins.
+  if (t.status === 'won' && t.statusAt === rec.endAt) { t.status = u.thread.status; t.statusAt = u.thread.statusAt; t.followup = u.thread.followup || {}; }
+  if (t.lastJob && t.lastJob.at === rec.endAt) t.lastJob = u.thread.lastJob;
+  if (!t.appointmentAt && u.thread.appointmentAt) t.appointmentAt = u.thread.appointmentAt;
+  const now = Date.now();
+  t.scheduled = (t.scheduled || []).concat((u.scheduled || []).filter((s) => s.sendAt > now && !(t.scheduled || []).some((x) => x.id === s.id)));
+  await saveThread(t);
+  await updateIndexEntry(t);
+  if (rec.moneyId && !rec.moneyHis) {
+    const month = rec.day.slice(0, 7), doc = await loadMonth(month), n = doc.entries.length;
+    doc.entries = doc.entries.filter((e) => e.id !== rec.moneyId);
+    if (doc.entries.length !== n) await saveMonth(month, doc);
+    rec.moneyId = '';
+  }
+  for (const b of back) background(bkGcalSync(b));
+  delete rec.undo; rec.rebookAt = 0;
+  return true;
+}
+
+// ---- what he reads ---------------------------------------------------------
+function coWhat(rec) { return [rec.vehicle, rec.name || rec.phone].filter(Boolean).join(', '); }
+function coMoneyLine(rec) {
+  if (!(rec.amount > 0)) return rec.other ? `No total found, but you texted $${rec.other}. Nothing is logged until you reply with the price.` : 'No price found. Reply with the number and I\'ll log it.';
+  const src = rec.from === 'text' ? 'the total you texted' : rec.from === 'quote' ? 'from the quote' : rec.from === 'logged' ? 'you already logged it' : '';
+  return `$${rec.amount}${src ? ` (${src})` : ''}, ${rec.paid ? 'paid' : 'not marked paid yet'}.`;
+}
+function coWhy(rec, tz) {
+  const t = (ts) => bkFmt12(localTimeHm(ts, tz));
+  if (rec.how === 'text') return `You texted "${rec.said}" at ${t(rec.endAt)}.`;
+  if (rec.how === 'eta') return `You texted that you were on your way at ${t(rec.etaAt)}. I never saw a finish text, so I went by the time passing.`;
+  return `It was set for ${t(rec.schedAt)}. I never saw a finish text, so I went by the time passing.`;
+}
+function coSubject(rec) {
+  const l4 = String(rec.phone).slice(-4), who = `${rec.name || 'Customer'} (…${l4})`;
+  if (rec.stage === 'rebook') return `🏁 Time to rebook: ${who}`;
+  return rec.state === 'ask' ? `🏁 Did this job happen? ${who}` : `🏁 Job closed: ${who}, ${bkNiceDate(rec.day)}`;
+}
+function coBtn(word, rec) {
+  const to = emailAddr(ENV.ALERT_EMAIL || '');
+  if (!to || !/@/.test(to)) return '';
+  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('Re: ' + coSubject(rec))}&body=${encodeURIComponent(`${word}\n\n[ref:${rec.phone}] [job:${rec.id}]`)}`;
+}
+function coEmail(rec, thread, cfg) {
+  const L = [], btn = [], how = [];
+  if (rec.stage === 'rebook') {
+    L.push(`Last job: ${bkNiceDate(rec.day)}, ${rec.service}${rec.amount ? `, $${rec.amount}` : ''}.`);
+    btn.push(['SEND', 'Send this text', MAILC.green], ['SKIP', "Don't send it", MAILC.ink]);
+    how.push('Reply SEND and it goes out as written. Reply SKIP and I\'ll drop it.', 'To change it, reply "send:" and then your own words.');
+  } else if (rec.state === 'ask') {
+    L.push(`${coWhat(rec)}: ${rec.service} on ${bkNiceDate(rec.day)}.`, `I didn't close this one because ${rec.why}.`);
+    btn.push(['YES', 'Yes, it got done', MAILC.green], ['NO', "No, it didn't happen", MAILC.red], ['MOVED', 'It moved to another day', MAILC.ink]);
+    how.push('Reply YES and I\'ll close it and log the money. Reply NO and I\'ll cancel it. Reply MOVED and it stays open. None of these text the customer.');
+  } else {
+    L.push(coWhy(rec, cfg.tz), coMoneyLine(rec));
+    if (rec.other && rec.amount) L.push(`You also texted $${rec.other} at one point. If that's the real price, reply ${rec.other}.`);
+    if (!rec.paid && rec.theySaid) L.push(`They texted "${rec.theySaid}". If the money is there, reply PAID.`);
+    if (rec.oldDate) L.push(`The booking still said ${rec.oldDate}, so I closed that one.`);
+    if (rec.draft) btn.push(['SEND', 'Send the review text', MAILC.green]);
+    if (!rec.amount && rec.other) btn.push([`PAID ${rec.other}`, `Paid $${rec.other}`, MAILC.blue], [String(rec.other), `It was $${rec.other}, not paid yet`, MAILC.ink]);
+    if (!rec.paid && rec.amount) btn.push(['PAID', `Paid $${rec.amount}`, MAILC.blue]);
+    if (rec.how !== 'text') btn.push(['NO', "It didn't happen", MAILC.red]);
+    if (rec.draft) how.push('SEND sends the review text exactly as written. SKIP drops it.');
+    how.push('PAID marks it paid. A number, like 350, fixes the price. You can put them together: "send, paid 350".');
+    how.push(rec.how === 'text' ? 'UNDO puts everything back.' : 'NO means it didn\'t happen. MOVED means it\'s on another day. UNDO puts everything back.');
+    if (rec.review === 'already') L.push('You already sent them the review link, so there is no review text here.');
+  }
+  const link = publicBase() ? `${publicBase()}/?c=${encodeURIComponent(rec.phone)}` : '';
+  const tag = `[ref:${rec.phone}] [job:${rec.id}]`;
+  const head = rec.stage === 'rebook' ? `Time to rebook ${rec.name || rec.phone}` : rec.state === 'ask' ? 'Did this job happen?' : `Done: ${coWhat(rec)}`;
+  const text = [ASSIST_CUT, head, '', ...L, rec.draft ? `\nThe text, not sent yet:\n"${rec.draft}"` : '', '', ...how, link ? `\n${link}` : '', '', tag].join('\n');
+  const B = [`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;margin:0 0 10px;">${htmlEsc(ASSIST_CUT)}</div>`];
+  const ask = rec.state === 'ask' && rec.stage !== 'rebook';
+  B.push(mailCard(`<div style="font:800 20px/1.3 ${MAILF};color:${MAILC.ink};margin:0 0 8px;">${htmlEsc(head)}</div>` +
+    L.map((x) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 6px;">${htmlEsc(x)}</div>`).join(''), { edge: ask ? MAILC.red : MAILC.green }));
+  if (rec.draft) B.push(mailCard(mailLabel('The text, not sent yet', MAILC.mute) + `<div style="font:600 17px/1.45 ${MAILF};color:${MAILC.ink};">${mailLines(rec.draft)}</div>`));
+  const bs = btn.map(([w, label, c]) => { const h = coBtn(w, rec); return h ? mailBtn(h, htmlEsc(label), c) + '<div style="height:10px;line-height:10px;">&nbsp;</div>' : ''; }).join('');
+  if (bs) B.push(bs);
+  B.push(mailCard(how.map((x) => `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin:0 0 6px;">${htmlEsc(x)}</div>`).join('')));
+  const chat = mailChatHtml(thread, cfg, { turns: 5 });
+  if (chat) B.push(chat);
+  if (link) B.push(mailBtn(link, 'Open the conversation', MAILC.ink));
+  B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;padding:8px 4px;">${htmlEsc(tag)}</div>`);
+  return { subject: coSubject(rec), body: { text, html: mailShell(L.join(' '), B.join('')), sms: `${head}. ${L.join(' ')}`.slice(0, 300), mail: { headers: {}, fromName: 'Job close-out' } } };
+}
+
+function coNewRec(j, thread, cfg) {
+  const rec = Object.assign({ id: genId().toLowerCase().replace(/[^a-z0-9]/g, '').padEnd(8, '0'), at: Date.now(), state: '', stage: 'job', draft: '', review: '' }, j);
+  delete rec.verdict;
+  coOfferReview(rec, thread, cfg);
+  return rec;
+}
+function coOfferReview(rec, thread, cfg) {
+  rec.draft = ''; rec.review = '';
+  if (!cfg.reviewUrl || isOptedOut(cfg, rec.phone)) return;
+  if (coReviewSentAt(thread, cfg)) { rec.review = 'already'; return; }
+  rec.draft = coReviewDraft(rec.name, cfg);
+  if (rec.draft) rec.review = 'ready';
+}
+
+// Every ten minutes from 6 to 8:30 in the evening, and once more after 9 the
+// next morning for a job that ran late. Outside those hours it costs nothing.
+function coRunNow(now, tz) {
+  const [h, m] = localTimeHm(now, tz).split(':').map(Number);
+  return m % 10 === 0 && (h === 18 || h === 19 || (h === 20 && m <= 30) || h === 9);
+}
+async function closeoutCron(now = Date.now()) {
+  const cfg = await loadConfig();
+  if (cfg.closeOut === false || !coRunNow(now, cfg.tz)) return 0;
+  const doc = await coLoad();
+  // The line in the sand. Months of old jobs were never closed, and the first
+  // run must not file them all or send thirty emails. Those are his to look over.
+  if (!doc.start) { doc.start = now; await coSave(doc); return 0; }
+  let n = 0;
+  const since = Math.max(doc.start, now - 6 * 86400000);
+  for (const { job, thread } of await coScan(doc, cfg, since, now)) {
+    if (job.verdict !== 'done' && job.verdict !== 'ask') continue;
+    const rec = coNewRec(job, thread, cfg);
+    if (job.verdict === 'ask') { rec.state = 'ask'; rec.draft = ''; rec.review = ''; }
+    else {
+      const bk = (await loadBookings()).find((b) => rec.bookingIds.includes(b.id));
+      if (bk && bk.date !== rec.day) rec.oldDate = bk.dateLabel || bkNiceDate(bk.date);
+      await coApply(rec, thread, cfg);
+    }
+    // Saved before the email: a mail hiccup must not close the same job again
+    // ten minutes later.
+    doc.jobs.push(rec); await coSave(doc); n++;
+    const mail = coEmail(rec, thread, cfg);
+    await notifyMikey(mail.subject, mail.body);
+  }
+  return n + await coRebooks(doc, cfg, now);
+}
+
+// Two a day at most: filing months of old jobs makes them all come due at once,
+// and thirty emails in one evening is thirty he doesn't read.
+const CO_REBOOKS_A_DAY = 2;
+async function coRebooks(doc, cfg, now) {
+  let n = 0, left = CO_REBOOKS_A_DAY - doc.jobs.filter((x) => x.rebookedAt && now - x.rebookedAt < 20 * 3600000).length;
+  for (const rec of doc.jobs) {
+    if (left <= 0) break;
+    if (rec.state !== 'closed' || rec.stage !== 'job' || !rec.rebookAt || rec.rebookAt > now) continue;
+    const newer = doc.jobs.some((x) => x.phone === rec.phone && x.state === 'closed' && x.endAt > rec.endAt);
+    const t = await loadThread(rec.phone);
+    const booked = (t.appointmentAt || 0) > now || (await loadBookings()).some((b) => b.phone === rec.phone && b.apptAt > now && (b.status === 'pending' || b.status === 'confirmed'));
+    const held = t.followup && t.followup.snoozeUntil > now;
+    const last = (t.messages || []).slice(-1)[0];
+    if (newer || booked || isOptedOut(cfg, rec.phone) || t.status === 'lost') { rec.rebookAt = 0; await coSave(doc); continue; }
+    // Mid-conversation, or he said to leave them until a date: not yet.
+    if (held || (last && now - last.ts < 7 * 86400000)) { rec.rebookAt = Math.max(held ? t.followup.snoozeUntil : 0, now + 7 * 86400000); await coSave(doc); continue; }
+    rec.stage = 'rebook'; rec.rebookAt = 0; rec.draft = coRebookDraft(rec, t, cfg);
+    if (!rec.draft) { await coSave(doc); continue; }
+    rec.review = 'ready'; rec.rebookedAt = now; left--;
+    await coSave(doc); n++;
+    const mail = coEmail(rec, t, cfg);
+    await notifyMikey(mail.subject, mail.body);
+  }
+  return n;
+}
+
+// ---- what he answers -------------------------------------------------------
+// Every word has to be one it knows, or nothing happens. A sentence typed at one
+// of these emails is NEVER passed on to the customer.
+function coParse(text) {
+  const raw = String(text || '').trim();
+  const own = raw.match(/^send\s*:\s*([\s\S]+)$/i);
+  if (own) return { send: true, words: own[1].trim() };
+  const r = {}, ok = { send: 'send', skip: 'skip', paid: 'paid', unpaid: 'unpaid', undo: 'undo', yes: 'yes', y: 'yes', yep: 'yes', yeah: 'yes', no: 'no', n: 'no', nope: 'no', moved: 'moved' };
+  const words = raw.toLowerCase().replace(/(\d),(\d{3})\b/g, '$1$2').replace(/[$!?;,&+]|\.(?!\d)/g, ' ').split(/\s+/).filter((w) => w && w !== 'and');
+  if (!words.length || words.length > 6) return null;
+  for (const w of words) {
+    if (/^\d{1,4}(\.\d{1,2})?$/.test(w)) { if (r.amount != null) return null; r.amount = money2(w); }
+    else if (['cash', 'check', 'venmo', 'zelle'].includes(w)) r.method = w;
+    else if (Object.prototype.hasOwnProperty.call(ok, w)) r[ok[w]] = true;
+    else return null;
+  }
+  if (['yes', 'no', 'moved', 'undo'].filter((k) => r[k]).length > 1 || (r.send && (r.skip || r.no || r.undo || r.moved)) || (r.paid && r.unpaid)) return null;
+  if ((r.no || r.undo || r.moved) && (r.paid || r.amount != null)) return null;
+  if (r.method && !r.paid && r.amount == null) r.paid = true;
+  return r;
+}
+// Which close-out is this reply about? The tag when it survived, else the
+// newest one for that customer if the subject is a close-out's.
+function coFind(doc, email, phone) {
+  const id = (String(email.body || '').match(CO_JOB_ID) || [])[1];
+  if (id) return doc.jobs.find((j) => j.id === id.toLowerCase()) || null;
+  return doc.jobs.filter((j) => j.phone === phone).slice(-1)[0] || null;
+}
+function coIsReply(email) {
+  return CO_JOB_ID.test(String(email.body || '')) || /🏁|\b(job closed|did this job happen|time to rebook):?/i.test(String(email.subject || ''));
+}
+
+async function coReply(cfg, email, phone, text) {
+  const doc = await coLoad();
+  const rec = coFind(doc, email, phone);
+  const tag = rec ? `[ref:${rec.phone}] [job:${rec.id}]` : `[ref:${phone}]`;
+  const subject = 'Re: ' + (rec ? coSubject(rec) : String(email.subject || '🏁 Job closed').replace(/^(re:\s*)+/i, ''));
+  const say = (msg) => sendEmail(subject, `${ASSIST_CUT}\n${msg}\n\n${tag}`, '', null, { headers: {}, fromName: 'Job close-out' }).catch(() => {});
+  if (!rec) return say("I couldn't tell which job that was about, so I didn't do anything. Nothing was sent.");
+  const p = coParse(text);
+  if (!p) return say(`I didn't understand "${String(text).slice(0, 120)}", so I didn't do anything. Nothing was sent to the customer.\n\nI know these: SEND, SKIP, PAID, a price like 350, YES, NO, MOVED, UNDO. To send your own words, start with "send:".`);
+  const did = [];
+  const who = rec.name || rec.phone;
+  const rebook = rec.stage === 'rebook';
+
+  if (p.undo || p.moved || (p.no && !rebook && (rec.state === 'ask' || rec.how !== 'text'))) {
+    if (rebook) return say('That one is only a rebook text. Reply SEND or SKIP.');
+    if (rec.state === 'closed') {
+      if (!(await coUndo(rec))) return say("That one is too old to undo from here. Nothing changed.");
+      did.push('Put back: the job is open again and the money I logged is gone.');
+    } else if (rec.state !== 'ask' && !p.no) return say('That one is already undone. Nothing changed.');
+    rec.state = p.no ? 'no' : p.moved ? 'moved' : 'undone';
+    rec.draft = ''; rec.review = '';
+    if (p.no) {
+      const all = await loadBookings(), gone = all.filter((b) => rec.bookingIds.includes(b.id) && (b.status === 'pending' || b.status === 'confirmed'));
+      for (const b of gone) b.status = 'cancelled';
+      if (gone.length) { await saveBookings(all); for (const b of gone) background(bkGcalSync(b)); }
+      did.push(`Marked as not happened${gone.length ? ', and the booking is cancelled' : ''}. ${who} was not texted.`);
+    }
+    if (p.moved) did.push("I'll close it when you text them you're on your way or finished on the new day.");
+    await coSave(doc);
+    return say(did.join(' '));
+  }
+  if (p.yes && rec.state === 'ask') {
+    const t = await loadThread(rec.phone);
+    await coApply(rec, t, cfg);
+    coOfferReview(rec, t, cfg);
+    did.push(`Closed. ${coMoneyLine(rec)}`);
+    if (rec.draft) did.push(`Here's the review text, not sent yet:\n\n"${rec.draft}"\n\nReply SEND and it goes out.`);
+  } else if (p.yes && !p.send && !p.paid && p.amount == null) did.push('Got it, it stays closed. YES doesn\'t send anything. Reply SEND to send the text.');
+  if (rec.state === 'ask' && (p.send || p.paid || p.unpaid || p.amount != null)) return say('Did that job happen? Reply YES first and I\'ll close it, or NO. Nothing was changed.');
+  if (rec.state !== 'closed') return say('That job isn\'t marked as done, so there is nothing to change. Nothing was sent.');
+
+  if (p.paid || p.unpaid || p.amount != null) {
+    await coMoney(rec, { amount: p.amount, paid: p.paid ? true : p.unpaid ? false : null, method: p.method });
+    did.push(rec.amount > 0 ? `Logged: ${who}, $${rec.amount}, ${rec.paid ? 'paid' : 'not paid yet'}.` : p.amount === 0 ? 'Took the money entry off.' : 'I still need the price. Reply with the number.');
+  }
+  if (p.skip || (p.no && (rebook || rec.how === 'text'))) {
+    rec.draft = ''; rec.review = 'skip';
+    did.push("Ok, I won't send that text." + (p.no && !rebook ? ' If the job didn\'t happen, reply UNDO.' : ''));
+  }
+  if (p.send) {
+    const body = p.words || rec.draft;
+    const bad = p.words ? assistOutboundBlocked(p.words) || (CO_JOB_ID.test(p.words) ? 'it still had the routing line in it' : '') : '';
+    if (rec.review === 'sent') did.push(`You already sent that one to ${who}. I didn't send it twice.`);
+    else if (!body) did.push('There is no text waiting on this one, so nothing was sent.');
+    else if (bad) did.push(`I didn't send that: ${bad}.`);
+    else {
+      // Marked and saved first: a retry of the same email must not text them twice.
+      rec.review = 'sent'; rec.draft = ''; await coSave(doc);
+      const t = await loadThread(rec.phone);
+      const item = { id: genId(), body, sendAt: Date.now(), kind: 'assist', at: Date.now() };
+      if (p.words) item.src = 'manual';
+      const learn = [];
+      const n = await flushThreadDue(t, Date.now(), { learn, alertOn: false }, [item]);
+      const m = (t.messages || []).filter((x) => x.dir === 'out' && x.body === body).slice(-1)[0];
+      if (n && m && !m.error) did.push(`Sent to ${who}:\n\n"${body}"`);
+      else { rec.review = 'ready'; rec.draft = body; did.push(`It did NOT send to ${who}: ${(m && m.error) || 'unknown error'}. Reply SEND to try again.`); }
+    }
+  }
+  await coSave(doc);
+  return say(did.join('\n\n') || 'Nothing to change there.');
+}
+
+// GET /api/closeout: what it has closed. ?preview=1&since=YYYY-MM-DD reads every
+// conversation since then and says what it WOULD close, writing nothing. That is
+// how the months before this shipped get looked over.
+async function apiCloseout(url) {
+  const cfg = await loadConfig(), doc = await coLoad();
+  if (url.searchParams.get('preview') !== '1') {
+    return json({ ok: true, on: cfg.closeOut !== false, start: doc.start, jobs: doc.jobs.map((j) => { const c = Object.assign({}, j); delete c.undo; return c; }) });
+  }
+  const day = url.searchParams.get('since') || '';
+  const since = jdIsDate(day) ? bkLaEpoch(day, '00:00') : Date.now() - 6 * 86400000;
+  const rows = await coScan(doc, cfg, since, Date.now(), true);
+  return json({ ok: true, preview: true, jobs: rows.map((r) => r.job).sort((a, b) => (a.day < b.day ? -1 : 1)) });
+}
+// POST /api/closeout {jobs:[{phone, day, amount, paid, service, vehicle, bookingIds}]}:
+// old jobs he has read and said yes to, filed with no email and no drafts.
+async function apiCloseoutAdd(request) {
+  const d = (await readJson(request)) || {};
+  const cfg = await loadConfig(), doc = await coLoad();
+  const done = [], skipped = [];
+  for (const x of (Array.isArray(d.jobs) ? d.jobs : []).slice(0, 60)) {
+    const phone = normalizePhone(x && x.phone), day = x && x.day;
+    if (!phone || !jdIsDate(day) || day > localDateStr(Date.now(), cfg.tz)) { skipped.push({ phone: x && x.phone, day, why: 'bad' }); continue; }
+    if (doc.jobs.some((j) => j.phone === phone && j.day === day)) { skipped.push({ phone, day, why: 'already' }); continue; }
+    const t = await loadThread(phone);
+    const rec = coNewRec({ phone, day, name: jdStr(x.name, 60) || t.name || '', how: 'you', endAt: Number(x.endAt) || bkLaEpoch(day, '17:00'), said: '', etaAt: 0, schedAt: 0,
+      service: jdStr(x.service, 32) || 'Detail', vehicle: jdStr(x.vehicle, 60), city: jdStr(x.city, 40), amount: jdMoney(x.amount), from: 'you', paid: x.paid === true, other: 0, theySaid: '',
+      bookingIds: Array.isArray(x.bookingIds) ? x.bookingIds.map(String).slice(0, 4) : [], boardId: '' }, t, cfg);
+    rec.draft = ''; rec.review = 'skip';
+    // An older job must not overwrite what a newer one already set.
+    const newer = t.lastJob && t.lastJob.at > rec.endAt ? { lastJob: t.lastJob, statusAt: t.statusAt } : null;
+    await coApply(rec, t, cfg);
+    if (newer) { Object.assign(t, newer); await saveThread(t); await updateIndexEntry(t); }
+    doc.jobs.push(rec); done.push({ phone, day, amount: rec.amount, id: rec.id });
+  }
+  if (!doc.start) doc.start = Date.now();
+  doc.jobs.sort((a, b) => a.endAt - b.endAt);
+  await coSave(doc);
+  return json({ ok: true, done, skipped });
 }
 
 // ===========================================================================

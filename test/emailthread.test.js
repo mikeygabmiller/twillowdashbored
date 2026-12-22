@@ -5,7 +5,7 @@
 //   - an email answer is sent on the spot (flushThreadDue with an `extra` item),
 //     never left in the stored queue for the cron to send a second time;
 //   - "cancel" only when the whole reply is the word, and phone-app signatures
-//     ("Sent from my iPhone") don't stop a YES being a YES.
+//     ("Sent from my iPhone") don't stop a SEND being a SEND.
 //
 // The functions are module-private in the Worker, so they're lifted out of the
 // source by name, like the other mail suites.
@@ -105,10 +105,10 @@ for (const w of ['Wait, is it the white truck?', 'Cancel is fine, we can rebook'
   check(`"${w}" goes to the customer, not cancel`, ctx.ASSIST_CANCEL.test(w.toLowerCase()), false);
 }
 
-console.log('\n=== a YES from a phone mail app is still a YES ===');
+console.log('\n=== a SEND from a phone mail app is still a SEND ===');
 const strip = ctx.assistStripQuoted;
-check('iPhone signature removed', strip('yes\n\nSent from my iPhone'), 'yes');
-check('…and it reads as a bare YES', ctx.ASSIST_YES.test(strip('yes\n\nSent from my iPhone').toLowerCase()), true);
+check('iPhone signature removed', strip('send\n\nSent from my iPhone'), 'send');
+check('…and it reads as a bare SEND', ctx.ASSIST_YES.test(strip('send\n\nSent from my iPhone').toLowerCase()), true);
 check('Outlook signature removed', strip('375, thursday works\n\nGet Outlook for Android'), '375, thursday works');
 check('Samsung signature removed', strip('on my way\n\nSent from my Galaxy'), 'on my way');
 check('signature above the quoted alert removed too', strip(`ok\n\nSent from my iPhone\n\nOn Thu, Nov 19, 2026 Ruth wrote:\n> ${ctx.ASSIST_CUT}`), 'ok');

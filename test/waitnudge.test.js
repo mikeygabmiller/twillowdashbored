@@ -153,7 +153,7 @@ console.log('\n=== one email, once ===');
   check('subject carries their words', /Tahoe/.test(w.mails[0].subject), true);
   const { text, html } = w.mails[0].body;
   check('the draft is in it', /\$339/.test(text) && /\$339/.test(html), true);
-  check('one-tap Send it', /Send it/.test(html) && /body=YES/.test(html), true);
+  check('one-tap Send it', /Send it/.test(html) && /body=SEND/.test(html), true);
   check('buy-me-time reply offered, sent verbatim', html.includes(encodeURIComponent('send: ' + ctx.STALL)), true);
   check('routes like the first alert (ref line)', /\[ref:\+14255550101\]/.test(text), true);
   check('never opened through the read path', w.reads.some((r) => r.startsWith('OPEN')), false);
