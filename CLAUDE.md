@@ -32,6 +32,9 @@ The full move, every time:
   Never wave a red test through on the assumption it was already broken.
 - **The fingerprint is bumped.** An unbumped build makes the live-verification step
   meaningless, because `/api/version` will read correct while serving old code.
+- **A test that depends on the date pins it**: `pinClock()` in `test/clock.mjs`,
+  called before the worker loads. Four suites went red on their own at the
+  holidays.
 - **New behavior has a test.** This app is one 12k-line HTML file and one 12k-line
   worker; the UI suite under `test/*.ui.test.js` is what keeps that honest.
 
@@ -271,6 +274,23 @@ conversations laid out exactly like Google Voice, and the rule for it is
   `?classic=1` (Voice's "Dashboard" row) stay put. Switch: More > Settings >
   Texting screen, stored per browser as `mkd-voice-home`. Never fires on
   `*.test` / `127.0.0.1`, which is where the other suites load the classic app.
+- **Working on a bad signal (2026-12-22).** Not new features, the ones Voice
+  has that were missing or broken. Checked in `test/voiceapp.ui.test.js` and
+  `test/offline.ui.test.js`:
+  - The page opens from the phone's own copy (`VOICE_FILES` in `public/sw.js`,
+    one set, swapped whole) with the list and last 15 chats saved in
+    `localStorage` (`gv-saved-v1`, `gv-chats-v1`; signing out clears them).
+    Drafted replies are never saved there. A new version loads itself when he
+    isn't in the middle of something (`renew()`).
+  - A text shows the moment he sends it. It carries an id (`cid`) the server
+    will not send twice, so "Try again" is always safe. Nothing resends
+    itself. Failed ones say why (`WHY`, Twilio's codes).
+  - Search looks inside every text (`GET /api/search-texts`, read once per
+    search session), archived chats included, and opens on the match.
+  - The phone's Back closes a menu, photo or search before leaving (`watch()`,
+    Chrome's CloseWatcher). Web addresses, phone numbers and emails in a text are links.
+  - Opener chips are his own first lines that fit the moment (`openersNow`).
+  - A drafted reply he never touched isn't saved as his draft (`keepDraft`).
 - **Add a feature back only when he names it** as one he uses. Don't bring
   dashboard extras over because they'd be handy; that is the bloat he's
   getting away from. When one goes in, list it here and give it a check in

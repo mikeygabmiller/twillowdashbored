@@ -178,7 +178,7 @@ check('starting at the promised time', ics.includes(`DTSTART:${ctx.icsStamp(REC.
 check('and ending after it', ics.includes(`DTEND:${ctx.icsStamp(REC.dueAt + 900000)}`), true);
 check('it names who', ics.includes('SUMMARY:Follow up with Desiree Albano'), true);
 check('it carries an alarm', ics.includes('BEGIN:VALARM') && ics.includes('TRIGGER:PT0M'), true);
-check('it links back to the conversation', ics.includes('https://dash.example.com/?c=+13605551234'), true);
+check('it links back to the conversation', ics.includes('https://dash.example.com/voice?c=+13605551234'), true);
 check('a stable id, so re-adding updates instead of duplicating', ics.includes('UID:promise-p1@'), true);
 
 console.log('\n=== ics escaping (a comma in a quote must not become a new field) ===');
@@ -212,7 +212,7 @@ check('and says nothing was sent to the customer', /just for you/i.test(made.tex
 
 const due = promDueEmail(REC, cfg);
 check('the nudge quotes the promise', due.html.includes('keep in touch'), true);
-check('and offers the conversation', due.html.includes('https://dash.example.com/?c=+13605551234'), true);
+check('and offers the conversation', due.html.includes('https://dash.example.com/voice?c=+13605551234'), true);
 
 console.log('\n=== a customer cannot inject markup through a quote ===');
 const evil = promMadeEmail(Object.assign({}, REC, { name: '<b>x</b>', quote: '<script>alert(1)</script>', what: '<img src=x>' }), cfg);

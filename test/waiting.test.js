@@ -230,7 +230,7 @@ console.log('\n=== the push says who is waiting ===');
   let r = h([ruth, row({ phone: '+1z', followupDue: true, fu: { at: NOW - H } })]);
   check('someone waiting beats "Follow-ups ready"', r.title, '⏳ Ruth Ames is waiting on you (5h)');
   check('…with what they said', r.body, 'How much for a Tahoe?');
-  check('…and a tap opens their chat', r.url, '/?c=%2B14255550101');
+  check('…and a tap opens their chat', r.url, '/voice?c=%2B14255550101');
   check('…and the icon says 1', r.badge, 1);
   r = h([ruth, waiting({ phone: '+1b', name: 'Dave Ortiz', waitSince: NOW - 26 * H, lastTs: NOW - 26 * H, talkTs: NOW - 26 * H })]);
   check('two or more: a roll-up', r.title, '⏳ 2 people are waiting on you');

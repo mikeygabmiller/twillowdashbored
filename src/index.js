@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-11·email-tab-3';
+const BUILD = '2026-12-22·texting-fast';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -407,7 +407,7 @@ function waitNudgeMail(e, thread, cfg, now) {
     : `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};">Open the dashboard to send it.</div>`;
   B.push(mailCard(stall));
   const base = publicBase();
-  if (base) B.push(mailCard(mailBtn(base, 'Open the dashboard', MAILC.card, { fg: MAILC.ink, border: MAILC.line })));
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line })));
   if (byEmail) {
     B.push(`<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};padding:0 4px 8px;">Or hit <b>Reply</b> and type your own answer. Nothing goes out until you see the wording.</div>`);
     B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;padding:0 4px 8px;">[ref:${htmlEsc(phone)}]</div>`);
@@ -424,7 +424,7 @@ function waitDigestMail(rows, cfg, now) {
   const text = `Nobody's heard back yet:\n\n${rows.map((e, i) => `${i + 1}. ${line(e)}`).join('\n')}` +
     `\n\nOldest first. Each one has a reply drafted in the dashboard${base ? `: ${base}` : '.'}`;
   const inner = mailLabel(`${rows.length} still waiting`, MAILC.amberInk) +
-    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${htmlEsc(e.name || e.phone)}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(humanAgo(now - (e.nudgeFor || e.lastTs || now)))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
+    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${base ? `<a href="${htmlEsc(`${base}/voice?c=${encodeURIComponent(e.phone)}`)}" style="color:${MAILC.ink};">${htmlEsc(e.name || e.phone)}</a>` : htmlEsc(e.name || e.phone)}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(humanAgo(now - (e.nudgeFor || e.lastTs || now)))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
   const B = [mailCard(inner, { bg: MAILC.amberBg, border: '#fde68a', edge: MAILC.amber })];
   if (base) B.push(mailCard(mailBtn(base, 'Answer them', MAILC.ink)));
   return { subject, text, html: mailShell(rows.map((e) => e.name || e.phone).join(', '), B.join('')) };
@@ -506,7 +506,7 @@ function checkinMail(rows, cfg, now) {
   const text = `Nobody's heard back yet:\n\n${rows.map((e, i) => `${i + 1}. ${pushWho(e)} · ${ago(e)}: "${String(e.lastBody || '').slice(0, 70)}"`).join('\n')}` +
     `\n\nLongest wait first.${base ? ` Answer them: ${base}/?waiting=1` : ''}\n\n${why}`;
   const inner = mailLabel(rows.length === 1 ? 'Still waiting' : `${rows.length} still waiting`, MAILC.amberInk) +
-    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${htmlEsc(pushWho(e))}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(ago(e))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
+    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${base ? `<a href="${htmlEsc(`${base}/voice?c=${encodeURIComponent(e.phone)}`)}" style="color:${MAILC.ink};">${htmlEsc(pushWho(e))}</a>` : htmlEsc(pushWho(e))}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(ago(e))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
   const B = [mailCard(inner, { bg: MAILC.amberBg, border: '#fde68a', edge: MAILC.amber })];
   if (base) B.push(mailCard(mailBtn(`${base}/?waiting=1`, 'Answer them', MAILC.ink)));
   B.push(`<div style="font:400 12px/1.6 ${MAILF};color:${MAILC.mute};padding:0 4px 8px;">${htmlEsc(why)}</div>`);
@@ -668,6 +668,7 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/rate')       return apiRate();
   if (request.method === 'GET'  && pathname === '/api/threads')    return apiThreads(url);
   if (request.method === 'GET'  && pathname === '/api/thread')     return apiThread(url);
+  if (request.method === 'GET'  && pathname === '/api/search-texts') return apiSearchTexts(url);
   if (request.method === 'POST' && pathname === '/api/send')       return apiSend(request);
   if (request.method === 'POST' && pathname === '/api/meta')       return apiMeta(request);
   if (request.method === 'POST' && pathname === '/api/schedule')   return apiSchedule(request);
@@ -3713,8 +3714,11 @@ function assistAlertHtml(cfg, o) {
   const B = [];
   B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;margin:0 0 10px;">${htmlEsc(ASSIST_CUT)}</div>`);
   if (note) {
+    // Only the practice customer gets the practice label. A real one's alert
+    // carries a note too ("saved their name", "you'd archived this chat"), and
+    // for a while those went out headed "not a real customer".
     B.push(mailCard(
-      mailLabel('Practice — not a real customer', MAILC.purple) +
+      mailLabel(isPracticePhone(phone) ? 'Practice — not a real customer' : 'Good to know', MAILC.purple) +
       `<div style="font:400 14px/1.5 ${MAILF};color:${MAILC.ink};">${mailLines(note)}</div>`,
       { bg: MAILC.purpleBg, border: '#ddd6fe', edge: MAILC.purple }));
   }
@@ -3796,7 +3800,9 @@ function assistAlertHtml(cfg, o) {
   }
   const base = publicBase();
   let footInner = '';
-  if (base) footInner += mailBtn(base, 'Open the dashboard', MAILC.ink) + `<div style="height:14px;line-height:14px;">&nbsp;</div>`;
+  // Straight to this person's chat. It used to open the front page, which left
+  // him looking for the text he had just been told about.
+  if (base) footInner += mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.ink) + `<div style="height:14px;line-height:14px;">&nbsp;</div>`;
   if (tips.length) {
     footInner += tips.map((t) => `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin:0 0 8px;">${t}</div>`).join('');
   }
@@ -4161,7 +4167,7 @@ async function assistReceipt(thread, r) {
   B.push(chat || mailCard(`<div style="font:400 15px/1.6 ${MAILF};color:${MAILC.ink};">&ldquo;${mailLines(r.body)}&rdquo;</div>`));
   B.push(mailCard(`<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};">${mailLines(ok ? 'Reply to this email to text them again — same as before.' : `Reason: ${r.err || 'unknown'}\n\nReply with what you want to say and I'll try again, or give them a call.`)}</div>`));
   const base = publicBase();
-  if (base) B.push(mailBtn(base, 'Open the conversation', MAILC.ink));
+  if (base) B.push(mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.ink));
   B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;padding:8px 4px;">[ref:${htmlEsc(phone)}]</div>`);
 
   // notifyMikey, not sendEmail: it prefers email but falls back to a text, so a
@@ -5316,6 +5322,31 @@ async function apiThread(url) {
   return json({ ok: true, thread: filedThread(thread, await loadIndex(), await loadConfig(), Date.now()) });
 }
 
+// GET /api/search-texts: everything that was said, trimmed to what a search
+// needs, so the texting screen can look through all of it as he types. Google
+// Voice searches the words in every conversation, archived ones too. This page
+// only looked at names and each chat's newest text, and nine in ten of his chats
+// are archived, so "who was it with the moldy Subaru" had no answer.
+//
+// Asked for when he starts a search, not once per letter: it reads every
+// conversation, which is nothing a few times a day and a lot per keystroke. It
+// comes in pages (`next` is where the following one starts), newest chats first,
+// so one request never has to read more than SEARCH_PAGE of them.
+const SEARCH_PAGE = 120;
+async function apiSearchTexts(url) {
+  const from = Math.max(0, parseInt((url && url.searchParams.get('from')) || '0', 10) || 0);
+  const index = (await loadIndex()).slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
+  const phones = index.slice(from, from + SEARCH_PAGE).map((e) => e.phone).filter(Boolean);
+  const chats = [];
+  for (const t of await batchLoadThreads(phones)) {
+    const said = (t.messages || [])
+      .filter((m) => m && m.kind !== 'reaction' && (m.transcript || m.body))
+      .map((m) => [m.ts || 0, m.dir === 'in' ? 0 : 1, String(m.transcript || m.body).slice(0, 700)]);
+    if (said.length) chats.push([t.phone, said]);
+  }
+  return json({ ok: true, at: Date.now(), chats, next: from + SEARCH_PAGE < index.length ? from + SEARCH_PAGE : null });
+}
+
 // An open conversation says the same as its row in the list: filed means the
 // conversation screen offers "Restore", not "Archive". A copy, for the same
 // reason as filedView.
@@ -5356,11 +5387,22 @@ async function apiSend(request) {
   const media = await resolveOutMedia(data.media);
   if (data.media && data.media.length && !media.length) return json({ ok: false, error: 'photo_missing' }, 422);
   if (!body && !media.length) return json({ ok: false, error: 'empty_message' }, 422);
+  // "Try again" after the signal dropped. His phone can't tell "it never got
+  // there" from "it went out and the answer got lost", and guessing wrong texts
+  // a customer twice. So a text from /voice carries an id of its own, and one
+  // that's already in the conversation is answered with what happened the first
+  // time instead of being sent again.
+  const cid = String(data.cid || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (cid) {
+    const sofar = await loadThread(phone);
+    if ((sofar.messages || []).slice(-30).some((m) => m.cid === cid)) return json({ ok: true, thread: sofar, already: true });
+  }
   // In team mode the sender's name rides along so the reply is attributed in the
   // thread ("— Alex"). Solo sends leave it blank and look exactly as before.
   const by = String(data.by || '').trim().slice(0, 40);
   const msg = { dir: 'out', body, ts: Date.now(), kind: 'manual' };
   if (by) msg.by = by;
+  if (cid) msg.cid = cid;
   if (media.length) msg.media = media;
   let r;
   try {
@@ -5371,7 +5413,17 @@ async function apiSend(request) {
   }
   msg.status = 'sent';
   if (r && r.sid) msg.sid = r.sid;
-  const thread = await appendMessage(phone, msg);
+  let thread;
+  // Answering from /voice reads the chat too, in this one save. It used to be a
+  // second request a moment later, and that one could load the conversation
+  // before the next text landed and then save over it.
+  try { thread = await appendMessage(phone, msg, { read: !!cid }); }
+  catch (err) {
+    // The text is already on its way to them. "Not sent" here would have him
+    // send it a second time, so the page is told the truth: sent, not saved.
+    if (cid) return json({ ok: true, unsaved: true });
+    throw err;
+  }
   // "Learns from your edits": if this send started from an AI draft/suggestion the
   // owner then tweaked, remember the before→after so future drafts sound more like him.
   const aiOriginal = (data.aiOriginal || '').trim();
@@ -5391,10 +5443,15 @@ async function apiSend(request) {
   else if (body && voiceUsable(msg)) { try { await recordVoiceSample(body, 'sent', askedBefore(thread, msg.ts)); } catch { /* non-fatal */ } }
   // Two readings of the text he just sent: "see you Saturday at 10" is a job, and
   // "I'll get back to you Monday" is a promise that becomes a reminder with a
-  // calendar invite. Both are best-effort, both gate on a free regex before any
-  // AI call, and they touch different KV docs — so they run side by side rather
-  // than making him wait through two round trips before his message is confirmed.
-  await Promise.all([maybeDetectJob(phone), maybePromise(phone)]);
+  // calendar invite. Both are best-effort and both gate on a free regex before
+  // any AI call.
+  //
+  // The promise one runs after the answer goes back: an AI reading can take
+  // seconds, and "Sending…" should end when the text is sent, not when the app
+  // has finished thinking about it. The job one is waited for, because it saves
+  // the conversation it loaded, and his next text could land in between.
+  background(maybePromise(phone));
+  await maybeDetectJob(phone);
   return json({ ok: true, thread });
 }
 
@@ -5412,7 +5469,7 @@ async function apiRequestDate(request) {
   const name = thread.name || phone;
   const lastIn = (thread.messages || []).filter((m) => m.dir === 'in').slice(-1)[0];
   const lastBody = lastIn ? String(lastIn.body || '').slice(0, 240) : '';
-  const link = `${publicBase()}/?c=${encodeURIComponent(phone)}`;
+  const link = `${publicBase()}/voice?c=${encodeURIComponent(phone)}`;
   const subject = `📅 Date needed for ${name}`;
   const body =
     `${who ? who + ' is texting for you and ' : ''}${name} is ready to book and needs one of your open dates.\n\n` +
@@ -14656,6 +14713,7 @@ async function appendMessage(phone, message, opts = {}) {
   // with it any question we were holding the draft for: he just answered it the
   // long way round.
   if (message.dir === 'out') { thread.suggested = null; thread.needsYou = null; thread.needsYouAnswers = null; }
+  if (message.dir === 'out' && opts.read) thread.unread = 0;
   if (message.dir === 'out') noteCustLinks(thread, message.body);
   await saveThread(thread);
   await updateIndexEntry(thread);
@@ -18142,24 +18200,51 @@ function buildStyleFrom(bodies) {
   };
 }
 
+// The quick lines over an empty text box on /voice. They used to be the first
+// WORD he starts with ("Hey", "Great", "I"), which saves no typing at all. What
+// does is a whole line he sends over and over: "Be there in 10.", "Can I get the
+// address?". So: the opening sentence of every text he typed himself, two words
+// or more, kept once he's sent it to three different people. Which of them fit
+// the chat he's in is the page's call (openersFor in voice.html).
+const OPENER_PEOPLE = 3, OPENER_CHATS = 150;
+function buildOpeners(threads) {
+  const seen = new Map();
+  for (const t of threads) {
+    for (const m of ((t && t.messages) || [])) {
+      if (!m || m.dir !== 'out' || m.kind !== 'manual' || m.by) continue;
+      const line = String(m.body || '').trim().split(/(?<=[.!?])\s+|\n/)[0].trim();
+      const words = line.split(/\s+/).length;
+      if (words < 2 || words > 8 || line.length > 44 || !/[.!?]$/.test(line) || /https?:|\d{3}|\$|\d:\d\d/.test(line)) continue;
+      if (/\bya\b/i.test(line)) continue;        // "you", never "ya" (Mikey, 2026-11-22)
+      const key = line.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const e = seen.get(key) || { who: new Set(), n: 0, as: new Map() };
+      e.who.add(t.phone); e.n++; e.as.set(line, (e.as.get(line) || 0) + 1);
+      seen.set(key, e);
+    }
+  }
+  return [...seen.values()].filter((e) => e.who.size >= OPENER_PEOPLE)
+    .sort((a, b) => b.who.size - a.who.size || b.n - a.n).slice(0, 14)
+    .map((e) => [...e.as.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+}
+
 async function rebuildStyleModel() {
   const voice = await loadVoice();
   const bodies = [];
   if (voice) {
     for (const b of VOICE_BUCKETS) for (const x of (voice.buckets[b] || [])) if (x && x.t) bodies.push(String(x.t));
   }
+  const index = await loadIndex();
+  const recent = await batchLoadThreads(index.slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0))
+    .slice(0, OPENER_CHATS).map((e) => e.phone).filter(Boolean));
   // Nothing trained yet (a fresh install, or before the first voice build) — fall
   // back to reading his sent messages straight off the recent threads, so the
   // keyboard still knows him on day one.
   if (bodies.length < 20) {
-    const index = await loadIndex();
-    const phones = index.slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0))
-      .slice(0, 60).map((e) => e.phone).filter(Boolean);
-    for (const t of await batchLoadThreads(phones)) {
+    for (const t of recent.slice(0, 60)) {
       for (const m of (t.messages || [])) if (voiceUsable(m)) bodies.push(String(m.body));
     }
   }
-  return buildStyleFrom(bodies);
+  return Object.assign(buildStyleFrom(bodies), { openers: buildOpeners(recent) });
 }
 
 async function loadStyleModel(force) {
@@ -18167,7 +18252,8 @@ async function loadStyleModel(force) {
   if (!force && STYLE_CACHE && now - (STYLE_CACHE.builtAt || 0) < STYLE_TTL) return STYLE_CACHE;
   if (!force) {
     const cached = await kv().get(STYLE_KEY, { type: 'json' }).catch(() => null);
-    if (cached && now - (cached.builtAt || 0) < STYLE_TTL) { STYLE_CACHE = cached; return cached; }
+    // `openers` came in later: a model saved before then is rebuilt once.
+    if (cached && cached.openers && now - (cached.builtAt || 0) < STYLE_TTL) { STYLE_CACHE = cached; return cached; }
   }
   const model = await rebuildStyleModel();
   await kv().put(STYLE_KEY, JSON.stringify(model));
@@ -20199,7 +20285,7 @@ async function apiHelperAsk(request) {
   const body =
     `${who} is texting ${name} and needs your call:\n\n"${question}"\n\n` +
     (lastIn ? `${name}'s last text:\n"${String(lastIn.body || '').slice(0, 240)}"\n\n` : '') +
-    `Tap Answer at the top of the conversation. ${who} sees it right there, and the customer never does:\n${publicBase()}/?c=${encodeURIComponent(phone)}`;
+    `Tap Answer at the top of the conversation. ${who} sees it right there, and the customer never does:\n${publicBase()}/?classic=1&c=${encodeURIComponent(phone)}`;
   const sent = await notifyMikey(subject, body);
   thread.helperAsk = { at: Date.now(), by: who, question };
   await saveThread(thread);
@@ -21629,7 +21715,7 @@ function bkGcalEvent(bk) {
       `Phone: ${bk.phone}`,
       bk.notes ? `Notes: ${bk.notes}` : '',
       bk.status === 'pending' ? 'Not confirmed yet: Dashboard → Bookings to confirm it.' : '',
-      base ? `${base}/?c=${bk.phone}` : '',
+      base ? `${base}/voice?c=${bk.phone}` : '',
     ].filter(Boolean).join('\n'),
     popups: GCAL_POPUPS,
   };
@@ -22090,7 +22176,7 @@ function dayJobGcalEvent(job, date) {
       job.maybe ? `Not confirmed. A day was talked about and this holds it so the website can't sell it. Once they say yes it turns into a normal job.` : '',
       job.tentative ? `They never gave a time, so ${bkFmt12(slot)} is a placeholder. Text them to pin it down.` : '',
       job.fromEvidence ? `From the texts: "${job.fromEvidence}"` : '',
-      base && job.phone ? `${base}/?c=${job.phone}` : '',
+      base && job.phone ? `${base}/voice?c=${job.phone}` : '',
     ].filter(Boolean).join('\n'),
     popups: GCAL_POPUPS,
   };
@@ -23687,13 +23773,13 @@ function pushHeadline(index, cfg, now) {
   if (fresh.length && !checkingIn) {
     const t = fresh[0];
     const more = badge > 1 ? ` (${badge} waiting on you)` : '';
-    return { title: `New text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/?c=' + encodeURIComponent(t.phone), badge };
+    return { title: `New text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/voice?c=' + encodeURIComponent(t.phone), badge };
   }
   if (waiting.length) {
     const since = (t) => humanAgo(now - (t.waitSince || t.lastTs || now));
     if (waiting.length === 1) {
       const t = waiting[0];
-      return { title: `⏳ ${pushWho(t)} is waiting on you (${since(t)})`, body: t.lastBody || 'Sent you a message.', url: '/?c=' + encodeURIComponent(t.phone), badge };
+      return { title: `⏳ ${pushWho(t)} is waiting on you (${since(t)})`, body: t.lastBody || 'Sent you a message.', url: '/voice?c=' + encodeURIComponent(t.phone), badge };
     }
     const names = waiting.slice(0, 4).map((t) => `${pushWho(t, true)} ${since(t)}`).join(' · ') +
       (waiting.length > 4 ? ` · +${waiting.length - 4} more` : '');
@@ -23703,7 +23789,7 @@ function pushHeadline(index, cfg, now) {
   if (unread.length) {
     const t = unread[0];
     const more = unread.length > 1 ? ` (+${unread.length - 1} more unread)` : '';
-    return { title: `Unread text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/?c=' + encodeURIComponent(t.phone), badge };
+    return { title: `Unread text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/voice?c=' + encodeURIComponent(t.phone), badge };
   }
   const due = listed.filter((t) => t.followupDue).length;
   if (due) return { title: 'Follow-ups ready', body: `${due} customer${due > 1 ? 's are' : ' is'} due for a nudge.`, url: '/', badge };
@@ -29786,7 +29872,7 @@ function promIcs(rec) {
   const desc = [
     rec.what ? `You owe them: ${rec.what}` : '',
     rec.quote ? `You said: "${rec.quote}"` : '',
-    base ? `Open the conversation: ${base}/?c=${rec.phone}` : '',
+    base ? `Open the conversation: ${base}/voice?c=${rec.phone}` : '',
   ].filter(Boolean).join('\n');
   return [
     'BEGIN:VCALENDAR',
@@ -29821,7 +29907,7 @@ function promGcalUrl(rec) {
     details: [
       rec.what ? `You owe them: ${rec.what}` : '',
       rec.quote ? `You said: "${rec.quote}"` : '',
-      base ? `${base}/?c=${rec.phone}` : '',
+      base ? `${base}/voice?c=${rec.phone}` : '',
     ].filter(Boolean).join('\n'),
   });
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
@@ -30039,7 +30125,7 @@ function promMadeEmail(rec, cfg) {
     (rec.what ? `So you owe them: ${rec.what}\n\n` : '') +
     (rec.stakes ? promStakesText(rec.stakes) : '') +
     `⏰ I'll remind you ${when}, and there's a calendar invite attached so it's in your calendar too.\n\n` +
-    (base ? `Open the conversation: ${base}/?c=${rec.phone}\n` : '') +
+    (base ? `Open the conversation: ${base}/voice?c=${rec.phone}\n` : '') +
     `Nothing was sent to them — this is just for you.`;
   const B = [];
   B.push(mailCard(
@@ -30053,7 +30139,7 @@ function promMadeEmail(rec, cfg) {
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:10px;">Not on Google? The <b>.ics</b> attached to this email adds it to any calendar.</div>`;
   B.push(mailCard(plan, { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   if (rec.stakes) B.push(promStakesHtml(rec.stakes));
-  if (base) B.push(mailCard(mailBtn(`${base}/?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Nothing was sent to ${htmlEsc(rec.name || rec.phone)} — this one is just for you.</div>`));
   return { text, html: mailShell(rec.quote, B.join('')) };
 }
@@ -30070,7 +30156,7 @@ function promDueEmail(rec, cfg) {
     `You said this to ${rec.name || rec.phone} ${ago} ago:\n"${rec.quote}"\n\n` +
     (rec.what ? `You owe them: ${rec.what}\n\n` : '') +
     (st ? promStakesText(st) : '') +
-    (base ? `Open the conversation and answer them: ${base}/?c=${rec.phone}\n` : '');
+    (base ? `Open the conversation and answer them: ${base}/voice?c=${rec.phone}\n` : '');
   const B = [];
   B.push(mailCard(
     mailLabel(`You promised ${rec.name || rec.phone} — ${ago} ago${nth}`, MAILC.amberInk) + mailShout(rec.quote),
@@ -30081,7 +30167,7 @@ function promDueEmail(rec, cfg) {
       { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   }
   if (st) B.push(promStakesHtml(st));
-  if (base) B.push(mailCard(mailBtn(`${base}/?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Nothing was sent to ${htmlEsc(rec.name || rec.phone)} — this one is just for you.</div>`));
   // The preheader is the grey line beside the subject in the inbox. Their words
   // there mean he often knows what to do without opening anything.
@@ -30317,7 +30403,7 @@ async function promNotifyScan(recs, cfg) {
       (r.what ? `<div style="font:600 15px/1.5 ${MAILF};color:${MAILC.mute};margin-top:10px;">You owe them: ${htmlEsc(r.what)}</div>` : '') +
       `<div style="height:14px;line-height:14px;">&nbsp;</div>` +
       mailBtn(promGcalUrl(r), '📅  Add to Google Calendar', MAILC.blue) +
-      (base ? `<div style="height:8px;line-height:8px;">&nbsp;</div>` + mailBtn(`${base}/?c=${r.phone}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) : ''),
+      (base ? `<div style="height:8px;line-height:8px;">&nbsp;</div>` + mailBtn(`${base}/voice?c=${r.phone}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) : ''),
       { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   }
   await notifyMikey(`📌 ${recs.length} promise${recs.length === 1 ? '' : 's'} you haven't kept yet`, {

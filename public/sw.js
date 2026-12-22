@@ -3,30 +3,91 @@
  * app shell. API calls are always live (never cached). Also receives Web Push
  * so new texts, missed calls and the morning brief ring the phone instantly
  * instead of waiting for the next poll. */
-const CACHE = 'mkd-shell-v20';
+const CACHE = 'mkd-shell-v21';
 const SHELL = ['/', '/manifest.webmanifest', '/dash-icon.svg', '/dash-192.png', '/dash-512.png'];
 
+/* The texting screen, which is what the app icon opens now. It's kept as one set,
+ * page and scripts together, and opened from the phone's own copy, so it's on
+ * screen before the network answers and still opens with no signal. The page
+ * draws his saved conversations by itself (gv-saved-v1), then the live ones.
+ * A moment after each opening the set is checked against the live one; if anything
+ * changed, all of it is swapped and the page is told, and it reloads itself when
+ * that's safe (renew() in voice.html). So a new version shows on the same
+ * opening or the next one, never half of each. */
+const VOICE = 'mkd-voice-v1';
+const VOICE_FILES = ['/voice', '/app/app.js', '/app/mail.js', '/app/app.css'];
+const good = (r) => !!r && r.ok && r.type === 'basic' && !r.redirected;
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    await caches.open(CACHE).then((c) => c.addAll(SHELL));
+    // On its own, and allowed to fail: a hiccup here must not cost him the
+    // update (or the phone alerts) this worker also carries.
+    await fillVoice().catch(() => {});
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== VOICE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+// Fetches the set and stores it if it's whole and different. True only when it
+// replaced an older one: a first copy is what's already on his screen.
+async function fillVoice() {
+  const got = await Promise.all(VOICE_FILES.map((u) => fetch(u, { cache: 'no-cache' })));
+  if (!got.every(good)) return false;
+  const c = await caches.open(VOICE);
+  const now = await Promise.all(got.map((r) => r.clone().text()));
+  const had = await Promise.all(VOICE_FILES.map((u) => c.match(u).then((r) => (r ? r.text() : null))));
+  if (now.every((t, i) => t === had[i])) return false;
+  await Promise.all(VOICE_FILES.map((u, i) => c.put(u, got[i])));
+  return had.every((t) => t !== null);
+}
+
+let checking = null;
+function checkVoice() {
+  if (!checking) {
+    checking = (async () => {
+      // After the page's own requests, so this never slows the opening down.
+      await new Promise((r) => setTimeout(r, 2500));
+      if (!(await fillVoice())) return;
+      const open = await self.clients.matchAll({ type: 'window' });
+      open.filter((w) => new URL(w.url).pathname === '/voice').forEach((w) => w.postMessage({ type: 'voice-new' }));
+    })().catch(() => {}).then(() => { checking = null; });
+  }
+  return checking;
+}
+
+const kept = (name, key) => caches.open(name).then((c) => c.match(key));
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
   // Never cache the backend — texts/threads must always be live.
   if (url.pathname.startsWith('/api/') || url.pathname === '/submit' ||
       url.pathname === '/sms' || url.pathname === '/call' ||
       url.pathname.startsWith('/voicemail')) {
+    return;
+  }
+
+  if (req.mode === 'navigate' && url.pathname === '/voice') {
+    e.waitUntil(checkVoice());
+    e.respondWith(kept(VOICE, '/voice').then((r) => r || fetch(req)));
+    return;
+  }
+  // Its scripts, from the same set, but only when it's the texting screen asking.
+  // Schedule, Customers and the rest load app.js too: always live, next to their
+  // own live page.
+  if (VOICE_FILES.indexOf(url.pathname) > 0 && req.referrer && new URL(req.referrer).pathname === '/voice') {
+    e.respondWith(kept(VOICE, url.pathname).then((r) => r || fetch(req)));
     return;
   }
 
@@ -37,14 +98,18 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
-        .then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); return r; })
-        .catch(() => caches.match('/'))
+        .then((r) => {
+          // An error page used to be saved as the app, and opened next time offline.
+          if (good(r)) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
+          return r;
+        })
+        .catch(() => kept(CACHE, '/'))
     );
     return;
   }
 
   // Static assets (icons, etc.): cache-first.
-  e.respondWith(caches.match(req).then((c) => c || fetch(req)));
+  e.respondWith(kept(CACHE, req).then((c) => c || fetch(req)));
 });
 
 /* ---- Web Push -------------------------------------------------------------
