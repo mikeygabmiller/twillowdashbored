@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-22·job-closeout';
+const BUILD = '2026-12-22·job-closeout-2';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -19765,12 +19765,13 @@ function coJobsFor(o) {
       near.sort((a, b) => Math.abs(a.apptAt - (d.eta || d.fin.ts)) - Math.abs(b.apptAt - (d.eta || d.fin.ts)));
       if (near[0]) d.bks = [near[0]];
     }
-    // Same booking, second trip within the week: he went back to fix something.
-    // And a bare saved time right after a real job is that job's old time.
+    // A second trip within the week is either a touch-up or their other car, and
+    // the texts can't tell them apart. So he's asked, and nothing is logged. A
+    // bare saved time right after a real job is only that job's old time.
     const lately = past.filter((p) => p.state === 'closed').concat(out.filter((x) => x.verdict === 'done'))
       .filter((p) => p.day < d.day && Date.parse(d.day) - Date.parse(p.day) <= CO_TOUCHUP_MS);
-    if (!d.fin && lately.some((p) => (p.bookingIds || []).some((id) => d.bks.some((b) => b.id === id)))) continue;
-    if (!d.fin && !d.bks.length && !d.board && lately.length) continue;
+    const again = !d.fin && lately.length > 0 && ((!d.bks.length && !d.board) || lately.some((p) => (p.bookingIds || []).some((id) => d.bks.some((b) => b.id === id))));
+    if (again && !d.eta) continue;
     const bk = d.bks[0] || null;
     const service = (bk && bk.serviceName) || (d.board && d.board.service) || '';
     const dur = d.bks.reduce((n, b) => n + (Number(b.durationMin) || 0), 0) || (d.board && Number(d.board.durationMin)) || detGuessDuration(R, service || 'interior');
@@ -19786,7 +19787,8 @@ function coJobsFor(o) {
     } else if (d.eta) {
       j.how = 'eta'; j.endAt = d.eta + (d.etaMin + dur) * 60000;
       const off = msgs.some((m) => m.ts > d.eta && m.ts < d.eta + (d.etaMin + 60) * 60000 && coCalledOff(m.body));
-      j.verdict = now < j.endAt + CO_GRACE_MS ? 'wait' : off ? 'ask' : 'done';
+      j.verdict = now < j.endAt + CO_GRACE_MS ? 'wait' : off || again ? 'ask' : 'done';
+      if (again) j.why = 'you were just there a few days before, so it could be a touch-up or a second car';
       if (off) j.why = 'a text that day sounded like it was called off';
     } else {
       j.how = 'time'; j.endAt = d.sched + dur * 60000;

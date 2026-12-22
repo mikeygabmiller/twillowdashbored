@@ -191,7 +191,8 @@ ok('first run ever only draws the line', (await run('18:00')) === 0 && !mails.le
 await setup({ messages: [msg(T('15:00'), 'out', 'Finished up with the truck.')], bookings: [BK()], cfg: { closeOut: false } });
 ok('switched off means off', (await run('18:00')) === 0);
 await setup({ messages: [msg(T('12:55'), 'out', 'Be there in 5 min'), msg(T('15:00'), 'out', 'Ready for you!'), msg(T('07:10', '2027-01-15'), 'out', 'Good morning, ETA is 7:10.')], bookings: [BK()] });
-await run('18:00'); ok('a touch-up two days later is not a new job', (await run('18:00', '2027-01-15')) === 0 && (await month()).length === 1);
+await run('18:00'); ok('back two days later: asked, never logged on its own', (await run('18:00', '2027-01-15')) === 1 && /touch-up or a second car/.test(mails[1].text) && (await month()).length === 1);
+said = await reply('NO'); ok('NO leaves the first job alone', (await bk1()).status === 'done' && (await month()).length === 1, said);
 
 section('Three months on');
 await setup({ messages: [msg(T('15:00'), 'out', 'Finished up with the Jeep.')], bookings: [BK()] });
