@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-11·email-tab-3';
+const BUILD = '2026-12-22·job-closeout';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -364,7 +364,7 @@ function waitNudgeMail(e, thread, cfg, now) {
   // Text first: it's the SMS fallback and what a reply is parsed against, so the
   // cut marker and ref follow the same rules as the first alert.
   const T = [`${who} texted ${waited} ago and hasn't heard back:\n"${p.msg}"`];
-  if (p.draft) T.push(`✍️  HERE'S WHAT I'D SEND BACK\n   "${p.draft}"\n   Reply YES and it goes out as written.`);
+  if (p.draft) T.push(`✍️  HERE'S WHAT I'D SEND BACK\n   "${p.draft}"\n   Reply SEND and it goes out as written.`);
   if (p.choices.length) T.push(`❓ ${p.question || 'Pick one and I\'ll write it up'}\n   Reply "write: " plus your answer: ${p.choices.join(' · ')}`);
   T.push(`⏱  NO TIME TO THINK IT THROUGH?\n   Reply "send: ${WAIT_STALL_TEXT}" and they'll know you've seen it.`);
   let text = T.join('\n\n');
@@ -379,7 +379,7 @@ function waitNudgeMail(e, thread, cfg, now) {
     let inner = mailLabel("Here's what I'd send back", MAILC.greenInk) +
       `<div style="font:600 17px/1.5 ${MAILF};color:${MAILC.ink};background:${MAILC.card};border:1px solid #bbf7d0;border-radius:12px;padding:14px;">${mailLines(p.draft)}</div>`;
     inner += byEmail
-      ? `<div style="height:14px;line-height:14px;">&nbsp;</div>` + mailBtn(assistMailto('YES', phone), '✅  Send it', MAILC.green)
+      ? `<div style="height:14px;line-height:14px;">&nbsp;</div>` + mailBtn(assistMailto('SEND', phone), '✅  Send it', MAILC.green)
       : `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Open the dashboard to send it.</div>`;
     B.push(mailCard(inner, { bg: MAILC.greenBg, border: '#bbf7d0', edge: MAILC.green }));
   }
@@ -3020,7 +3020,7 @@ async function apiChannelsPost(request) {
 const ASSIST_HELP =
   'Answer a customer from your phone:\n' +
   '• Just type what you want to say. It goes out in your words — I only fix spelling and punctuation.\n' +
-  '• "yes" sends the reply I wrote out for you in the alert. "no" drops it.\n' +
+  '• "send" sends the reply I wrote out for you in the alert. "no" drops it.\n' +
   '• "@ruth on my way" to pick who.\n' +
   '• "send: ..." for your exact keystrokes, typos and all.\n' +
   '• "write: 375, thursday works" if you\'d rather give me the facts and have me word it.\n' +
@@ -3062,12 +3062,24 @@ function assistPickTarget(index, token) {
   return null;
 }
 
-// A bare yes or no answering the reply we wrote out in the alert. Kept tight on
-// purpose: anything with more in it is him telling us what to say instead, and
-// should go through the normal path rather than firing off a draft.
-const ASSIST_YES = /^(y|ya|yes+|yep|yeah|yup|ok|okay|k|sure|send|send it|send that|do it|go|go ahead|perfect|sounds good|looks good|that works|👍|👌|✅)[\s.!]*$/i;
+// A bare SEND or NO answering the reply we wrote out in the alert. SEND is the
+// only word that puts the AI's draft in front of a customer (Mikey, 2026-12-02:
+// "make the only way to send it the word send"). Not "yes", not "send it": "yes"
+// is also a real answer he texts customers, and one word is easy to remember.
+// Everything else is his own answer and goes to the customer as typed.
+//
+// It used to also take "sounds good", "ok", "perfect", "sure", "yep", 👍 and the
+// like as a YES. Those are exactly what he texts customers, so on 2026-12-02 a
+// customer wrote "I'll be in a meeting, Joel will have my keys", he replied to
+// the alert "sounds good" meaning those two words, and the AI draft went out
+// instead, with a plan in it nobody had made ("Joel can meet me and I'll let him
+// know once I'm done"). The alert promises "type your own answer and that goes
+// to them"; a casual word swapping in a sentence he never read breaks that.
+const ASSIST_YES = /^send[\s.!]*$/i;
 const ASSIST_CANCEL = /^(cancel|cancel it|cancel that|undo|nvm|nevermind|never mind|stop that|wait)[\s.!]*$/i;
-const ASSIST_NO = /^(n|no+|nope|nah|don'?t|don'?t send|do not send|no thanks|skip|skip it|scrap it|scrap that|delete|toss it|👎)[\s.!]*$/i;
+// Same rule the other way: "nope" or "no thanks" can be his answer to a customer,
+// so only the plain NO from the alert, or an unmistakable "don't send it", drops.
+const ASSIST_NO = /^(n|no|don'?t send|don'?t send it|do not send|skip it|scrap it|scrap that|toss it|👎)[\s.!]*$/i;
 
 // Which draft is he answering? An email reply is threaded to one customer's
 // alert, so it names itself. A text from his cell means the newest one still
@@ -3130,7 +3142,7 @@ async function assistAnswerDraft(yes, { index, cfg, reply, channel, forcedPhone 
   if (yes) {
     const stale = assistDraftStale(thread);
     if (stale) {
-      await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a YES for ${who} was held back — the conversation had moved on` });
+      await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a SEND for ${who} was held back — the conversation had moved on` });
       await reply(stale);
       return;
     }
@@ -3509,7 +3521,7 @@ async function runAssist({ text, cfg, reply, channel, forcedPhone }) {
       await assistHealthMark({ skippedAt: Date.now(), skippedWhy: `a reply to ${assistWho(target)} was held — ${drift}` });
       await reply(
         `I stopped short of sending this one, because ${drift}:\n"${out}"\n\n` +
-        `Nothing went to ${assistWho(target)}. Reply YES and it goes out exactly as written, or tell me the right wording and I'll redo it.`,
+        `Nothing went to ${assistWho(target)}. Reply SEND and it goes out exactly as written, or tell me the right wording and I'll redo it.`,
       );
       return;
     }
@@ -3738,12 +3750,12 @@ function assistAlertHtml(cfg, o) {
       `<div style="font:600 17px/1.5 ${MAILF};color:${MAILC.ink};background:${MAILC.card};border:1px solid #bbf7d0;border-radius:12px;padding:14px;">${mailLines(offer)}</div>`;
     if (byEmail && assistMailto('')) {
       inner += `<div style="height:14px;line-height:14px;">&nbsp;</div>` +
-        mailBtn(assistMailto('YES', phone), '✅  Send it', MAILC.green) +
+        mailBtn(assistMailto('SEND', phone), '✅  Send it', MAILC.green) +
         `<div style="height:8px;line-height:8px;">&nbsp;</div>` +
         mailBtn(assistMailto('NO', phone), '✋  No — drop it', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) +
-        `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Buttons not working? Just hit <b>Reply</b> and type <b>YES</b> or <b>NO</b>.</div>`;
+        `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Buttons not working? Just hit <b>Reply</b> and type <b>SEND</b> or <b>NO</b>.</div>`;
     } else {
-      inner += `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Reply <b>YES</b> and it goes out as written. Reply <b>NO</b> and I'll drop it.</div>`;
+      inner += `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Reply <b>SEND</b> and it goes out as written. Reply <b>NO</b> and I'll drop it.</div>`;
     }
     B.push(mailCard(inner, { bg: MAILC.greenBg, border: '#bbf7d0', edge: MAILC.green }));
   }
@@ -3780,7 +3792,7 @@ function assistAlertHtml(cfg, o) {
   const tips = [];
   if (quickOk && byEmail) {
     tips.push(offer
-      ? `Hit <b>Reply</b>: <b>YES</b> sends it, <b>NO</b> drops it — or just type your own answer and <b>that</b> goes to them, in your words. Free — no text message used.`
+      ? `Hit <b>Reply</b>: <b>SEND</b> sends it, <b>NO</b> drops it — or just type your own answer and <b>that</b> goes to them, in your words. Free — no text message used.`
       : `Hit <b>Reply</b> and type your answer. It goes to ${htmlEsc(who)} <b>in your words</b> — I only fix spelling and punctuation. Free — no text message used.`);
   }
   if (quickOk && cfg.assistSms !== false) {
@@ -3827,12 +3839,12 @@ function assistAlertBody(cfg, opts) {
   const offer = quickOk && draft ? String(draft).trim() : '';
   const block = assistAskBlock(ask, !!offer);
   const draftBlock = offer
-    ? `\n✍️  HERE'S WHAT I'D SEND BACK\n   "${offer}"\n\n   Reply YES and it goes out as written. Reply NO and I'll drop it.\n`
+    ? `\n✍️  HERE'S WHAT I'D SEND BACK\n   "${offer}"\n\n   Reply SEND and it goes out as written. Reply NO and I'll drop it.\n`
     : '';
   const foot = [];
   if (quickOk && byEmail) {
     foot.push(offer
-      ? `💡 Hit REPLY: YES sends it, NO drops it — or just type your own answer and that goes to them, in your words. Free — no text message used.`
+      ? `💡 Hit REPLY: SEND sends it, NO drops it — or just type your own answer and that goes to them, in your words. Free — no text message used.`
       : `💡 Hit REPLY and type your answer. It goes to ${who} in your words — I only fix spelling and punctuation. Free — no text message used.`);
   }
   if (quickOk && cfg.assistSms !== false) {
