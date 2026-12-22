@@ -97,6 +97,29 @@ Before recommending or ordering a coating, read `docs/CERAMIC-COATING.md`. It ho
 what Mikey uses (CarPro CQuartz UK 3.0, DLUX, FlyBy Forte), why, and what was
 turned down. A chat once switched him to another brand without knowing the reasons.
 
+## The job close-out (a finished job files itself)
+
+Mikey, 2026-12-22: he never taps "done", so finished jobs left no money, review
+ask or rebook behind. `THE JOB CLOSE-OUT` in `src/index.js`, held by
+`test/closeout.test.js`. 6 to 8:30 PM Pacific (and 9 AM for a late one) it reads
+the day's texts and closes each job: booking done, chat Won, price logged as
+owed, and one email with a drafted review text.
+
+- **What closes a job:** his finish text; else an "on my way" text plus the time
+  the job takes; else the agreed time passing (his ask). An "on my way" text
+  beats the booking's date, because days get moved by text and the booking never
+  hears. If the texts talk about another day, it stays open and he's asked once.
+- **He answers by replying:** SEND, SKIP, PAID, a price, YES, NO, MOVED, UNDO.
+  Any other words are refused and **never reach the customer** (`coReply` runs
+  before `runAssist`). `send: ...` sends his own words.
+- **Nothing texts a customer until he replies SEND.** The review draft is offered
+  for every job, happy or not (Google's rule), once per customer. The rebook
+  draft comes at `rebookDays` or their plan's interval, two a day at most.
+- `closeout:v1` holds the jobs and what UNDO needs. Its `start` is the day it
+  shipped: older jobs are his to look over. `GET /api/closeout?preview=1&since=`
+  lists what it would close and writes nothing; `POST /api/closeout` files only
+  the ones **he has said yes to**. Off switch: `closeOut: false` in `/api/config`.
+
 ## Texts that go to customers
 
 **Never send an SMS/text to a customer without first showing Mikey the exact
