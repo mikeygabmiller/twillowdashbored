@@ -68,6 +68,10 @@ async function open(viewport, path = '/voice') {
   const ctx = await browser.newContext({ viewport });
   const page = await ctx.newPage();
   const errs = [], posted = [], got = [];
+  // The conversations as the server holds them. A text he sends is saved, with the
+  // page's own id for it, and answers the draft that was waiting, as apiSend does.
+  const box = JSON.parse(JSON.stringify([THREAD, DRAFTED, ASKING]));
+  const held = (ph) => box.find((t) => t.phone === ph) || (box.push({ phone: ph, messages: [] }), box[box.length - 1]);
   page.on('pageerror', (e) => errs.push('PAGEERROR: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|fonts\.g|sw\.js|rec\.mp3|api\/media/.test(m.text())) errs.push('CONSOLE: ' + m.text()); });
   await page.route('**/*', async (route) => {
@@ -83,7 +87,8 @@ async function open(viewport, path = '/voice') {
     if (p === '/app/mail.js') return route.fulfill({ status: 200, contentType: 'application/javascript', body: read('app/mail.js') });
     if (p === '/app/app.css') return route.fulfill({ status: 200, contentType: 'text/css', body: read('app/app.css') });
     if (p === '/api/threads') return json({ ok: true, threads: ROWS });
-    if (p === '/api/thread') { const ph = u.searchParams.get('phone'); return json({ ok: true, thread: [THREAD, DRAFTED, ASKING].find((t) => t.phone === ph) || { phone: ph, messages: [] } }); }
+    if (p === '/api/thread') { const ph = u.searchParams.get('phone'); return json({ ok: true, thread: held(ph) }); }
+    if (p === '/api/search-texts') return json({ ok: true, chats: box.map((t) => [t.phone, t.messages.filter((m) => m.body).map((m) => [m.ts, m.dir === 'out' ? 1 : 0, m.transcript || m.body])]), next: null });
     if (p === '/api/bookings') return json({ ok: true, bookings: BOOKINGS });
     if (p === '/api/ai/answer') return json({ ok: true, thread: Object.assign({}, ASKING, { needsYou: null, suggested: { text: 'For your Tahoe it would be $409.', ts: Date.now(), by: 'claude' } }) });
     if (p === '/api/calls') return json({ ok: true, calls: CALLS, seenTs: now - 4 * H });
@@ -92,7 +97,7 @@ async function open(viewport, path = '/voice') {
     if (p === '/api/schedule') { const b = JSON.parse(req.postData()); return json({ ok: true, thread: Object.assign({}, THREAD, { scheduled: THREAD.scheduled.concat([{ id: 's2', sendAt: b.sendAt, body: b.body }]) }) }); }
     if (p === '/api/unschedule') return json({ ok: true, thread: Object.assign({}, THREAD, { scheduled: [] }) });
     if (p === '/api/garage') return json({ ok: true, garage: { vehicles: [{ make: 'Toyota', model: 'RAV4' }] } });
-    if (p === '/api/send') return json({ ok: true, thread: Object.assign({}, THREAD, { messages: THREAD.messages.concat([{ dir: 'out', body: 'Yes, 1 PM works', ts: Date.now() }]) }) });
+    if (p === '/api/send') { const b = JSON.parse(req.postData()), t = held(b.phone); t.messages.push({ dir: 'out', kind: 'manual', body: b.body, ts: Date.now(), cid: b.cid }); t.suggested = t.needsYou = null; t.unread = 0; return json({ ok: true, thread: t }); }
     if (p.startsWith('/api/')) return json({ ok: true });
     return route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
   });
@@ -238,8 +243,11 @@ section('Laptop: the Voice layout');
   ok('typing a number opens a fresh chat with it', /\(425\) 555-0399/.test(await page.locator('#pane .gv-ph').innerText()));
   await page.locator('#q').fill('dana');
   await page.waitForTimeout(150);
-  const found = await page.locator('#list .gv-row').count();
+  // Like Voice's: the people it matches, then the texts that say it.
+  const found = await page.locator('#list .gv-row:not([data-hit])').count();
   ok('search narrows the list', found === 1, found);
+  const hits = await page.locator('#list .gv-row[data-hit]').evaluateAll((a) => a.map((b) => b.dataset.open));
+  ok('and finds the texts that say it', hits.length > 0 && hits.every((h) => h === '+14255550301'), hits);
   ok('no errors on the page', errs.length === 0, errs);
   await ctx.close();
 }
@@ -339,12 +347,6 @@ section('Laptop: a drafted reply waits in the box (2026-11-23)');
   ok('the server\'s draft is already in the message box', (await page.locator('#msg').inputValue()) === 'I can do Friday at 1. Does that work?');
   ok('one line says it is a draft, with an X', /Drafted for you/.test(await page.locator('#sug').innerText()) && await page.locator('#sugX').isVisible());
   ok('send is ready to go', !(await page.locator('#sendBtn').isDisabled()));
-  await page.locator('#msg').fill('I can do Friday at 1 if that works');
-  await page.locator('#sendBtn').click();
-  await page.waitForTimeout(300);
-  const sent = posted.find((x) => x.path === '/api/send');
-  ok('sending carries the original draft so it learns from the edit', sent && sent.body.aiOriginal === 'I can do Friday at 1. Does that work?' && sent.body.aiBy === 'claude' && sent.body.body === 'I can do Friday at 1 if that works', sent);
-
   await page.locator('[data-open="+14255550301"]').click();
   await page.waitForTimeout(300);
   await page.locator('[data-open="+14255550302"]').click();
@@ -363,6 +365,17 @@ section('Laptop: a drafted reply waits in the box (2026-11-23)');
   await page.waitForTimeout(200);
   ok('X empties the box and the line goes', (await page.locator('#msg').inputValue()) === '' && !(await page.locator('#sug').isVisible()));
   ok('X tells the server so it stays gone', posted.some((x) => x.path === '/api/meta' && x.body.clearSuggested === true && x.body.phone === '+14255550302'));
+
+  {
+    const b = await open({ width: 1280, height: 800 }, '/voice?c=%2B14255550302');
+    await b.page.locator('#msg').fill('I can do Friday at 1 if that works');
+    await b.page.locator('#sendBtn').click();
+    await b.page.waitForTimeout(300);
+    const sent = b.posted.find((x) => x.path === '/api/send');
+    ok('sending carries the original draft so it learns from the edit', sent && sent.body.aiOriginal === 'I can do Friday at 1. Does that work?' && sent.body.aiBy === 'claude' && sent.body.body === 'I can do Friday at 1 if that works', sent);
+    ok('once it is answered the draft is gone', (await b.page.locator('#msg').inputValue()) === '' && !(await b.page.locator('#sug').isVisible()));
+    await b.ctx.close();
+  }
 
   section('Laptop: conversation info (2026-11-23)');
   ok('an info button sits in the chat header', await page.locator('#paneInfo').isVisible());

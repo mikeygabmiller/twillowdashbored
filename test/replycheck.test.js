@@ -53,6 +53,7 @@ const ctx = {};
 // eslint-disable-next-line no-new-func
 new Function('ctx',
   liftConst('REACTION_RE') + '\n' +
+  liftConst('REACTION_BARE_RE') + '\n' +
   liftConst('CLOSER_WORDS') + '\n' +
   liftConst('FOLLOWUP') + '\n' +
   lift('normText') + lift('looksLikeQuestion') + lift('isClosingRemark') +
@@ -96,6 +97,7 @@ console.log('\n=== offline fallback: what reads as "conversation over" ===');
   ['Thank you!', true],
   ['👍', true],
   ['Liked "See you Saturday at 10"', true],
+  [' \u200B👍\u200B to “ See you Saturday at 10 ” ', true],     // Android's way of saying the same
   ['ok sounds good see you then', true],
   ['perfect, thank you so much!', true],
   ['thanks, what time?', false],

@@ -75,14 +75,14 @@ const NAMES = [
   'htmlEsc', 'mailLines', 'mailCard', 'mailLabel', 'mailShell', 'mailShout', 'mailBtn', 'emailAddr', 'normalizePhone',
   'mailChatWhen', 'mailChatMsgs', 'mailChatBody', 'mailChatHtml', 'mailChatText',
   'customerMailSubject', 'resendMessageId', 'customerMail', 'sendEmail', 'flushThreadDue',
-  'assistStripQuoted', 'unwrapEmail', 'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto',
+  'assistStripQuoted', 'unwrapEmail', 'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto', 'isPracticePhone',
 ];
 const ctx = {};
 // eslint-disable-next-line no-new-func
 new Function('ctx', 'S',
   'const {ENV,publicBase,kv,fetch,alertHtml,sendSms,saveThread,updateIndexEntry,ownerSay,notifyMikey,genId,voiceUsable,maybePromise,askedBefore,assistReceipt} = S;' +
   NAMES.map(lift).join('\n') + '\n' +
-  ['ASSIST_CUT', 'ASSIST_ATTRIB', 'MAILC', 'MAILF', 'ASSIST_YES', 'ASSIST_NO', 'ASSIST_CANCEL', 'MAIL_CHAT_TURNS', 'MAIL_THREAD_PREFIX'].map(liftConst).join('\n') + '\n' +
+  ['ASSIST_CUT', 'ASSIST_ATTRIB', 'MAILC', 'MAILF', 'ASSIST_YES', 'ASSIST_NO', 'ASSIST_CANCEL', 'MAIL_CHAT_TURNS', 'MAIL_THREAD_PREFIX', 'PRACTICE_PHONE'].map(liftConst).join('\n') + '\n' +
   'ctx.ASSIST_YES = ASSIST_YES; ctx.ASSIST_CANCEL = ASSIST_CANCEL; ctx.ASSIST_CUT = ASSIST_CUT;' +
   NAMES.map((n) => `ctx.${n} = ${n};`).join(''),
 )(ctx, S);

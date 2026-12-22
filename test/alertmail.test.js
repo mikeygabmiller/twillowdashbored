@@ -48,12 +48,12 @@ const NAMES = [
   'assistAlertBody', 'assistAlertHtml', 'assistAskBlock', 'assistMailto',
   'assistStripQuoted', 'unwrapEmail', 'assistRefPhone', 'emailAddr', 'normalizePhone',
   'alertHtml', 'mailShell', 'mailCard', 'mailLabel', 'mailShout', 'mailBtn',
-  'htmlEsc', 'mailLines', 'mailBody',
+  'htmlEsc', 'mailLines', 'mailBody', 'isPracticePhone',
 ];
 // eslint-disable-next-line no-new-func
 new Function('ctx', 'ENV', 'publicBase',
   NAMES.map(lift).join('\n') + '\n' +
-  ['ASSIST_CUT', 'ASSIST_ATTRIB', 'MAILC', 'MAILF', 'ASSIST_YES', 'ASSIST_NO'].map(liftConst).join('\n') + '\n' +
+  ['ASSIST_CUT', 'ASSIST_ATTRIB', 'MAILC', 'MAILF', 'ASSIST_YES', 'ASSIST_NO', 'PRACTICE_PHONE'].map(liftConst).join('\n') + '\n' +
   'ctx.ASSIST_CUT = ASSIST_CUT; ctx.ASSIST_YES = ASSIST_YES; ctx.ASSIST_NO = ASSIST_NO;' +
   NAMES.map((n) => `ctx.${n} = ${n};`).join(''),
 )(ctx, { ALERT_EMAIL: 'mikey@example.com', TWILIO_FROM: '+13605550000' }, () => 'https://dash.example.com');
@@ -174,6 +174,15 @@ check('says a photo came in', pic.html.includes('Dave sent a photo'), true);
 check('no empty pair of quotes', pic.html.includes('&ldquo;&rdquo;'), false);
 check('counts them', pic.html.includes('2 photos, no message'), true);
 check('the text part says photo too', pic.text.includes('"[photo]"'), true);
+
+console.log('\n=== the button opens that chat, and a real customer is never called practice ===');
+const CHAT = `https://dash.example.com/voice?c=${encodeURIComponent(PHONE)}`;
+check('the open button goes to this conversation', alert.html.includes(`href="${CHAT}"`) && alert.html.includes('Open the conversation'), true);
+const noted = assistAlertBody(CFG, { phone: PHONE, who: 'Dave', msg: 'hey its Dave', ask: null, draft: '', note: "You'd archived this chat. Their text brought it back." });
+check('a note on a real customer is shown', noted.html.includes('archived this chat'), true);
+check('and is not headed "not a real customer"', /not a real customer/i.test(noted.html), false);
+const prac = assistAlertBody(CFG, { phone: '+15555550100', who: 'Sam', msg: 'hi', ask: null, draft: '', note: 'Nothing goes out.' });
+check('the practice customer still is', /Practice — not a real customer/.test(prac.html), true);
 
 console.log('\n=== the markup itself is sound ===');
 for (const [label, html] of [['customer alert', alert.html], ['plain alert', vm]]) {

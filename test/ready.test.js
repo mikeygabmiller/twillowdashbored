@@ -44,9 +44,9 @@ const constOf = (n) => (SRC.match(new RegExp('^const ' + n + " = (.+);$", 'm')) 
 
 const ctx = {};
 const NAMES = ['jrSun', 'jrMinOf', 'jrWindow', 'jrAccessNeed', 'jobBlockers', 'jrSlotMin', 'jrHm', 'jrIn',
-  'bkLaOffsetMin', 'jobRainRisk', 'jdFirst', 'findWindowInThread', 'findAccessNeedInThread',
+  'bkLaOffsetMin', 'tzFmt', 'jobRainRisk', 'jdFirst', 'findWindowInThread', 'findAccessNeedInThread',
   'detAutoAddable', 'detDefaults', 'detCfg', 'jdIsDate'];
-const PRE = ['JR_STOP', 'JR_CHECK', 'JR_DUSK_BUFFER_MIN', 'JR_LAT', 'JR_LON', 'JR_T', 'JR_SCAN_BACK', 'WX_RISK_AT']
+const PRE = ['JR_STOP', 'JR_CHECK', 'JR_DUSK_BUFFER_MIN', 'JR_LAT', 'JR_LON', 'JR_T', 'JR_SCAN_BACK', 'WX_RISK_AT', 'TZFMT']
   .map((n) => `const ${n} = ${constOf(n)};`).join('\n') +
   '\nconst jrAmPm = ' + (SRC.match(/^const jrAmPm = (.+);$/m) || [])[1] + ';\n';
 // eslint-disable-next-line no-new-func

@@ -8,8 +8,26 @@
 <meta name="theme-color" content="#202124" media="(prefers-color-scheme: dark)">
 <title>Voice · Mikey's Detailing</title>
 <link rel="icon" href="/favicon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<link rel="manifest" href="/manifest.webmanifest">
+<script>
+/* Two things before the first paint.
+   1. The home-screen icon opens this page now (the manifest's ?home=1). It used
+      to open the dashboard, which is five times the size, only to be sent here.
+      If he has switched this screen off (More > Settings > Texting screen), the
+      icon and a text alert's link still belong to the dashboard.
+   2. Roboto comes from Google only where it's missing. An Android phone has it
+      built in, and waiting for a font kept the screen white on a weak signal. */
+(function(){
+  try {
+    var q = location.search, c = q.match(/[?&]c=([^&#]+)/), outside = document.referrer.indexOf(location.origin) !== 0 && !history.state;
+    if (localStorage.getItem("mkd-voice-home") === "0" && (/[?&]home=1/.test(q) || (c && outside))) return location.replace(c ? "/?c=" + c[1] : "/");
+  } catch(e){}
+  if (/Android/.test(navigator.userAgent)) return;
+  var l = document.createElement("link"); l.rel = "stylesheet";
+  l.href = "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap";
+  document.head.appendChild(l);
+})();
+</script>
 <!-- app.css is here only for the sign-in screen app.js shows on a 401. Every
      rule below is scoped under .gv, so nothing in it reaches this page. -->
 <link rel="stylesheet" href="/app/app.css">
@@ -109,6 +127,11 @@ body{margin:0}
 .gv-row .sn .rcv{color:var(--gv-green)}
 .gv-row .sn .rcv svg.i,.gv-row .sn .miss svg.i,.gv-row .sn .made svg.i{width:18px;height:18px}
 .gv-row .sn .miss svg.i{fill:var(--gv-red)}
+.gv-row .sn mark{background:none;color:var(--gv-ink);font-weight:700}
+.gv-row .t1 .arc{color:var(--gv-muted);align-self:center}
+.gv-row .t1 .arc svg.i{width:15px;height:15px}
+.gv-more{display:block;width:100%;padding:14px;text-align:center;color:var(--gv-blue);font-weight:500}
+.gv-find{padding:14px 24px;text-align:center;font-size:13px;color:var(--gv-muted)}
 .gv-empty{padding:48px 24px;text-align:center;color:var(--gv-muted)}
 
 .gv-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:500;flex:none;overflow:hidden}
@@ -142,7 +165,15 @@ body{margin:0}
 .gv-b a{color:inherit}
 .gv-img{display:block;max-width:240px;max-height:320px;border-radius:20px}
 .gv-meta{font-size:12.5px;color:var(--gv-ink);margin:6px 4px 0}
-.gv-meta .err{color:var(--gv-red)}
+.gv-meta .err{color:var(--gv-red);text-align:inherit}
+.gv-meta .why{display:block;color:var(--gv-muted)}
+.gv-b.wait{opacity:.7}
+.gv-b[data-out],.gv-b[data-fail]{cursor:pointer}
+/* A search result opened: the text it found lights up for a moment. */
+.gv-b.hit,.gv-vm.hit{animation:gvhit 2.4s ease-out}
+@keyframes gvhit{0%,55%{box-shadow:0 0 0 3px var(--gv-blue)}100%{box-shadow:0 0 0 3px transparent}}
+.gv-net{display:none;flex:none;padding:6px 16px;font-size:12.5px;text-align:center;color:var(--gv-ink2);background:var(--gv-soft)}
+.gv.offline .gv-net{display:block}
 
 .gv-cmp{flex:none;padding:8px 12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:flex-end;gap:10px}
 .gv-cmp .fld{flex:1;min-width:0;background:var(--gv-soft);border-radius:24px;display:flex;align-items:flex-end;padding:0 4px;min-height:48px}
@@ -358,6 +389,14 @@ body{margin:0}
   .gv-ph .back{margin-left:0}
   .gv-ph .hav{margin:0 12px 0 8px}
   .gv-ph .who b{font-size:21.5px;line-height:28px}
+  /* A conversation's bar has one button more than Voice's (the ⓘ he asked
+     for), and at Voice's sizes that left room for "(425) 60…". The icons are
+     the same size, only the space around them gives way. */
+  .gv-ph.chat{padding-left:4px;padding-right:4px}
+  .gv-ph.chat .ib{width:42px}
+  .gv-ph.chat .hav{margin:0 10px 0 2px}
+  .gv-ph.chat .hav .gv-av{width:36px;height:36px;font-size:17px}
+  .gv-ph.chat .who b.long{font-size:16.5px;line-height:21px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .gv-ph .back{display:grid}
   .gv-tl{padding:8px 8px 8px}
   .gv-grp .col{max-width:calc(100% - 88px)}
@@ -541,7 +580,7 @@ function av(phone, name, sm){
 }
 
 var S = { view:"messages", rows:[], calls:[], seenTs:0, q:"", phone:null, thread:null, pane:null,
-  sending:false, att:[], loaded:false, callsLoaded:false };
+  att:[], loaded:false, callsLoaded:false, callsAt:0, pin:true, jump:0 };
 var isTouch = window.matchMedia && matchMedia("(pointer:coarse)").matches;
 
 document.body.insertAdjacentHTML("afterbegin",
@@ -560,6 +599,7 @@ document.body.insertAdjacentHTML("afterbegin",
       '<label class="gv-msearch"><button type="button" class="ib" id="mMenuBtn" aria-label="Main menu">'+ic("menu")+'</button><input id="mq" type="search" placeholder="Search Google Voice" aria-label="Search" autocomplete="off"><span class="gv-me" aria-hidden="true"><img src="/icon-192.png" alt=""></span></label>'+
       '<div class="gv-selbar" id="selBar"><button class="ib" id="selX" aria-label="Done selecting">'+ic("close")+'</button><b id="selN">1 selected</b>'+
         '<button class="ib" id="selArch" aria-label="Archive">'+ic("archive")+'</button></div>'+
+      '<div class="gv-net">No connection. Showing what was saved.</div>'+
       '<div class="scroll" id="list"></div>'+
     '</section>'+
     '<section class="gv-pane" id="pane" aria-label="Conversation"></section>'+
@@ -583,7 +623,22 @@ function snack(msg, action, fn){
   if (action) el("snackAct").onclick = function(){ s.classList.remove("on"); fn(); };
   s.classList.add("on"); clearTimeout(snT); snT = setTimeout(function(){ s.classList.remove("on"); s.style.pointerEvents = ""; }, action ? 7000 : 4000);
 }
-function closePop(){ ["pop","popScrim"].forEach(function(id){ var x = el(id); if (x) x.remove(); }); var d = el("drawer"); if (d) d.classList.remove("on"); }
+function closePop(){ unwatch("pop"); ["pop","popScrim"].forEach(function(id){ var x = el(id); if (x) x.remove(); }); var d = el("drawer"); if (d) d.classList.remove("on"); }
+// ---- the phone's Back button ------------------------------------------------------
+// Back closes what's on top: a menu, a photo, the picked conversations, a search.
+// It used to go past all of those and leave the chat (or the app) with the menu
+// still open. A new page in the history would do it too, but then closing the
+// menu by hand leaves a dead step behind; Chrome's CloseWatcher is made for this.
+// A phone without it keeps the old behaviour. Escape does the same on a laptop.
+var BACKS = {};
+function watch(name, fn){
+  unwatch(name);
+  if (!isTouch || !window.CloseWatcher) return;
+  var w; try { w = new CloseWatcher(); } catch(e){ return; }
+  BACKS[name] = w;
+  w.onclose = function(){ if (BACKS[name] !== w) return; delete BACKS[name]; fn(); };
+}
+function unwatch(name){ var w = BACKS[name]; if (!w) return; delete BACKS[name]; try { w.destroy(); } catch(e){} }
 function menu(anchor, items){
   closePop();
   var sc = document.createElement("div"); sc.className = "gv-scrim"; sc.id = "popScrim"; sc.onclick = closePop;
@@ -596,6 +651,7 @@ function menu(anchor, items){
   m.style.top = (r.bottom + m.offsetHeight + 8 <= innerHeight ? r.bottom : Math.max(8, r.top - m.offsetHeight)) + "px";
   m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
   m.onclick = function(e){ var b = e.target.closest("[data-i]"); if (!b) return; closePop(); items[+b.dataset.i][1](); };
+  watch("pop", closePop);
 }
 function drawer(){
   closePop();
@@ -622,29 +678,89 @@ function drawer(){
   var sc = document.createElement("div"); sc.className = "gv-scrim dim"; sc.id = "popScrim"; sc.onclick = closePop;
   el("gv").insertBefore(sc, d);
   requestAnimationFrame(function(){ d.classList.add("on"); });
+  watch("pop", closePop);
 }
-el("menuBtn").onclick = drawer; el("mMenuBtn").onclick = drawer;
+el("menuBtn").onclick = drawer; el("mMenuBtn").onclick = function(){ if (S.q) clearSearch(); else drawer(); };
 el("gearBtn").onclick = function(){ location.href = A.CLASSIC + "&open=settings"; };
 document.addEventListener("keydown", function(e){ if (e.key === "Escape") { closePop(); if (SEL.on) selExit(); } });
 
 // ---- data ---------------------------------------------------------------
 function rowFor(phone){ for (var i=0;i<S.rows.length;i++) if (S.rows[i].phone === phone) return S.rows[i]; return null; }
-function nameFor(phone){ var r = rowFor(phone); if (r && r.name) return r.name; for (var i=0;i<S.calls.length;i++) if (S.calls[i].fromNorm === phone && S.calls[i].name) return S.calls[i].name; return ""; }
+function nameFor(phone){ var r = rowFor(phone); if (r && r.name) return r.name; if (S.thread && S.thread.phone === phone && S.thread.name) return S.thread.name; for (var i=0;i<S.calls.length;i++) if (S.calls[i].fromNorm === phone && S.calls[i].name) return S.calls[i].name; return ""; }
 function label(phone){ return nameFor(phone) || A.fmtPhone(phone); }
 function loadList(){
   return A.api("/api/threads").then(function(d){
+    net(d);
     if (!d || !d.ok) return;
-    S.rows = (d.threads || []).slice().sort(function(a,b){ return (b.lastTs||0) - (a.lastTs||0); });
-    S.loaded = true; badges(); if (S.view === "messages" || S.view === "archive") renderList();
+    S.rows = (d.threads || []).slice(); sentRows();
+    S.loaded = true; badges(); keepLists(); headName();
+    if (S.view === "messages" || S.view === "archive") renderList();
   });
 }
 function loadCalls(){
   return A.api("/api/calls").then(function(d){
     if (!d || !d.ok) return;
     S.calls = (d.calls || []).slice().sort(function(a,b){ return (b.ts||0) - (a.ts||0); });
-    S.seenTs = d.seenTs || 0; S.callsLoaded = true; badges();
+    S.seenTs = d.seenTs || 0; S.callsLoaded = true; S.callsAt = Date.now(); badges(); keepLists();
     if (S.view === "calls" || S.view === "voicemail") renderList();
+    // The rings that belong in the open chat, when it was drawn before they came.
+    else if (S.pane === "thread" && S.thread) renderThread(false);
   });
+}
+function byNewest(a, b){ return (b.lastTs||0) - (a.lastTs||0); }
+
+// ---- kept on this phone -------------------------------------------------------------
+// Voice opens on your conversations, not on "Loading…", and still opens with no
+// signal. So the list, the calls and the last few chats he had open stay in this
+// browser and are drawn at once; the fresh copy lands over them a moment later.
+// A reply the app drafted and a question it has for him are never kept: an old
+// one would drop into the message box as if it had just been written.
+var KEEP_LIST = "gv-saved-v1", KEEP_CHATS = "gv-chats-v1", KEPT = {};
+var ROW_KEEP = ["phone","name","unread","lastDir","lastTs","archived","optedOut","quoteTotal","quoteAt","appointmentAt"],
+    CALL_KEEP = ["id","fromNorm","name","ts","outcome","dir","transcriptFailed","recording","vmSec","talkSec","recSec"],
+    CHAT_KEEP = ["phone","name","nameAuto","garage","addressGuess","optedOut","archived","appointmentAt","notes","scheduled"];
+function kept(key){ try { return JSON.parse(localStorage.getItem(key) || "null"); } catch(e){ return null; } }
+function keep(key, val){
+  var j = JSON.stringify(val); if (KEPT[key] === j) return;
+  KEPT[key] = j;
+  // Full, or switched off: everything still works, it just opens slower.
+  try { localStorage.setItem(key, j); } catch(e){ try { localStorage.removeItem(key); } catch(e2){} }
+}
+function slim(o, keys){ var r = {}; keys.forEach(function(k){ if (o[k]) r[k] = o[k]; }); return r; }
+function keepLists(){
+  if (!S.loaded || !S.callsLoaded) return;
+  keep(KEEP_LIST, {
+    rows: S.rows.slice(0, 400).map(function(r){ var o = slim(r, ROW_KEEP); o.lastBody = String(r.lastBody || "").slice(0, 160); return o; }),
+    calls: S.calls.slice(0, 150).map(function(c){ var o = slim(c, CALL_KEEP); if (c.transcript) o.transcript = String(c.transcript).slice(0, 600); return o; }),
+    seen: S.seenTs
+  });
+}
+function keepChat(t){
+  var o = slim(t, CHAT_KEEP); o.messages = (t.messages || []).slice(-60);
+  var j = JSON.stringify(o); if (j.length > 200000 || KEPT["c:" + t.phone] === j) return;
+  KEPT["c:" + t.phone] = j;
+  keep(KEEP_CHATS, [o].concat((kept(KEEP_CHATS) || []).filter(function(x){ return x.phone !== t.phone; })).slice(0, 15));
+}
+function keptChat(phone){
+  var t = (kept(KEEP_CHATS) || []).filter(function(x){ return x.phone === phone; })[0];
+  if (t && t.scheduled) t.scheduled = t.scheduled.filter(function(x){ return x.sendAt > Date.now(); });
+  return t || null;
+}
+function restore(){
+  var o = kept(KEEP_LIST); if (!o || !o.rows) return;
+  S.rows = o.rows; S.calls = o.calls || []; S.seenTs = o.seen || 0; S.loaded = S.callsLoaded = true;
+  sentRows(); badges();
+}
+// Signed out: nobody's conversations stay behind on this phone.
+function forget(){ KEPT = {}; [KEEP_LIST, KEEP_CHATS].forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} }); }
+// The strip that says he's looking at saved copies. A phone waking up often loses
+// its first request, so it asks once more before saying there's no connection.
+var netT = 0, netFails = 0;
+function net(d){
+  if (d && d.unauthorized) forget();
+  if (!d || d.error !== "offline") { netFails = 0; clearTimeout(netT); netT = 0; el("gv").classList.remove("offline"); return; }
+  if (++netFails > 1) el("gv").classList.add("offline");
+  if (!netT) netT = setTimeout(function(){ netT = 0; if (!document.hidden) loadList(); }, netFails > 1 ? 10000 : 2500);
 }
 function badges(){
   var unreadMsgs = S.rows.filter(function(r){ return !r.archived && r.unread && r.lastDir === "in"; }).length;
@@ -666,18 +782,35 @@ function setDraft(phone, text){
   if (!phone) return;
   try { var d = drafts(); if (text && text.trim()) d[phone] = text; else delete d[phone]; localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch(e){}
 }
+// Leaving a chat keeps what he typed in it. A reply the app drafted and he never
+// touched isn't his words: saved as his, it stayed in the box for good, and when
+// they texted again the new draft couldn't get in past the old one.
+function keepDraft(){
+  var m = el("msg"); if (!m || !S.phone || S.pane !== "thread") return;
+  setDraft(S.phone, S.ai && S.ai.phone === S.phone && m.value.trim() === S.ai.text.trim() ? "" : m.value);
+}
 
 // ---- the list column ----------------------------------------------------------
-function match(hay){ return !S.q || String(hay).toLowerCase().indexOf(S.q) >= 0; }
+// Every word he typed, in any order; a number counts however it's punctuated.
+function plain(s){ return String(s || "").toLowerCase().replace(/[\u2018\u2019]/g, "'"); }
+function qDigits(){ var d = S.q.replace(/\D/g, ""); return d.length >= 3 && /^[\d\s().+-]+$/.test(S.q) ? d.replace(/^1(?=\d{10}$)/, "") : ""; }
+function match(hay, phone){
+  if (!S.q) return true;
+  var h = plain(hay), num = qDigits();
+  if (num && String(phone || "").replace(/\D/g, "").indexOf(num) >= 0) return true;
+  return S.q.split(/\s+/).every(function(w){ return h.indexOf(w) >= 0; });
+}
+var ARC = '<span class="arc" title="In Archive">'+ic("archive")+'</span>';
 function msgRow(r){
   var unread = !!(r.unread && r.lastDir === "in");
   var snip = (r.lastDir === "out" ? "You: " : "") + (r.lastBody || "");
   var dr = (S.pane === "thread" && r.phone === S.phone) ? "" : draftFor(r.phone);
+  var bad = OUT.filter(function(e){ return e.phone === r.phone && e.st === "failed"; })[0];
   var picked = !!SEL.set[r.phone];
   return '<button class="gv-row'+(unread?' unread':'')+(picked?' picked':'')+(!SEL.on&&S.pane==="thread"&&r.phone===S.phone?' sel':'')+'" data-open="'+esc(r.phone)+'">'+
     (picked ? '<span class="pk">'+ic("check")+'</span>' : av(r.phone, r.name))+
-    '<span class="m"><span class="t1"><span class="nm">'+esc(A.displayName(r))+'</span><span class="tm">'+esc(A.when(r.lastTs))+'</span></span>'+
-    '<span class="t2"><span class="sn">'+(dr ? '<span class="dr">Draft:</span> '+esc(dr) : esc(snip))+'</span>'+(unread ? '<span class="ud" aria-label="Unread"></span>' : '')+'</span></span></button>';
+    '<span class="m"><span class="t1"><span class="nm">'+esc(A.displayName(r))+'</span>'+(S.q && r.archived ? ARC : '')+'<span class="tm">'+esc(A.when(r.lastTs))+'</span></span>'+
+    '<span class="t2"><span class="sn">'+(bad ? '<span class="dr">Not sent:</span> '+esc(bad.body || "Photo") : dr ? '<span class="dr">Draft:</span> '+esc(dr) : esc(snip))+'</span>'+(unread ? '<span class="ud" aria-label="Unread"></span>' : '')+'</span></span></button>';
 }
 
 // ---- select mode ----------------------------------------------------------------
@@ -702,8 +835,8 @@ function selToggle(phone){
   if (!selCount()) return selExit();
   selPaint();
 }
-function selEnter(phone){ SEL.on = true; SEL.set = {}; SEL.set[phone] = 1; try { navigator.vibrate && navigator.vibrate(12); } catch(e){} selPaint(); }
-function selExit(){ SEL.on = false; SEL.set = {}; selPaint(); }
+function selEnter(phone){ SEL.on = true; SEL.set = {}; SEL.set[phone] = 1; try { navigator.vibrate && navigator.vibrate(12); } catch(e){} selPaint(); watch("select", selExit); }
+function selExit(){ unwatch("select"); SEL.on = false; SEL.set = {}; selPaint(); }
 el("selX").onclick = selExit;
 el("selArch").onclick = function(){
   var phones = Object.keys(SEL.set), to = S.view !== "archive";
@@ -732,7 +865,7 @@ el("selArch").onclick = function(){
     // this, the flag would swallow his next tap instead.
     SEL.held = false;
     if (e.button !== 0) return;   // right-click is the contextmenu path below
-    var b = e.target.closest("[data-open]"); if (!b || (S.view !== "messages" && S.view !== "archive")) return;
+    var b = e.target.closest("[data-open]"); if (!b || b.dataset.hit || (S.view !== "messages" && S.view !== "archive")) return;
     row = b; sx = e.clientX; sy = e.clientY;
     t = setTimeout(function(){
       var ph = row && row.dataset.open; clear(); if (!ph) return;
@@ -743,7 +876,7 @@ el("selArch").onclick = function(){
   el("list").addEventListener("pointermove", function(e){ if (t && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) clear(); });
   ["pointerup","pointercancel","pointerleave"].forEach(function(k){ el("list").addEventListener(k, function(){ if (t) clear(); }); });
   el("list").addEventListener("contextmenu", function(e){
-    var b = e.target.closest("[data-open]"); if (!b) return;
+    var b = e.target.closest("[data-open]"); if (!b || b.dataset.hit) return;
     e.preventDefault();
     // A phone fires this too, at the end of the same hold the timer already
     // acted on. Counting it again would un-pick the chat he just picked.
@@ -771,25 +904,99 @@ function callWord(c){
 // The kinds of row Voice keeps in its call history. A robo-dialer the screen
 // turned away, or one still ringing, isn't a call anyone made to him.
 var CALL_KINDS = { answered:1, missed:1, past:1, outgoing:1, voicemail:1, declined:1 };
+// ---- search -------------------------------------------------------------------------
+// Voice looks through every conversation, archived ones too, and through what was
+// said in them. This only ever looked at names and each chat's newest text, and
+// nine in ten of his chats are archived. The words come from the server once per
+// search (/api/search-texts), not once per letter, newest chats first.
+var FIND = { at:0, chats:[], busy:false, err:false, show:40 };
+// "stains" should find "stained" and "moldy" should find "mold", so a long word is
+// looked up without its ending.
+function stem(w){ return w.length < 5 ? w : w.replace(/(?:ing|ed|es|s|y|e)$/, ""); }
+function loadTexts(){
+  if (FIND.busy || (FIND.at && Date.now() - FIND.at < 5 * 60000)) return;
+  FIND.busy = true; FIND.err = false;
+  var got = [];
+  (function page(from){
+    A.api("/api/search-texts?from=" + from).then(function(d){
+      if (!d || !d.ok) { FIND.busy = false; FIND.err = true; return S.q && renderList(); }
+      (d.chats || []).forEach(function(c){ got.push({ phone:c[0], said:c[1].map(function(x){ return [x[0], x[1], x[2], plain(x[2])]; }) }); });
+      if (!FIND.at) FIND.chats = got;            // the first time, show them as they come
+      if (d.next) { if (S.q) renderList(); return page(d.next); }
+      FIND.chats = got; FIND.busy = false; FIND.at = Date.now();
+      if (S.q) renderList();
+    });
+  })(0);
+}
+// The part of a text around the first word it matched, with the words in bold.
+function snippet(text, st){
+  var t = String(text).replace(/\s+/g, " "), low = plain(t), first = -1;
+  st.forEach(function(w){ var i = low.indexOf(w); if (i >= 0 && (first < 0 || i < first)) first = i; });
+  if (first > 28) { var cut = t.indexOf(" ", first - 24); if (cut < 0 || cut > first) cut = first; t = "\u2026" + t.slice(cut).trim(); }
+  t = t.slice(0, 160); low = plain(t);
+  var out = "", i = 0;
+  while (i < t.length) {
+    var hit = "";
+    st.forEach(function(w){ if (w.length > hit.length && low.substr(i, w.length) === w) hit = w; });
+    if (!hit) { out += esc(t[i]); i++; continue; }
+    var j = i + hit.length; while (j < t.length && /[a-z']/i.test(t[j])) j++;
+    out += "<mark>" + esc(t.slice(i, j)) + "</mark>"; i = j;
+  }
+  return out;
+}
+function searchHtml(){
+  var st = S.q.split(/\s+/).map(stem), hits = [], loose = [], seen = {}, h = '';
+  var people = S.rows.filter(function(r){ return match([r.name, A.fmtPhone(r.phone)].join(" "), r.phone); });
+  FIND.chats.forEach(function(c){
+    var nm = plain(nameFor(c.phone)), found = {}, whole = 0, best = null, bestN = 0;
+    seen[c.phone] = 1;
+    c.said.forEach(function(x){
+      var n = 0; st.forEach(function(w, i){ if (x[3].indexOf(w) >= 0) { n++; found[i] = 1; } });
+      if (n && n === st.length) { whole++; hits.push({ phone:c.phone, ts:x[0], out:x[1], text:x[2] }); }
+      else if (n && n >= bestN) { best = x; bestN = n; }
+    });
+    // The words are all there, only not in one text: the Subaru in one, the mold
+    // in the next. That chat is still the one he's after.
+    if (!whole && best && st.every(function(w, i){ return found[i] || nm.indexOf(w) >= 0; })) loose.push({ phone:c.phone, ts:best[0], out:best[1], text:best[2] });
+  });
+  // Until the words arrive (or if they can't), each chat's newest text will do.
+  S.rows.forEach(function(r){
+    if (seen[r.phone] || !r.lastBody) return;
+    var b = plain(r.lastBody); if (st.every(function(w){ return b.indexOf(w) >= 0; })) hits.push({ phone:r.phone, ts:r.lastTs, out:r.lastDir === "out" ? 1 : 0, text:r.lastBody });
+  });
+  hits.sort(function(a, b){ return b.ts - a.ts; }); loose.sort(function(a, b){ return b.ts - a.ts; });
+  hits = hits.concat(loose);
+  if (people.length) h += '<div class="gv-lh">Conversations</div>' + people.slice(0, 30).map(msgRow).join('');
+  if (hits.length) h += '<div class="gv-lh">Messages</div>' + hits.slice(0, FIND.show).map(function(x){
+    var r = rowFor(x.phone) || {};
+    return '<button class="gv-row" data-open="'+esc(x.phone)+'" data-hit="'+esc(x.ts)+'">'+av(x.phone, nameFor(x.phone))+
+      '<span class="m"><span class="t1"><span class="nm">'+esc(label(x.phone))+'</span>'+(r.archived ? ARC : '')+'<span class="tm">'+esc(A.when(x.ts))+'</span></span>'+
+      '<span class="t2"><span class="sn">'+(x.out ? "You: " : "")+snippet(x.text, st)+'</span></span></span></button>';
+  }).join('');
+  if (hits.length > FIND.show) h += '<button class="gv-more" id="findMore">Show more</button>';
+  if (FIND.busy) h += '<div class="gv-find">Searching your messages\u2026</div>';
+  else if (FIND.err) h += '<div class="gv-find">Couldn\'t search inside your messages just now.</div>';
+  return h || '<div class="gv-empty">No results</div>';
+}
+function clearSearch(){ el("q").value = ""; el("mq").value = ""; el("mq").blur(); onSearch(""); }
+
 function renderList(){
   if (S.view === "email") return MAIL.renderList();
-  el("list").classList.remove("gm-on");
-  var h = '';
-  if (S.view === "messages" || S.view === "archive") {
+  var list = el("list"), h = '';
+  list.classList.remove("gm-on");
+  if ((S.view === "messages" || S.view === "archive") && S.q && S.loaded) h = searchHtml();
+  else if (S.view === "messages" || S.view === "archive") {
     if (S.view === "messages") h += '<button class="gv-new" id="newBtn"><span class="c">'+ic("add")+'</span>Send new message</button>';
     else h += '<div class="gv-lh">Archive</div>';
-    if (!S.loaded) { el("list").innerHTML = h + '<div class="gv-empty">Loading…</div>'; return bindNew(); }
-    var rows = S.rows.filter(function(r){
-      if (S.view === "archive" ? !r.archived : r.archived) return false;
-      return match([r.name, r.phone, A.fmtPhone(r.phone), r.lastBody].join(" "));
-    });
-    h += rows.length ? rows.map(msgRow).join('') : '<div class="gv-empty">'+(S.q ? 'No results' : (S.view === "archive" ? 'No archived messages' : 'No messages'))+'</div>';
-  } else {
-    if (!S.callsLoaded) { el("list").innerHTML = '<div class="gv-empty">Loading…</div>'; return; }
+    var rows = S.rows.filter(function(r){ return S.view === "archive" ? r.archived : !r.archived; });
+    if (!S.loaded) h += '<div class="gv-empty">Loading…</div>';
+    else h += rows.length ? rows.map(msgRow).join('') : '<div class="gv-empty">'+(S.view === "archive" ? 'No archived messages' : 'No messages')+'</div>';
+  } else if (!S.callsLoaded) h = '<div class="gv-empty">Loading…</div>';
+  else {
     var vm = S.view === "voicemail";
     var cs = S.calls.filter(function(c){
       if (vm ? c.outcome !== "voicemail" : !CALL_KINDS[c.outcome]) return false;
-      return match([c.name, nameFor(c.fromNorm), c.fromNorm, A.fmtPhone(c.fromNorm), c.transcript].join(" "));
+      return match([c.name, nameFor(c.fromNorm), A.fmtPhone(c.fromNorm), c.transcript].join(" "), c.fromNorm);
     });
     // Voice's rows: a voicemail is the name and when, then the transcript
     // and its length; a call is the name, then the arrow and when, with a
@@ -808,29 +1015,42 @@ function renderList(){
         '<button class="cb" data-cb="'+esc(c.fromNorm)+'" aria-label="Call back">'+ic("call")+'</button></div>';
     }).join('') : '<div class="gv-empty">'+(S.q ? 'No results' : vm ? 'No voicemail' : 'No calls')+'</div>';
   }
-  el("list").innerHTML = h;
-  bindNew();
+  // The 20-second refresh usually brings the same list. Drawing it again anyway
+  // threw away a row in the middle of being pressed.
+  if (list._html === h) return;
+  list.innerHTML = h; list._html = h;
 }
-function bindNew(){ var b = el("newBtn"); if (b) b.onclick = newMessage; }
 el("list").addEventListener("click", function(e){
+  if (e.target.closest("#newBtn")) return newMessage(true);
+  if (e.target.closest("#findMore")) { FIND.show += 100; return renderList(); }
   var cb = e.target.closest("[data-cb]"); if (cb) return callOut(cb.dataset.cb);
   var b = e.target.closest("[data-open]");
   if (b && SEL.held) { SEL.held = false; return; }
   if (b && SEL.on) return selToggle(b.dataset.open);
-  if (b) return openThread(b.dataset.open, true);
+  if (b) return openThread(b.dataset.open, true, +b.dataset.hit || 0);
   var c = e.target.closest("[data-call]"); if (c) return openCall(c.dataset.call, true);
 });
-function onSearch(v){ if (S.view === "email") return MAIL.search(v); S.q = v.trim().toLowerCase(); renderList(); }
+function onSearch(v){
+  if (S.view === "email") return MAIL.search(v);
+  var was = S.q; S.q = plain(v.trim()); FIND.show = 40;
+  if (S.q.length > 1 && (S.view === "messages" || S.view === "archive")) loadTexts();
+  // Voice's search has a back arrow where the menu was; Back does the same.
+  if (!!was !== !!S.q) { searchBar(); if (S.q) watch("search", clearSearch); else unwatch("search"); }
+  if (S.q !== was) el("list").scrollTop = 0;
+  renderList();
+}
+function searchBar(){ var b = el("mMenuBtn"); b.innerHTML = ic(S.q ? "back" : "menu"); b.setAttribute("aria-label", S.q ? "Clear search" : "Main menu"); }
 el("q").addEventListener("input", function(){ el("mq").value = this.value; onSearch(this.value); });
 el("mq").addEventListener("input", function(){ el("q").value = this.value; onSearch(this.value); });
+el("mq").addEventListener("keydown", function(e){ if (e.key === "Enter") this.blur(); });   // the results are under the keyboard
 
 function setView(v, keepPane){
-  if (SEL.on && v !== S.view) { SEL.on = false; SEL.set = {}; el("gv").classList.remove("selecting"); }
+  if (SEL.on && v !== S.view) { unwatch("select"); SEL.on = false; SEL.set = {}; el("gv").classList.remove("selecting"); }
   if (S.view === "email" && v !== "email") MAIL.hide();
   S.view = v;
   // Gmail's search words, Gmail's placeholder.
   ["q","mq"].forEach(function(id){ var i = el(id); i.placeholder = v === "email" ? "Search in mail" : "Search Google Voice"; i.value = ""; });
-  if (v !== "email") S.q = "";
+  if (v !== "email" || S.q) { S.q = ""; unwatch("search"); searchBar(); }
   el("gv").classList.toggle("gm-view", v === "email");
   document.querySelectorAll("[data-nav]").forEach(function(b){ b.classList.toggle("on", b.dataset.nav === v || (v === "archive" && b.dataset.nav === "messages")); });
   el("fab").hidden = v === "archive";
@@ -845,27 +1065,29 @@ function setView(v, keepPane){
     A.post("/api/calls/seen", {}).then(function(d){ if (d && d.seenTs) { S.seenTs = d.seenTs; badges(); } });
   }
   if (!keepPane) blankPane();
-  if (v === "email") MAIL.show(); else renderList();
+  if (v === "email") { el("list")._html = ""; MAIL.show(); } else renderList();
 }
 document.addEventListener("click", function(e){ var b = e.target.closest("[data-nav]"); if (b) setView(b.dataset.nav); });
-el("fab").onclick = function(){ if (S.view === "email") return MAIL.compose(); if (S.view === "calls" || S.view === "voicemail") dialer(); else newMessage(); };
+el("fab").onclick = function(){ if (S.view === "email") return MAIL.compose(); if (S.view === "calls" || S.view === "voicemail") dialer(true); else newMessage(true); };
 
 // ---- the pane -------------------------------------------------------------
 function blankPane(){
-  var pm = el("msg"); if (S.pane === "thread" && S.phone && pm) setDraft(S.phone, pm.value);
-  S.pane = null; S.phone = null; S.thread = null; S.callId = null;
+  keepDraft();
+  S.pane = null; S.phone = null; S.thread = null; S.callId = null; S.jump = 0;
+  unwatch("chat"); if (S.q) watch("search", clearSearch);
   if (S.view === "email") return MAIL.blank();
   el("gv").classList.remove("open");
   var t = { messages:["chat","No conversation selected"], archive:["archive","No conversation selected"], calls:["call","No call selected"], voicemail:["voicemail","No voicemail selected"] }[S.view];
   el("pane").innerHTML = '<div class="gv-blank"><div>'+ic(t[0])+t[1]+'</div></div>';
 }
-function showPane(){ el("gv").classList.add("open"); }
+// On a phone the pane covers the list, so Back is about the pane now.
+function showPane(){ unwatch("search"); el("gv").classList.add("open"); }
 function paneHead(phone, opts){
   opts = opts || {};
   var n = nameFor(phone);
   // Voice's header is the avatar and the name, nothing under it. A bare
   // number gets "Add a name" there instead (one of the things he kept).
-  return '<div class="gv-ph"><button class="ib back" id="paneBack" aria-label="Back">'+ic("back")+'</button>'+
+  return '<div class="gv-ph'+(opts.more === false ? '' : ' chat')+'"><button class="ib back" id="paneBack" aria-label="Back">'+ic("back")+'</button>'+
     (opts.more === false ? '' : '<span class="hav">'+av(phone, n)+'</span>')+
     '<div class="who"><b id="whoName">'+esc(n || A.fmtPhone(phone))+'</b>'+(n || opts.more === false ? '' : '<span id="whoSub"><button class="add" id="addName">Add a name</button></span>')+'</div>'+
     // ⓘ: his booking details without leaving the chat (Mikey, 2026-11-23).
@@ -873,7 +1095,20 @@ function paneHead(phone, opts){
     '<button class="ib" id="paneCall" aria-label="Call">'+ic("call")+'</button>'+
     (opts.more === false ? '' : '<button class="ib" id="paneMore" aria-label="More options">'+ic("more")+'</button>')+'</div>';
 }
+// A name too long for the bar gets a smaller size on two lines before it gets
+// cut off: "Jennifer & Mark Sund\u2026" is not who he's texting.
+function fitName(){ var b = el("whoName"); if (!b) return; b.classList.remove("long"); if (b.scrollWidth > b.clientWidth + 1) b.classList.add("long"); }
+// The list (or the chat itself) can bring the name a moment after the chat opened.
+function headName(){
+  var b = el("whoName"); if (!b || S.pane !== "thread" || !S.phone) return;
+  var n = nameFor(S.phone), want = n || A.fmtPhone(S.phone);
+  if (b.textContent === want) return;
+  b.textContent = want; fitName();
+  var hv = document.querySelector(".gv-ph .hav"); if (hv) hv.innerHTML = av(S.phone, n);
+  var sub = el("whoSub"); if (n && sub) sub.remove();
+}
 function bindHead(phone){
+  fitName();
   var an = el("addName"); if (an) an.onclick = function(){ editName(phone); };
   el("paneBack").onclick = function(){ if (history.state && history.state.gv) history.back(); else { blankPane(); renderList(); } };
   el("paneCall").onclick = function(){ callOut(phone); };
@@ -886,17 +1121,21 @@ function callOut(phone){
   });
 }
 function push(state, q){ try { history.pushState(state, "", "/voice" + q); } catch(e){} }
-window.addEventListener("popstate", function(){ route(false); });
+function swap(state, q){ try { history.replaceState(state, "", "/voice" + q); } catch(e){} }
+window.addEventListener("popstate", function(){ closePop(); var lb = el("lightbox"); if (lb) lb.click(); route(false); });
 
 // ---- a text conversation ----------------------------------------------------
-function openThread(phone, doPush){
-  // Leaving a chat keeps what was typed in it.
-  var pm = el("msg"); if (S.phone && pm && S.pane === "thread") setDraft(S.phone, pm.value);
+// `how`: true is a new step for Back, "swap" takes the place of the New message
+// screen he came from, false means the address already says so. `at` is the text a
+// search found, to open on.
+function openThread(phone, how, at){
+  keepDraft();
   closePop();
   if (S.view !== "messages" && S.view !== "archive") setView("messages", true);
-  S.pane = "thread"; S.phone = phone; S.thread = null; S.att = []; S.ai = null; S.sugGone = ""; S.sugPut = "";
-  if (doPush) push({ gv:1, c:phone }, "?c=" + encodeURIComponent(phone));
+  S.pane = "thread"; S.phone = phone; S.thread = null; S.att = []; S.ai = null; S.sugGone = ""; S.sugPut = ""; S.pin = true; S.jump = at || 0; S.fresh = false;
+  if (how) (how === "swap" ? swap : push)({ gv:1, c:phone }, "?c=" + encodeURIComponent(phone));
   el("pane").innerHTML = paneHead(phone)+
+    '<div class="gv-net">No connection. Newer texts may be missing.</div>'+
     '<div class="gv-nm" id="nameNote" hidden></div>'+
     '<div class="gv-addr" id="addr" hidden></div>'+
     '<div class="gv-tl" id="tl"><div class="gv-empty">Loading…</div></div>'+
@@ -906,30 +1145,84 @@ function openThread(phone, doPush){
   var dr = draftFor(phone); if (dr) { el("msg").value = dr; sizeBox(); }
   el("paneMore").onclick = function(){ threadMenu(this); };
   el("paneInfo").onclick = function(){ showInfo(phone); };
-  el("tl").addEventListener("click", function(e){
-    var b = e.target.closest("[data-sch]"); if (b) return schedMenu(b, b.dataset.sch);
-    var im = e.target.closest("img.gv-img"); if (im) { e.preventDefault(); viewPhoto(im.getAttribute("src")); }
-  });
-  showPane(); renderList();
+  bindTl(el("tl"));
+  // What was here last time, at once; the fresh copy replaces it in a moment.
+  var old = keptChat(phone);
+  if (old) { S.thread = old; headName(); renderThread(true); }
+  showPane(); fitName(); renderList();
+  deepBack();
+  var box = el("msg"); if (box && !isTouch && !S.jump) box.focus();
   // Opening a conversation reads it, like Voice: the bold goes. "Waiting on
   // you" in the main app is its own flag, so this doesn't clear that.
   A.api("/api/thread?phone=" + encodeURIComponent(phone)).then(function(d){
-    if (phone !== S.phone || !d || !d.ok) return;
-    S.thread = d.thread || { phone:phone, messages:[] };
+    net(d);
+    if (phone !== S.phone || S.pane !== "thread") return;
+    if (!d || !d.ok) {
+      if (!S.thread) el("tl").innerHTML = '<div class="gv-empty">'+(d && d.error === "offline" ? "No connection. This opens as soon as you're back online." : "Couldn't open this conversation. Trying again\u2026")+'</div>';
+      return;
+    }
     var r = rowFor(phone); if (r) r.unread = 0;
-    badges(); renderList(); renderThread(true);
-    if (!isTouch) { var m = el("msg"); if (m) m.focus(); }
+    badges(); gotThread(d.thread || { phone:phone, messages:[] }, !old); renderList();
   });
+}
+// What a text alert's link opened is the first thing on the screen, and Chrome's
+// Back steps over a page he never touched, so it closed the app from there.
+function deepBack(){ if (history.state && history.state.deep) watch("chat", function(){ history.back(); }); else unwatch("chat"); }
+// A fresh copy of the open chat, from an open, the 8-second check or a send.
+function gotThread(t, first){
+  // A peek doesn't carry the address guess (only a full open works it out), so
+  // the one already on screen is kept rather than blinking off.
+  if (S.thread && S.thread.addressGuess && !t.addressGuess && !(t.garage && t.garage.address)) t.addressGuess = S.thread.addressGuess;
+  // One marked "Not sent" that's in the conversation after all did go.
+  (t.messages || []).slice(-40).forEach(function(m){ if (m.cid && outGet(m.cid)) outDrop(m.cid); });
+  S.thread = t; S.fresh = true; keepChat(t); headName(); renderThread(first);
+}
+// Everything a tap in the conversation can do.
+function bindTl(tl){
+  tl.addEventListener("click", function(e){
+    var b = e.target.closest("[data-sch]"); if (b) return schedMenu(b, b.dataset.sch);
+    var im = e.target.closest("img.gv-img"); if (im) { e.preventDefault(); return viewPhoto(im.getAttribute("src")); }
+    var ph = e.target.closest("[data-tel]"); if (ph) { e.preventDefault(); return telMenu(ph, ph.dataset.tel); }
+    if (e.target.closest("a")) return;
+    var o = e.target.closest("[data-out]"); if (o) return outMenu(o, o.dataset.out);
+    var f = e.target.closest("[data-fail]"); if (f) return failMenu(f, f.dataset.fail);
+    // Voice shows a text's time when it's tapped; only the newest shows one by itself.
+    var t = e.target.closest(".gv-b[data-ts]"); if (!t || String(window.getSelection && getSelection() || "")) return;
+    var n = t.nextElementSibling;
+    if (n && n.classList.contains("gv-at")) return n.remove();
+    if (n && n.classList.contains("gv-meta")) return;
+    t.insertAdjacentHTML("afterend", '<div class="gv-meta gv-at">'+esc(stamp(+t.dataset.ts))+'</div>');
+  });
+  // Reading the newest text stays on the newest text: when the keyboard opens,
+  // when a photo finishes loading, and when a draft or a question takes space
+  // under the chat (the question used to cover the very text it was about).
+  // Scrolled up, nothing moves.
+  tl.addEventListener("scroll", function(){ S.pin = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 80; }, { passive:true });
+  tl.addEventListener("load", function(){ if (S.pin) stick(); }, true);
+  if (window.ResizeObserver) new ResizeObserver(function(){ if (S.pin) stick(); }).observe(tl);
+}
+function stick(){ var tl = el("tl"); if (tl) tl.scrollTop = tl.scrollHeight; }
+function jumpTo(ts){
+  var tl = el("tl"), b = tl && tl.querySelector('[data-ts="'+ts+'"]'); if (!b) return false;
+  S.pin = false;
+  tl.scrollTop += b.getBoundingClientRect().top - tl.getBoundingClientRect().top - tl.clientHeight / 3;
+  b.classList.add("hit");
+  return true;
+}
+function telMenu(anchor, n){
+  menu(anchor, [["Call " + A.fmtPhone(n), function(){ callOut(n); }], ["Text " + A.fmtPhone(n), function(){ openThread(n, true); }], ["Copy number", function(){ copy(A.fmtPhone(n), "Number copied"); }]]);
+}
+function copy(text, said){
+  var done = function(){ snack(said); };
+  try { navigator.clipboard.writeText(text).then(done, function(){ snack("Couldn't copy it"); }); } catch(e){ snack("Couldn't copy it"); }
 }
 function pollThread(){
   var phone = S.phone; if (!phone || S.pane !== "thread") return;
   A.api("/api/thread?peek=1&phone=" + encodeURIComponent(phone)).then(function(d){
-    if (phone !== S.phone || !d || !d.ok || !d.thread) return;
+    net(d);
+    if (phone !== S.phone || S.pane !== "thread" || !d || !d.ok || !d.thread) return;
     var before = (S.thread && S.thread.messages || []).length;
-    // A peek doesn't carry the address guess (only a full open works it out),
-    // so the one already on screen is kept rather than blinking off.
-    if (S.thread && S.thread.addressGuess && !d.thread.addressGuess) d.thread.addressGuess = S.thread.addressGuess;
-    S.thread = d.thread; renderThread(false);
+    gotThread(d.thread, !S.fresh && !S.thread);
     // A new text landing while it's on screen is read, as in Voice.
     if (d.thread.unread && !document.hidden) A.post("/api/read", { phone:phone });
     if ((d.thread.messages || []).length !== before) loadList();
@@ -967,7 +1260,7 @@ function threadMenu(btn){
 // a transcribed call already covers (it lands a few minutes after the ring).
 var LOG_KINDS = { answered:1, missed:1, past:1, outgoing:1, declined:1 };
 function textsOf(t){
-  var out = (t.messages || []).filter(function(m){ return m.kind === "voicemail" || m.kind === "call" || m.body || (m.media && m.media.length); });
+  var out = (t.messages || []).concat(unsaved(t)).filter(function(m){ return m.kind === "voicemail" || m.kind === "call" || m.body || (m.media && m.media.length); });
   var talked = out.filter(function(m){ return m.kind === "call"; });
   S.calls.forEach(function(c){
     if (c.fromNorm !== t.phone || !LOG_KINDS[c.outcome]) return;
@@ -984,7 +1277,7 @@ function callLine(c){
 function callCard(m){
   var secs = m.talkSec || 0, x = String(m.body || "").match(/(\d+):(\d\d)/);
   if (!secs && x) secs = (+x[1]) * 60 + (+x[2]);
-  return '<div class="gv-vm"><div class="hd">'+ic("call")+(m.callDir === "out" ? "You called" : "Phone call")+(secs ? " · " + fmtSec(secs) : "")+'</div>'+
+  return '<div class="gv-vm" data-ts="'+esc(m.ts)+'"><div class="hd">'+ic("call")+(m.callDir === "out" ? "You called" : "Phone call")+(secs ? " · " + fmtSec(secs) : "")+'</div>'+
     (m.transcript ? '<div class="tx">'+esc(m.transcript)+'</div>' : '<div class="tx none">No transcript for this call</div>')+
     (m.recording ? player(m.recording, secs) : '')+'</div>';
 }
@@ -999,18 +1292,21 @@ var TAPBACK_RE=/^(liked|loved|laughed at|emphasi[sz]ed|disliked|questioned)\s+["
     TAPBACK_ANY_RE=/^reacted\s+(\S{1,12}?)\s+to\s+["\u201C\u201D']/i,
     TAPBACK_OFF_RE=/^removed\s+(?:an?\s+)?(?:like|love|heart|dislike|laugh|question|exclamation|emphasis)\s+from\s+["\u201C\u201D']/i,
     TAPBACK_EMOJI={liked:"\uD83D\uDC4D",loved:"\u2764\uFE0F","laughed at":"\uD83D\uDE02",
-      emphasized:"\u203C\uFE0F",emphasised:"\u203C\uFE0F",disliked:"\uD83D\uDC4E",questioned:"\u2753"};
+      emphasized:"\u203C\uFE0F",emphasised:"\u203C\uFE0F",disliked:"\uD83D\uDC4E",questioned:"\u2753"},
+    // An Android phone sends the emoji itself: \u{1F44D} to \u201Cbe there in 25\u201D, with
+    // invisible spaces around it. A third of his customers' come this way.
+    TAPBACK_BARE_RE=/^[\s\u200B\u200C\u200D\uFEFF]*(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)[\s\u200B\u200C\uFEFF]*to\s+["\u201C]/u;
 function normTap(s){
   return String(s||"").toLowerCase()
     .replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu," ")
     .replace(/[^a-z0-9?'\s]/g," ").replace(/\s+/g," ").trim();
 }
-function tapQuote(rest){ return String(rest||"").replace(/["\u201C\u201D']\s*$/,"").replace(/(\u2026|\.\.\.)$/,"").trim(); }
+function tapQuote(rest){ return String(rest||"").replace(/\s*["\u201C\u201D']\s*$/,"").replace(/(\u2026|\.\.\.)$/,"").trim(); }
 function parseTapback(body){
   var raw=String(body||"").trim(),m,at,label,emoji,off=raw.match(TAPBACK_OFF_RE);
   if(off)return{label:"removed",emoji:"",removed:true,quote:tapQuote(raw.slice(off[0].length))};
   if((m=raw.match(TAPBACK_RE))){label=m[1].toLowerCase();emoji=TAPBACK_EMOJI[label]||TAPBACK_EMOJI.liked;at=m[0].length}
-  else if((m=raw.match(TAPBACK_ANY_RE))){label="reacted";emoji=m[1];at=m[0].length}
+  else if((m=raw.match(TAPBACK_BARE_RE)||raw.match(TAPBACK_ANY_RE))){label="reacted";emoji=m[1].replace(/\u200D$/,"");at=m[0].length}
   else return null;
   return{label:label,emoji:emoji,removed:false,quote:tapQuote(raw.slice(at))};
 }
@@ -1054,12 +1350,32 @@ function vmSecs(m){
   var x = String(m.body || "").match(/\((\d+)s\)/); return x ? +x[1] : 0;
 }
 function vmCard(m){
-  return '<div class="gv-vm"><div class="hd">'+ic("voicemail")+'Voicemail</div>'+
+  return '<div class="gv-vm" data-ts="'+esc(m.ts)+'"><div class="hd">'+ic("voicemail")+'Voicemail</div>'+
     (m.transcript ? '<div class="tx">'+esc(m.transcript)+'</div>' : '<div class="tx none">'+(m.transcriptFailed ? 'Transcript not available' : 'Transcribing…')+'</div>')+
     (m.recording ? player(m.recording, vmSecs(m)) : '')+'</div>';
 }
+// Web addresses, emails and phone numbers are taps, as they are in Voice. Worked
+// out on the raw text and escaped piece by piece, so a "&" in an address stays
+// one, and the full stop that ends the sentence isn't part of the link.
+var LINK_RE = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:[a-z0-9-]+\.)+(?:com|net|org|co|us|app|io|biz|info)(?:\/[^\s<>"]*)?)(?![\w@])|((?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4})(?!\d)/gi;
 function linkify(s){
-  return esc(s).replace(/\bhttps?:\/\/[^\s<]+/g, function(u){ return '<a href="'+u+'" target="_blank" rel="noopener">'+u+'</a>'; });
+  var raw = String(s == null ? "" : s), out = "", at = 0, m, w, tail;
+  LINK_RE.lastIndex = 0;
+  while ((m = LINK_RE.exec(raw))) {
+    var before = raw.charAt(m.index - 1);
+    if (m[4]) {
+      var n = /[\w$#\/.-]/.test(before) ? "" : e164(m[4]); if (!n) continue;
+      out += esc(raw.slice(at, m.index)) + '<a href="tel:' + n + '" data-tel="' + n + '">' + esc(m[4]) + '</a>';
+    } else {
+      if (/[\w@]/.test(before)) continue;
+      tail = (m[0].match(/[.,!?;:'")\]\u2019\u201D]+$/) || [""])[0];
+      if (tail.charAt(0) === ")" && m[0].indexOf("(") >= 0) tail = tail.slice(1);
+      w = m[0].slice(0, m[0].length - tail.length);
+      out += esc(raw.slice(at, m.index)) + '<a href="' + esc((m[2] ? "mailto:" : /^https?:/i.test(w) ? "" : "https://") + w) + '" target="_blank" rel="noopener">' + esc(w) + '</a>' + esc(tail);
+    }
+    at = m.index + m[0].length;
+  }
+  return out + esc(raw.slice(at));
 }
 function mediaSrc(mm){
   var u = String(mm && mm.url || mm || "");
@@ -1091,7 +1407,7 @@ function renderThread(first){
     if (!lastTs || day !== A.startOfDay(lastTs) || m.ts - lastTs > 3600000) h += '<div class="gv-day">'+esc(gapWord(m.ts))+'</div>';
     if (m.kind === "calllog") { h += callLine(m.c); lastTs = m.ts; i++; continue; }
     var dir = (m.kind === "call" ? m.callDir === "out" : m.dir !== "in") ? "out" : "in", run = [m], j = i + 1;
-    while (j < msgs.length && !lone[m.kind] && !lone[msgs[j].kind] && (msgs[j].dir === "in" ? "in" : "out") === dir && A.startOfDay(msgs[j].ts) === day && msgs[j].ts - msgs[j-1].ts < 5 * 60000 && !failed(msgs[j-1])) { run.push(msgs[j]); j++; }
+    while (j < msgs.length && !lone[m.kind] && !lone[msgs[j].kind] && (msgs[j].dir === "in" ? "in" : "out") === dir && A.startOfDay(msgs[j].ts) === day && msgs[j].ts - msgs[j-1].ts < 5 * 60000 && !stuck(msgs[j-1]) && msgs[j].out !== "failed") { run.push(msgs[j]); j++; }
     var last = run[run.length - 1];
     h += '<div class="gv-grp '+dir+'"><div class="col">';
     run.forEach(function(x){
@@ -1101,13 +1417,17 @@ function renderThread(first){
         if (/^video\//.test(mm.type || "")) h += '<video class="gv-img" src="'+esc(mediaSrc(mm))+'" controls preload="metadata"></video>';
         else h += '<img class="gv-img" src="'+esc(mediaSrc(mm))+'" loading="lazy" alt="Photo" role="button" tabindex="0">';
       });
-      var tb = taps.on.get(x);
-      if (x.body) h += '<div class="gv-b'+(tb ? ' tapped' : '')+'">'+linkify(x.body)+tapBadge(tb)+'</div>';
+      var tb = taps.on.get(x), tag = x.out === "failed" ? ' data-out="'+esc(x.cid)+'"' : failed(x) ? ' data-fail="'+esc(x.id || x.ts)+'"' : '';
+      if (x.body) h += '<div class="gv-b'+(tb ? ' tapped' : '')+(x.out === "sending" || x.out === "check" ? ' wait' : '')+'" data-ts="'+esc(x.ts)+'"'+tag+'>'+linkify(x.body)+tapBadge(tb)+'</div>';
     });
     // One time, under the newest text, the way the app does it. A text that
     // didn't go through says so where it is.
     var newest = j >= msgs.length;
-    if (failed(last) || newest) h += '<div class="gv-meta">'+(failed(last) ? '<span class="err">Not delivered</span>'+(newest ? ' · ' : '') : '')+(newest ? esc(stamp(last.ts)) : '')+'</div>';
+    // One he hit send on that never left the phone, and one the carrier turned
+    // away, both say so in red, say why when there's a why, and a tap tries again.
+    if (last.out === "failed") h += '<div class="gv-meta"><button class="err" data-out="'+esc(last.cid)+'">Not sent. Tap to try again.</button>'+(last.err ? '<span class="why">'+esc(last.err)+'</span>' : '')+'</div>';
+    else if (failed(last)) h += '<div class="gv-meta"><button class="err" data-fail="'+esc(last.id || last.ts)+'">Not delivered</button>'+(newest ? ' · '+esc(stamp(last.ts)) : '')+(WHY[last.errorCode] ? '<span class="why">'+esc(WHY[last.errorCode])+'</span>' : '')+'</div>';
+    else if (newest) h += '<div class="gv-meta">'+(last.out === "sending" || last.out === "check" ? 'Sending\u2026' : esc(stamp(last.ts)))+'</div>';
     h += '</div></div>';
     lastTs = last.ts; i = j;
   }
@@ -1120,19 +1440,25 @@ function renderThread(first){
   if (!h) h = '<div class="gv-empty">Send a message to start the conversation</div>';
   renderAddr(t); renderNameNote(t);
   var tl = el("tl"); if (!tl) return;
-  var atBottom = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 80;
+  if (first && !S.jump) S.pin = true;
   // The 8-second refresh repaints only when something changed. Repainting the
   // same thread would throw away a voicemail's player halfway through playing.
   if (first || tl._html !== h) {
+    var was = tl.scrollTop;
     tl.innerHTML = h; tl._html = h; bindPlayers(tl);
-    if (first || atBottom) tl.scrollTop = tl.scrollHeight;
+    if (S.pin && !S.jump) stick(); else tl.scrollTop = was;
   }
+  // From a search: open on the text it found, and stay there once the whole
+  // conversation has replaced the saved end of it.
+  if (S.jump && (jumpTo(S.jump) || S.fresh) && S.fresh) S.jump = 0;
   var opted = t.optedOut || (rowFor(t.phone) || {}).optedOut;
   var cw = el("cmpWrap");
   if (opted && !el("stopNote")) { cw.innerHTML = '<div class="gv-stop" id="stopNote">This person has opted out of receiving messages from you</div>'; }
   else if (!opted && el("stopNote")) { cw.innerHTML = composerHtml(); bindComposer(); }
-  renderSug(t);
+  renderSug(t); renderOpeners();
+  if (S.pin) stick();
 }
+function stuck(m){ return failed(m) || m.out === "failed"; }
 function failed(m){ return m.dir === "out" && (m.status === "failed" || m.status === "undelivered" || !!m.error); }
 
 // ---- the composer -----------------------------------------------------------
@@ -1151,7 +1477,7 @@ function composerHtml(){
 }
 function bindComposer(){
   var box = el("msg"); if (!box) return;
-  box.addEventListener("input", function(){ sizeBox(); setDraft(S.phone, box.value); });
+  box.addEventListener("input", function(){ sizeBox(); keepDraft(); });
   el("ops").onclick = function(e){
     var b = e.target.closest("[data-op]"); if (!b) return;
     var v = box.value;
@@ -1162,6 +1488,9 @@ function bindComposer(){
   // On a phone the return key is a new line and the arrow sends, as in the app.
   box.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey && !isTouch) { e.preventDefault(); send(); } });
   el("sendBtn").onclick = send;
+  // Tapping a button takes the focus, and with it the keyboard, off the words.
+  // Voice keeps the keyboard up after a send, ready for the next one.
+  ["sendBtn","polBtn","ops"].forEach(function(id){ el(id).addEventListener("mousedown", function(e){ e.preventDefault(); }); });
   el("polBtn").onclick = polish;
   el("schBtn").onclick = function(){ schedPick(this); };
   el("attBtn").onclick = function(){ el("file").click(); };
@@ -1173,7 +1502,7 @@ function bindComposer(){
 function sizeBox(){
   var box = el("msg"); if (!box) return;
   box.style.height = "auto"; box.style.height = Math.min(140, box.scrollHeight) + "px";
-  var ready = (box.value.trim() || S.att.some(function(a){ return a.url; })) && !S.sending && !S.att.some(function(a){ return !a.url; });
+  var ready = (box.value.trim() || S.att.some(function(a){ return a.url; })) && !S.att.some(function(a){ return !a.url; });
   var b = el("sendBtn"); b.disabled = !ready; b.classList.toggle("go", !!ready);
   // Polish and Schedule only make sense once there are words to work on.
   var words = !!box.value.trim();
@@ -1182,24 +1511,55 @@ function sizeBox(){
   renderOpeners();
 }
 // ---- his usual openers ------------------------------------------------------------
-// The first words he starts texts with, learned from his own texts (the same
-// typing model the main app's suggestions read, cached the same way). Offered
-// on an empty box and right after a finished sentence, never mid-word.
+// Chips over an empty box with short lines he really starts his texts with (the
+// server counts them out of his own texts). They used to be his three most common
+// first WORDS, "Hey", "I", "Sounds", whatever the conversation was about. Now each
+// one shows only where he'd say it: "Thanks for the photos!" when photos just came
+// in, "Be there in 10." on the day, and nothing at all when they asked something a
+// chip can't answer.
 var STYLE = null, STYLE_KEY = "mkd-style-v1";
 function loadStyle(){
-  try { var o = JSON.parse(localStorage.getItem(STYLE_KEY) || "null"); if (o && o.style && Date.now() - (o.at || 0) < 6 * 3600000) { STYLE = o.style; return; } } catch(e){}
+  var o = kept(STYLE_KEY);
+  if (o && o.style) { STYLE = o.style; if (STYLE.openers && Date.now() - (o.at || 0) < 6 * 3600000) return; }
   A.api("/api/ai/style").then(function(d){
     if (!d || !d.ok || !d.style) return;
     STYLE = d.style; try { localStorage.setItem(STYLE_KEY, JSON.stringify({ at:Date.now(), style:d.style })); } catch(e){}
     renderOpeners();
   });
 }
+function openersNow(t){
+  var now = Date.now(), r = rowFor(t.phone) || {}, g = t.garage || {}, out = [];
+  var said = (t.messages || []).concat(unsaved(t)).filter(function(m){ return m.kind !== "reaction" && (m.body || (m.media && m.media.length)) && !parseTapback(m.body); });
+  var last = said[said.length - 1], ap = t.appointmentAt || r.appointmentAt || 0, today = A.startOfDay(now);
+  // His own wording of a line, if it's one he really uses.
+  function add(re){ var x = STYLE.openers.filter(function(l){ return re.test(l); })[0]; if (x && out.length < 3 && out.indexOf(x) < 0) out.push(x); }
+  if (ap && ap - now < 3 * 3600000 && now - ap < 30 * 60000) add(/^(be there in|on my way|i'?m on my way|heading)/i);
+  if (ap && A.startOfDay(ap) === A.startOfDay(today + A.DAY + 6 * 3600000)) add(/still on for tomorrow/i);
+  // They don't know it's him: a first text, or the first in three weeks.
+  if (!said.some(function(m){ return m.dir !== "in" && now - m.ts < 21 * A.DAY; })) add(/^hey,? (it'?s|this is) mikey/i);
+  if (last && last.dir === "in") {
+    var run = []; for (var i = said.length - 1; i >= 0 && said[i].dir === "in"; i--) run.push(said[i]);
+    var text = run.map(function(m){ return m.body || ""; }).join(" "), asks = /\?/.test(text);
+    if (run.some(function(m){ return m.media && m.media.length; })) add(/^thanks? .*(photo|pic)/i);
+    if ((ap > now || t.quote || r.quoteTotal) && !g.address && !t.addressGuess && !said.slice(-6).some(function(m){ return m.dir !== "in" && /address/i.test(m.body || ""); })) add(/address\?$/i);
+    if (!asks) {
+      if (/\bthank/i.test(text)) add(/^(no problem|you'?re welcome|my pleasure|of course)/i);
+      if (/\b(love|loved|amazing|awesome|incredible|happy|fantastic|great job|looks (so |really )?(good|great|new|clean))\b/i.test(text)) add(/^glad/i);
+      else { add(/^sounds good/i); add(/^thanks for the info/i); add(/^got it/i); }
+    }
+  }
+  return out;
+}
 function renderOpeners(){
-  var row = el("ops"), box = el("msg"); if (!row || !box) return;
-  var v = box.value, list = (STYLE && STYLE.start) || [];
-  var show = list.length && (!v.trim() || /[.!?]["'\u2019)]?\s*$/.test(v)) && !S.att.length;
-  var h = show ? list.slice(0, 3).map(function(w){ return '<button data-op="'+esc(w)+'">'+esc(w)+'</button>'; }).join('') : '';
-  if (row.innerHTML !== h) row.innerHTML = h;
+  var row = el("ops"), box = el("msg"), bar = el("sug"); if (!row || !box) return;
+  var v = box.value.trim(), list = [];
+  if (STYLE && STYLE.openers) { if (!v && S.thread) list = openersNow(S.thread); }
+  // A style learned before the lines were counted: the first words, as before.
+  else if (STYLE && STYLE.start && (!v || /[.!?]["'\u2019)]?$/.test(v))) list = STYLE.start.slice(0, 3);
+  // A drafted reply or a question for him already has the space, and the point.
+  if (S.att.length || (bar && !bar.hidden)) list = [];
+  var h = list.map(function(w){ return '<button data-op="'+esc(w)+'">'+esc(w)+'</button>'; }).join('');
+  if (row._html !== h) { row.innerHTML = h; row._html = h; }
 }
 // Shrunk in the browser before it goes, the same as the main app's photos: a
 // 4 MB camera photo isn't something a carrier will deliver as a text.
@@ -1246,28 +1606,143 @@ function renderAtt(){
   box.onclick = function(e){ var b = e.target.closest("[data-rm]"); if (b) { S.att.splice(+b.dataset.rm, 1); renderAtt(); } };
   sizeBox();
 }
-function send(){
-  var box = el("msg"), phone = S.phone;
-  if (!box || !phone || S.sending) return;
-  var body = box.value.trim(), media = S.att.filter(function(a){ return a.url; }).map(function(a){ return a.url; });
-  if ((!body && !media.length) || S.att.some(function(a){ return !a.url; })) return;
-  S.sending = true; sizeBox();
-  var payload = { phone:phone, body:body }; if (media.length) payload.media = media;
+// ---- sending ----------------------------------------------------------------------
+// The text is in the chat the moment he hits send, marked "Sending\u2026", and the box
+// is free for the next one, the way Voice does it. Before, the words sat in a dead
+// box until the network answered, and a dropped signal gave one line at the bottom
+// of the screen saying to try again.
+//
+// Each text carries an id of its own (`cid`). When the signal drops halfway the
+// phone can't tell "it never got there" from "it went, and the answer got lost", so
+// it looks for that id in the conversation first. Only if it isn't there does it
+// say "Not sent", and trying again is safe either way: the server won't send one id
+// twice. Nothing is ever sent again without him tapping it. What's waiting is kept
+// on the phone, so closing the app in the middle loses nothing.
+var OUT_KEY = "gv-outbox", TAB = Math.random().toString(36).slice(2), OUT = (kept(OUT_KEY) || []).map(function(e){ if (e.st === "sending") e.st = "check"; return e; }), SENT = [], GOING = {};
+// Why a text didn't make it, in words. Twilio's codes, from its error list.
+var WHY = {
+  30003:"Their phone is off or has no service.", 30004:"Their phone or carrier is blocking it.",
+  30005:"That number may not be in service.", 30006:"That looks like a landline. It can't get texts.",
+  30007:"Their carrier's spam filter stopped it.", 30008:"Their carrier didn't say why.",
+  30019:"The photo is too big for their carrier.", 30022:"Too many texts at once. Give it a minute.",
+  30034:"This number's text registration isn't finished.", 30035:"This number's text registration isn't finished.",
+  21610:"They texted STOP, so texts to them are blocked.", 21211:"That isn't a working phone number.", 21614:"That isn't a cell phone number."
+};
+function outSave(){ try { if (OUT.length) localStorage.setItem(OUT_KEY, JSON.stringify(OUT)); else localStorage.removeItem(OUT_KEY); } catch(e){} }
+window.addEventListener("storage", function(e){ if (e.key === OUT_KEY) { OUT = kept(OUT_KEY) || []; if (S.thread) renderThread(false); } });
+function outDrop(cid){ OUT = OUT.filter(function(e){ return e.cid !== cid; }); outSave(); }
+function outGet(cid){ return OUT.filter(function(e){ return e.cid === cid; })[0]; }
+// His texts the saved conversation doesn't have yet: still going, not sent, or sent
+// so recently that the copy that came back was made a moment before.
+function unsaved(t){
+  var now = Date.now(), ms = (t.messages || []).slice(-40);
+  SENT = SENT.filter(function(e){ return now - e.done < (e.keep || 120000); });
+  function saved(e){ return ms.some(function(m){ return m.cid ? m.cid === e.cid : e.st === "sent" && m.dir === "out" && Math.abs(m.ts - e.ts) < 120000 && String(m.body || "").trim() === e.body; }); }
+  return OUT.concat(SENT).filter(function(e){ return e.phone === t.phone && !saved(e); }).map(function(e){
+    return { dir:"out", kind:"manual", body:e.body, media:(e.media || []).map(function(u){ return { url:u, type:"image/jpeg" }; }), ts:e.ts, cid:e.cid, out:e.st, err:e.err };
+  });
+}
+// The same for the list: its row says what he just sent, not what came before it.
+function sentRows(){
+  OUT.concat(SENT).forEach(function(e){
+    var r = rowFor(e.phone); if (!r) { r = { phone:e.phone, name:"", lastTs:0 }; S.rows.push(r); }
+    if (e.ts < (r.lastTs || 0)) return;
+    r.lastTs = e.ts; r.lastDir = "out"; r.lastBody = e.body || "Photo"; r.unread = 0;
+  });
+  S.rows.sort(byNewest);
+}
+function outPaint(phone, first){
+  sentRows(); renderList();
+  if (phone !== S.phone || S.pane !== "thread") return;
+  if (!S.thread) S.thread = { phone:phone, messages:[] };
+  if (first) S.jump = 0;
+  renderThread(first);
+}
+function queueText(phone, body, media, ai){
+  var ms = (S.thread && S.thread.phone === phone && S.thread.messages) || [], last = ms.length ? ms[ms.length - 1].ts || 0 : 0;
+  var e = { cid:Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), phone:phone, body:body, media:media || [], ts:Math.max(Date.now(), last + 1), st:"sending", tab:TAB };
   // The draft he started from goes along, as in the main app, so the drafter
   // learns from what he changed (and counts the ones he sent untouched).
-  if (S.ai && S.ai.phone === phone && body) { payload.aiOriginal = S.ai.text; payload.aiBy = S.ai.by || ""; }
-  A.post("/api/send", payload).then(function(d){
-    S.sending = false;
-    if (!d || !d.ok) { sizeBox(); snack(d && d.error === "recipient_opted_out" ? "This person has opted out of receiving messages from you" : "Message not sent. Check your connection and try again."); return; }
-    if (S.ai && S.ai.phone === phone) S.ai = null;
-    box.value = ""; S.att = []; renderAtt(); sizeBox(); setDraft(phone, "");
-    A.post("/api/read", { phone:phone });
-    if (d.thread && phone === S.phone) { S.thread = d.thread; renderThread(true); }
-    var r = rowFor(phone);
-    if (r) { r.unread = 0; r.lastDir = "out"; r.lastBody = body || "Photo"; r.lastTs = Date.now(); r.archived = false; S.rows.sort(function(a,b){ return (b.lastTs||0) - (a.lastTs||0); }); }
-    renderList();
-    setTimeout(loadList, 1500);
+  if (ai) { e.aiOriginal = ai.text; e.aiBy = ai.by || ""; }
+  OUT.push(e); outSave(); outPaint(phone, true); pump(phone);
+}
+// One at a time to the same person, in the order he sent them. Only this window's
+// own: a second one open beside it has the same list and would send them too.
+function pump(phone){
+  if (GOING[phone]) return;
+  var e = OUT.filter(function(x){ return x.phone === phone && x.st === "sending" && x.tab === TAB; })[0]; if (!e) return;
+  GOING[phone] = 1;
+  var p = { phone:phone, body:e.body, cid:e.cid };
+  if (e.media.length) p.media = e.media;
+  if (e.aiOriginal) { p.aiOriginal = e.aiOriginal; p.aiBy = e.aiBy; }
+  // `keepalive`: it still goes if he taps send and swipes the app away. Thirty
+  // seconds without an answer is a dead signal; the check below settles it.
+  Promise.race([
+    A.api("/api/send", { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json" }, body:JSON.stringify(p) }),
+    new Promise(function(res){ setTimeout(function(){ res({ ok:false, error:"offline" }); }, 30000); })
+  ]).then(function(d){
+    if (d && d.ok) return outOk(e, d);
+    if (d && d.error && d.error !== "offline" && d.error !== "bad_response") return outNo(e, sendWhy(d.error));
+    return outLook(e);
+  }).then(function(){ delete GOING[phone]; pump(phone); });
+}
+function sendWhy(err){
+  if (err === "recipient_opted_out") return WHY[21610];
+  if (err === "photo_missing") return "The photo didn't upload. Attach it again.";
+  if (err === "practice_number") return "That's the practice number. Nothing goes out to it.";
+  var c = String(err).match(/"code":\s*(\d{5})/); return (c && WHY[c[1]]) || "";
+}
+// Did it get there after all? Three seconds first, so a slow one can land.
+function outLook(e){
+  return new Promise(function(res){ setTimeout(res, 3000); }).then(function(){
+    return A.api("/api/thread?peek=1&phone=" + encodeURIComponent(e.phone));
+  }).then(function(d){
+    var t = d && d.ok && d.thread;
+    if (t && (t.messages || []).some(function(m){ return m.cid === e.cid; })) outOk(e, { thread:t }); else outNo(e, "");
   });
+}
+function outOk(e, d){
+  outDrop(e.cid); e.st = "sent"; e.done = Date.now(); if (d.unsaved) e.keep = 3600000;
+  SENT.push(e);
+  if (d.thread && e.phone === S.phone && S.pane === "thread") gotThread(d.thread, S.pin);
+  outPaint(e.phone, false);
+  setTimeout(loadList, 1500);
+}
+function outNo(e, why){ var x = outGet(e.cid); if (!x) return; x.st = "failed"; x.err = why; outSave(); outPaint(e.phone, false); }
+function outMenu(anchor, cid){
+  var x = outGet(cid); if (!x || x.st !== "failed") return;
+  // The menu acts on the text as it is when he taps, not when it opened.
+  function on(fn){ return function(){ var e = outGet(cid); if (e && e.st === "failed") fn(e); }; }
+  function gone(e){ outDrop(cid); outPaint(e.phone, false); loadList(); }
+  menu(anchor, [
+    ["Try again", on(function(e){ e.st = "sending"; e.tab = TAB; e.err = ""; e.ts = Math.max(Date.now(), e.ts); outSave(); outPaint(e.phone, true); pump(e.phone); })],
+    ["Edit", on(function(e){
+      var m = el("msg"); gone(e); if (!m) return;
+      m.value = [e.body, m.value.trim()].filter(Boolean).join("\n");
+      (e.media || []).forEach(function(u){ if (S.att.length < 10) S.att.push({ preview:u, url:u }); });
+      setDraft(e.phone, m.value); renderAtt(); m.focus();
+    })],
+    ["Delete", on(gone)]
+  ]);
+}
+// The carrier turned it away. It may work the second time (a phone that was off);
+// a landline never will, so calling is right there.
+function failMenu(anchor, id){
+  var phone = S.phone, m = ((S.thread && S.thread.messages) || []).filter(function(x){ return String(x.id || x.ts) === String(id); })[0]; if (!m) return;
+  menu(anchor, [
+    ["Send it again", function(){ queueText(phone, m.body || "", (m.media || []).map(function(x){ return x.url || x; }).filter(function(u){ return /^\/i\//.test(u); }), null); }],
+    ["Call instead", function(){ callOut(phone); }]
+  ]);
+}
+function send(){
+  var box = el("msg"), phone = S.phone; if (!box || !phone) return;
+  var body = box.value.trim(), media = S.att.filter(function(a){ return a.url; }).map(function(a){ return a.url; });
+  if ((!body && !media.length) || S.att.some(function(a){ return !a.url; })) return;
+  var ai = S.ai && S.ai.phone === phone && body ? S.ai : null;
+  S.ai = null; box.value = ""; S.att = []; setDraft(phone, "");
+  // The draft and the question are answered, here before the server says so.
+  if (S.thread) { S.thread.suggested = null; S.thread.needsYou = null; }
+  renderAtt(); queueText(phone, body, media, ai);
 }
 
 // ---- Polish ---------------------------------------------------------------------
@@ -1313,7 +1788,7 @@ function schedDialog(){
   var dl = document.createElement("div"); dl.className = "gv-dlg"; dl.id = "pop"; dl.setAttribute("role","dialog");
   dl.innerHTML = '<h2>Schedule send</h2><input type="datetime-local" id="schAt" value="'+local(at(1, 9))+'" min="'+local(Date.now())+'" aria-label="Date and time">'+
     '<div class="row"><button class="gv-tbtn" id="schNo">Cancel</button><button class="gv-tbtn" id="schGo">Schedule send</button></div>';
-  el("gv").appendChild(sc); el("gv").appendChild(dl);
+  el("gv").appendChild(sc); el("gv").appendChild(dl); watch("pop", closePop);
   el("schNo").onclick = closePop;
   el("schGo").onclick = function(){
     var t = new Date(el("schAt").value).getTime();
@@ -1370,6 +1845,7 @@ function renderSug(t){
   var msgs = t.messages || [], last = msgs[msgs.length - 1], s = t.suggested, ny = t.needsYou;
   var hide = function(){ if (!bar.hidden) { bar.hidden = true; bar.innerHTML = ""; bar._h = ""; } };
   if (!box) return hide();                                   // opted out: no box to fill
+  if (unsaved(t).some(function(m){ return m.out !== "failed"; })) return hide();   // he just answered
   if (ny && ny.question && last && last.dir === "in" && !(s && s.manual)) {
     if (S.sugGone === "n:" + ny.ts) return hide();
     // Mikey, 2026-12-01: "give the option to write my own answer to the
@@ -1441,6 +1917,7 @@ function dropSug(phone, key, ny){
   if (!ny && m && S.ai && S.ai.key === key && m.value.trim() === S.ai.text.trim()) { m.value = ""; sizeBox(); setDraft(phone, ""); }
   if (!ny) S.ai = null;
   var bar = el("sug"); if (bar) { bar.hidden = true; bar.innerHTML = ""; bar._h = ""; }
+  renderOpeners();
   A.post("/api/meta", ny ? { phone:phone, clearNeedsYou:true } : { phone:phone, clearSuggested:true });
 }
 function answerNy(phone, choice, remember){
@@ -1492,7 +1969,7 @@ function showInfo(phone){
   var dl = document.createElement("div"); dl.className = "gv-dlg gv-info"; dl.id = "pop"; dl.setAttribute("role","dialog"); dl.setAttribute("aria-label","Conversation info");
   dl.innerHTML = '<h2>'+esc(nameFor(phone) || A.fmtPhone(phone))+'</h2><div id="infoBody"><div class="none">Loading…</div></div>'+
     '<div class="row"><button class="gv-tbtn" id="infoClose">Close</button></div>';
-  el("gv").appendChild(sc); el("gv").appendChild(dl);
+  el("gv").appendChild(sc); el("gv").appendChild(dl); watch("pop", closePop);
   el("infoClose").onclick = closePop;
   A.api("/api/bookings").then(function(d){
     var body = el("infoBody"); if (!body || phone !== S.phone) return;
@@ -1592,7 +2069,8 @@ function viewPhoto(src){
   lb.innerHTML = '<button class="ib" id="lbClose" aria-label="Close">'+ic("back")+'</button>'+
     '<a class="ib" href="'+esc(src)+'" download aria-label="Download">'+ic("dl")+'</a><img src="'+esc(src)+'" alt="Photo">';
   el("gv").appendChild(lb);
-  function shut(){ lb.remove(); document.removeEventListener("keydown", key); }
+  function shut(){ unwatch("photo"); lb.remove(); document.removeEventListener("keydown", key); }
+  watch("photo", shut);
   function key(e){ if (e.key === "Escape") shut(); }
   document.addEventListener("keydown", key);
   lb.onclick = function(e){ if (e.target === lb || e.target.closest("#lbClose")) shut(); };
@@ -1605,41 +2083,54 @@ function e164(v){
   if (d.length === 11 && d[0] === "1") return "+" + d;
   return "";
 }
-function newMessage(){
+// Both are a step for Back, like a chat. They weren't, so Back from "New message"
+// left the app.
+function paneBack(){ if (history.state && history.state.gv && location.search) history.back(); else { blankPane(); renderList(); } }
+function newMessage(doPush){
   closePop();
   if (S.view !== "messages") setView("messages", true);
-  S.pane = "new"; S.phone = null; S.thread = null;
+  keepDraft();
+  S.pane = "new"; S.phone = null; S.thread = null; unwatch("chat");
+  if (doPush) push({ gv:1, nw:1 }, "?new=1");
   // Voice's New message: the To pill, Suggestions under it (his named
   // people, most recent first), and Next once a number is in.
   el("pane").innerHTML = '<div class="gv-ph"><button class="ib back" id="paneBack" aria-label="Back">'+ic("back")+'</button><div class="who"><b>New message</b></div>'+
     '<button class="gv-next" id="nextBtn" disabled>Next</button></div>'+
     '<label class="gv-to"><span>To:</span><input id="to" type="text" inputmode="text" placeholder="Type a name or number" autocomplete="off"></label>'+
     '<div class="gv-sugg" id="sugg"></div>';
-  el("paneBack").onclick = function(){ blankPane(); renderList(); };
+  el("paneBack").onclick = paneBack;
   showPane(); renderList();
   var to = el("to"); to.focus();
   function sugg(){
     var v = to.value.trim().toLowerCase(), num = e164(v), h = '';
     el("nextBtn").disabled = !num;
-    var rows = v ? S.rows.filter(function(r){ return [r.name, r.phone, A.fmtPhone(r.phone)].join(" ").toLowerCase().indexOf(v) >= 0; }).slice(0, 8)
+    var rows = v ? S.rows.filter(function(r){ return who(r, v); }).slice(0, 8)
                  : S.rows.filter(function(r){ return r.name && !r.archived; }).slice(0, 20);
     if (num && !rows.some(function(r){ return r.phone === num; })) h += '<button class="gv-row" data-to="'+esc(num)+'">'+av(num, "")+'<span class="m"><span class="nm">'+esc(A.fmtPhone(num))+'</span><span class="sn">Send to this number</span></span></button>';
     if (rows.length) h += '<div class="gv-sh">Suggestions</div>' + rows.map(function(r){ return '<button class="gv-row" data-to="'+esc(r.phone)+'">'+av(r.phone, r.name)+'<span class="m"><span class="nm">'+esc(A.displayName(r))+'</span><span class="sn">'+esc(A.fmtPhone(r.phone))+'</span></span></button>'; }).join('');
     el("sugg").innerHTML = h;
   }
   sugg();
-  el("nextBtn").onclick = function(){ var n = e164(to.value); if (n) openThread(n, true); };
+  // The chat takes this screen's place, so Back from it goes to the list.
+  function go(n){ if (n) openThread(n, history.state && history.state.nw ? "swap" : true); }
+  el("nextBtn").onclick = function(){ go(e164(to.value)); };
   to.addEventListener("input", sugg);
-  to.addEventListener("keydown", function(e){ if (e.key === "Enter") { var n = e164(to.value); if (n) openThread(n, true); } });
-  el("sugg").onclick = function(e){ var b = e.target.closest("[data-to]"); if (b) openThread(b.dataset.to, true); };
+  to.addEventListener("keydown", function(e){ if (e.key === "Enter") go(e164(to.value)); });
+  el("sugg").onclick = function(e){ var b = e.target.closest("[data-to]"); if (b) go(b.dataset.to); };
 }
-function dialer(){
+// A name, or a number typed any way he likes.
+function who(r, v){
+  var d = v.replace(/\D/g, "");
+  return plain(r.name).indexOf(plain(v)) >= 0 || A.fmtPhone(r.phone).indexOf(v) >= 0 || (d.length > 2 && /^[\d\s().+-]+$/.test(v) && String(r.phone).replace(/\D/g, "").indexOf(d) >= 0);
+}
+function dialer(doPush){
   closePop();
-  S.pane = "dial"; S.phone = null;
+  S.pane = "dial"; S.phone = null; S.thread = null; unwatch("chat");
+  if (doPush) push({ gv:1, dl:1 }, "?dial=1");
   el("pane").innerHTML = '<div class="gv-ph"><button class="ib back" id="paneBack" aria-label="Back">'+ic("back")+'</button><div class="who"><b>Make a call</b></div></div>'+
     '<div class="gv-to"><input id="to" type="tel" inputmode="tel" placeholder="Enter a name or number" autocomplete="off"><button class="ib" id="dialGo" aria-label="Call">'+ic("call")+'</button></div>'+
     '<div class="gv-sugg" id="sugg"></div>';
-  el("paneBack").onclick = function(){ blankPane(); renderList(); };
+  el("paneBack").onclick = paneBack;
   showPane();
   var to = el("to"); to.focus();
   function go(n){ if (n) callOut(n); else snack("Enter a valid phone number"); }
@@ -1647,7 +2138,7 @@ function dialer(){
   to.addEventListener("keydown", function(e){ if (e.key === "Enter") go(e164(to.value)); });
   to.addEventListener("input", function(){
     var v = to.value.trim().toLowerCase();
-    el("sugg").innerHTML = S.rows.filter(function(r){ return v && [r.name, r.phone, A.fmtPhone(r.phone)].join(" ").toLowerCase().indexOf(v) >= 0; }).slice(0, 8).map(function(r){
+    el("sugg").innerHTML = S.rows.filter(function(r){ return v && who(r, v); }).slice(0, 8).map(function(r){
       return '<button class="gv-row" data-to="'+esc(r.phone)+'">'+av(r.phone, r.name)+'<span class="m"><span class="nm">'+esc(A.displayName(r))+'</span><span class="sn">'+esc(A.fmtPhone(r.phone))+'</span></span></button>';
     }).join('');
   });
@@ -1685,7 +2176,7 @@ function openCall(id, doPush){
   el("dCall").onclick = function(){ callOut(phone); };
   el("dMsg").onclick = function(){ openThread(phone, true); };
   bindPlayers();
-  showPane(); renderList();
+  showPane(); renderList(); deepBack();
 }
 function player(rec, secs){
   return '<div class="gv-play" data-src="/api/media?u='+esc(encodeURIComponent(rec))+'"><button class="pb" aria-label="Play">'+ic("play")+'</button>'+
@@ -1716,17 +2207,57 @@ function route(first){
   if ((m = q.match(/[?&]c=([^&#]+)/))) return openThread(decodeURIComponent(m[1]), false);
   if ((m = q.match(/[?&](vm|call)=([^&#]+)/))) { setView(m[1] === "vm" ? "voicemail" : "calls", true); return openCall(decodeURIComponent(m[2]), false); }
   if (/[?&]mail=/.test(q)) { if (S.view !== "email") setView("email", true); return MAIL.route(q); }
+  if (/[?&]new=1/.test(q)) return newMessage(false);
+  if (/[?&]dial=1/.test(q)) return dialer(false);
   if (!first) { blankPane(); renderList(); }
 }
 var MAIL = window.GVMail({ A:A, esc:esc, el:el, ic:ic, S:S, snack:snack, menu:menu, push:push, setBadge:setBadge,
   showPane:showPane });
+restore();
 setView("messages");
 loadStyle();
-Promise.all([loadList(), loadCalls()]).then(function(){
-  if (/[?&](c|vm|call|mail)=/.test(location.search)) { try { history.replaceState({ gv:1 }, "", location.href); } catch(e){} }
-  route(true);
-});
-window.addEventListener("pagehide", function(){ var m = el("msg"); if (m && S.phone && S.pane === "thread") setDraft(S.phone, m.value); });
+(function(){
+  var q = location.search, inside = history.state && history.state.gv, rec = q.match(/[?&](?:vm|call)=([^&#]+)/);
+  // Opened straight on a chat (a text alert's link): the list goes in behind it, so
+  // the arrow and Back lead there. There was nothing behind it before, and the
+  // arrow in the chat's corner did nothing.
+  if (!inside && /[?&](c|vm|call|mt|compose|new|dial)=/.test(q)) { swap({ gv:1 }, ""); push({ gv:1, deep:1 }, q); }
+  else if (/[?&]home=1/.test(q)) swap({ gv:1 }, "");
+  var both = Promise.all([loadList(), loadCalls()]);
+  // The chat opens right away. Only a voicemail or a call he doesn't have saved
+  // here has to wait for the call list.
+  if (rec && !callById(decodeURIComponent(rec[1]))) both.then(function(){ route(true); }); else route(true);
+})();
+// What was still going out when the app was closed: did it make it?
+OUT.filter(function(e){ return e.st === "check"; }).forEach(outLook);
+
+window.addEventListener("pagehide", keepDraft);
+// Coming back to the app shows what's new now, not up to 20 seconds from now.
+function fresh(){ if (document.hidden) return; loadList(); pollThread(); if (Date.now() - S.callsAt > 30000) loadCalls(); }
+document.addEventListener("visibilitychange", fresh);
+window.addEventListener("pageshow", function(e){ if (e.persisted) fresh(); });
+window.addEventListener("online", fresh);
+
+// ---- the page itself, kept on the phone (public/sw.js) -------------------------------
+// The service worker opens this page from the phone's own copy, so it's there before
+// the network is, then checks for a newer one and says so. A new version comes in by
+// itself: at once if he hasn't touched anything yet, otherwise the next time he
+// looks away. Never over a text that's going out, a photo waiting in the box, a
+// name or an answer he's typing, a recording that's playing or an email.
+var touched = false, newer = false;
+["pointerdown","keydown"].forEach(function(k){ window.addEventListener(k, function(){ touched = true; }, { capture:true, passive:true }); });
+function renew(){
+  if (!newer || (touched && !document.hidden)) return;
+  if (S.view === "email" || S.att.length || el("pop") || el("lightbox") || el("to") || el("nyText") || document.querySelector('.pb[aria-label="Pause"]') || OUT.some(function(e){ return e.st !== "failed"; })) return;
+  try { if (Date.now() - (+sessionStorage.getItem("gv-renewed") || 0) < 60000) return; sessionStorage.setItem("gv-renewed", Date.now()); } catch(e){ return; }
+  location.reload();
+}
+document.addEventListener("visibilitychange", function(){ if (document.hidden) renew(); });
+if ("serviceWorker" in navigator && !/\.test$/.test(location.hostname)) {
+  navigator.serviceWorker.addEventListener("message", function(e){ if (e.data && e.data.type === "voice-new") { newer = true; renew(); } });
+  navigator.serviceWorker.register("/sw.js").catch(function(){});
+}
+
 // Fresh without a refresh, at the same pace as the main Inbox.
 setInterval(function(){ if (!document.hidden) loadList(); }, 20000);
 setInterval(function(){ if (!document.hidden) pollThread(); }, 8000);

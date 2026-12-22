@@ -4,6 +4,9 @@
 // on behaviour rather than shape. The point of this module is that it NEVER acts
 // on its own, so most of what's checked here is what it refuses to do.
 import fs from 'fs';
+import { pinClock } from './clock.mjs';
+
+pinClock('2026-10-20T17:00:00Z');             // an ordinary Tuesday: no holidays in reach
 
 let src = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 src = src.replace(/^export default \{[\s\S]*?^\};$/m, '');

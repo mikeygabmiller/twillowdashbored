@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-22·job-closeout-2";
+  var APP_BUILD="2026-12-22·texting-fast-2";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -10170,7 +10170,10 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
       TAPBACK_ANY_RE=/^reacted\s+(\S{1,12}?)\s+to\s+["\u201C\u201D']/i,
       TAPBACK_OFF_RE=/^removed\s+(?:an?\s+)?(?:like|love|heart|dislike|laugh|question|exclamation|emphasis)\s+from\s+["\u201C\u201D']/i,
       TAPBACK_EMOJI={liked:"\uD83D\uDC4D",loved:"\u2764\uFE0F","laughed at":"\uD83D\uDE02",
-        emphasized:"\u203C\uFE0F",emphasised:"\u203C\uFE0F",disliked:"\uD83D\uDC4E",questioned:"\u2753"};
+        emphasized:"\u203C\uFE0F",emphasised:"\u203C\uFE0F",disliked:"\uD83D\uDC4E",questioned:"\u2753"},
+      // Android sends the emoji itself, with invisible spaces around it (the
+      // Worker's REACTION_BARE_RE).
+      TAPBACK_BARE_RE=/^[\s\u200B\u200C\u200D\uFEFF]*(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)[\s\u200B\u200C\uFEFF]*to\s+["\u201C]/u;
   // Same normalisation the Worker uses, so both ends agree on what "the same
   // words" means: lowercase, emoji and punctuation dropped, spaces collapsed.
   function normTap(s){
@@ -10182,13 +10185,13 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     var raw=String(body||"").trim(),m,at,label,emoji,off=raw.match(TAPBACK_OFF_RE);
     if(off)return{label:"removed",emoji:"",removed:true,quote:tapQuote(raw.slice(off[0].length))};
     if((m=raw.match(TAPBACK_RE))){label=m[1].toLowerCase();emoji=TAPBACK_EMOJI[label]||TAPBACK_EMOJI.liked;at=m[0].length}
-    else if((m=raw.match(TAPBACK_ANY_RE))){label="reacted";emoji=m[1];at=m[0].length}
+    else if((m=raw.match(TAPBACK_BARE_RE)||raw.match(TAPBACK_ANY_RE))){label="reacted";emoji=m[1].replace(/\u200D$/,"");at=m[0].length}
     else return null;
     return{label:label,emoji:emoji,removed:false,quote:tapQuote(raw.slice(at))};
   }
   // The quoted text runs to the end of the line (it can contain quotes of its
   // own), and the phone truncates a long one with an ellipsis.
-  function tapQuote(rest){return String(rest||"").replace(/["\u201C\u201D']\s*$/,"").replace(/(\u2026|\.\.\.)$/,"").trim()}
+  function tapQuote(rest){return String(rest||"").replace(/\s*["\u201C\u201D']\s*$/,"").replace(/(\u2026|\.\.\.)$/,"").trim()}
   // Which earlier message a tapback landed on. Exact wording wins outright, so a
   // short quote can never steal a longer text that merely starts the same way;
   // only a quote long enough to be distinctive may match on its opening.
@@ -15346,7 +15349,14 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     }).catch(function(){toast("Test alert failed")});
     closeMore();
   }
-  function doLogout(){post("/api/logout",{}).then(function(){location.reload()})}
+  // The texting screen keeps his list, a few chats and anything unsent on the
+  // phone so it opens at once. Signing out takes them off it.
+  function doLogout(){
+    post("/api/logout",{}).then(function(){
+      try{["gv-saved-v1","gv-chats-v1","gv-outbox"].forEach(function(k){localStorage.removeItem(k)})}catch(e){}
+      location.reload();
+    });
+  }
 
   // ============================================================
   // Analytics — full-screen section, two segments:

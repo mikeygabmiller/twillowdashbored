@@ -53,6 +53,8 @@ new Function('ctx',
   liftConst('TAPBACKS') + '\n' +
   liftConst('REACTION_RE') + '\n' +
   liftConst('REACTION_ANY_RE') + '\n' +
+  liftConst('REACTION_BARE_RE') + '\n' +
+  liftConst('TAPBACK_WORDS') + '\n' +
   liftConst('REACTION_REMOVED_RE') + '\n' +
   liftConst('QUIET_TAPBACKS') + '\n' +
   lift('normText') + lift('parseReaction') + lift('reactionTarget') +
@@ -87,8 +89,29 @@ check('the phone truncates a long one', (parseReaction('Loved "Hey Dave, Saturda
 check('taking it back is a tapback too', (() => { const r = parseReaction('Removed a heart from "See you Saturday at 10"'); return r && [r.removed, r.quote]; })(),
   [true, 'See you Saturday at 10']);
 
+console.log('\n=== the way Google Messages sends one (Android) ===');
+// The emoji, "to", the quote, with zero-width spaces round the emoji. Exactly
+// what lands here; the words are made up.
+const Z = '\u200B';
+[
+  [` ${Z}👍${Z} to “ See you Saturday at 10 ” `, '👍', 'liked', 'See you Saturday at 10'],
+  [` ${Z}❤️${Z} to “ All done, she looks great ” `, '❤️', 'loved', 'All done, she looks great'],
+  [` ${Z}😂${Z} to “ that truck was rough ” `, '😂', 'laughed at', 'that truck was rough'],
+  [` ${Z}👎${Z} to “ I can do Friday at 1 ” `, '👎', 'disliked', 'I can do Friday at 1'],
+  [` ${Z}👍🏽${Z} to “ be there in 25 ” `, '👍🏽', 'liked', 'be there in 25'],
+  [` ${Z}🎉${Z} to “ I can come by Wednesday at 1 ” `, '🎉', 'reacted', 'I can come by Wednesday at 1'],
+  [` ${Z}👍${Z} to “ Hey, I can do Saturday at 10 if that still works for you and then… ” `, '👍', 'liked', 'Hey, I can do Saturday at 10 if that still works for you and then'],
+].forEach(([body, emoji, label, quote]) => {
+  const r = parseReaction(body);
+  check(`${emoji} on "${quote.slice(0, 30)}"`, r && [r.emoji, r.label, r.quote, r.removed], [emoji, label, quote, false]);
+});
+
 console.log('\n=== an ordinary text is never mistaken for one ===');
 [
+  '👍 to that',                           // no quote after it
+  'Thanks 👍 to you “too” ',
+  '👍',
+  '🚗 to the shop at 9, “the usual”',
   'I liked the last guy but he moved away',
   'Loved it, thank you!',                 // no quoted message after it
   'How much to do the inside?',

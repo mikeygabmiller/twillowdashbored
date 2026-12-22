@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-22·job-closeout-2';
+const BUILD = '2026-12-22·texting-fast-2';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -409,7 +409,7 @@ function waitNudgeMail(e, thread, cfg, now) {
     : `<div style="font:400 14px/1.6 ${MAILF};color:${MAILC.mute};">Open the dashboard to send it.</div>`;
   B.push(mailCard(stall));
   const base = publicBase();
-  if (base) B.push(mailCard(mailBtn(base, 'Open the dashboard', MAILC.card, { fg: MAILC.ink, border: MAILC.line })));
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line })));
   if (byEmail) {
     B.push(`<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};padding:0 4px 8px;">Or hit <b>Reply</b> and type your own answer. Nothing goes out until you see the wording.</div>`);
     B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;padding:0 4px 8px;">[ref:${htmlEsc(phone)}]</div>`);
@@ -426,7 +426,7 @@ function waitDigestMail(rows, cfg, now) {
   const text = `Nobody's heard back yet:\n\n${rows.map((e, i) => `${i + 1}. ${line(e)}`).join('\n')}` +
     `\n\nOldest first. Each one has a reply drafted in the dashboard${base ? `: ${base}` : '.'}`;
   const inner = mailLabel(`${rows.length} still waiting`, MAILC.amberInk) +
-    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${htmlEsc(e.name || e.phone)}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(humanAgo(now - (e.nudgeFor || e.lastTs || now)))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
+    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${base ? `<a href="${htmlEsc(`${base}/voice?c=${encodeURIComponent(e.phone)}`)}" style="color:${MAILC.ink};">${htmlEsc(e.name || e.phone)}</a>` : htmlEsc(e.name || e.phone)}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(humanAgo(now - (e.nudgeFor || e.lastTs || now)))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
   const B = [mailCard(inner, { bg: MAILC.amberBg, border: '#fde68a', edge: MAILC.amber })];
   if (base) B.push(mailCard(mailBtn(base, 'Answer them', MAILC.ink)));
   return { subject, text, html: mailShell(rows.map((e) => e.name || e.phone).join(', '), B.join('')) };
@@ -508,7 +508,7 @@ function checkinMail(rows, cfg, now) {
   const text = `Nobody's heard back yet:\n\n${rows.map((e, i) => `${i + 1}. ${pushWho(e)} · ${ago(e)}: "${String(e.lastBody || '').slice(0, 70)}"`).join('\n')}` +
     `\n\nLongest wait first.${base ? ` Answer them: ${base}/?waiting=1` : ''}\n\n${why}`;
   const inner = mailLabel(rows.length === 1 ? 'Still waiting' : `${rows.length} still waiting`, MAILC.amberInk) +
-    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${htmlEsc(pushWho(e))}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(ago(e))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
+    rows.map((e) => `<div style="font:400 15px/1.5 ${MAILF};color:${MAILC.ink};margin:0 0 10px;"><b>${base ? `<a href="${htmlEsc(`${base}/voice?c=${encodeURIComponent(e.phone)}`)}" style="color:${MAILC.ink};">${htmlEsc(pushWho(e))}</a>` : htmlEsc(pushWho(e))}</b> <span style="color:${MAILC.mute};">· ${htmlEsc(ago(e))}</span><br>&ldquo;${htmlEsc(String(e.lastBody || '').slice(0, 90))}&rdquo;</div>`).join('');
   const B = [mailCard(inner, { bg: MAILC.amberBg, border: '#fde68a', edge: MAILC.amber })];
   if (base) B.push(mailCard(mailBtn(`${base}/?waiting=1`, 'Answer them', MAILC.ink)));
   B.push(`<div style="font:400 12px/1.6 ${MAILF};color:${MAILC.mute};padding:0 4px 8px;">${htmlEsc(why)}</div>`);
@@ -670,6 +670,7 @@ async function handle(request) {
   if (request.method === 'GET'  && pathname === '/api/rate')       return apiRate();
   if (request.method === 'GET'  && pathname === '/api/threads')    return apiThreads(url);
   if (request.method === 'GET'  && pathname === '/api/thread')     return apiThread(url);
+  if (request.method === 'GET'  && pathname === '/api/search-texts') return apiSearchTexts(url);
   if (request.method === 'POST' && pathname === '/api/send')       return apiSend(request);
   if (request.method === 'POST' && pathname === '/api/meta')       return apiMeta(request);
   if (request.method === 'POST' && pathname === '/api/schedule')   return apiSchedule(request);
@@ -2657,7 +2658,11 @@ async function handleInboundSms(request) {
     await notifyMikey(`🚫 ${from} opted out (STOP)`, `${from} texted STOP and will not receive further messages until they text START.`);
     return twiml('');
   }
-  if (START_WORDS.includes(kw)) {
+  // "Yes" turns texts back on for someone who had stopped them, and for nobody
+  // else. It used to count as START every time, so "Yes" to "does Friday at 1
+  // work?" was filed as an opt-in: no draft, no booking, and an alert that said
+  // they'd opted back in. Ten customers' answers went that way by 2026-12-22.
+  if (START_WORDS.includes(kw) && (kw !== 'yes' || isOptedOut(await loadConfig(), fromNorm))) {
     await setOptOut(fromNorm, false);
     await appendMessage(fromNorm, { dir: 'in', body: text, ts: Date.now(), kind: 'opt-in' });
     await notifyMikey(`✅ ${from} opted back in (START)`, `${from} texted START and can receive messages again.`);
@@ -3725,8 +3730,11 @@ function assistAlertHtml(cfg, o) {
   const B = [];
   B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;margin:0 0 10px;">${htmlEsc(ASSIST_CUT)}</div>`);
   if (note) {
+    // Only the practice customer gets the practice label. A real one's alert
+    // carries a note too ("saved their name", "you'd archived this chat"), and
+    // for a while those went out headed "not a real customer".
     B.push(mailCard(
-      mailLabel('Practice — not a real customer', MAILC.purple) +
+      mailLabel(isPracticePhone(phone) ? 'Practice — not a real customer' : 'Good to know', MAILC.purple) +
       `<div style="font:400 14px/1.5 ${MAILF};color:${MAILC.ink};">${mailLines(note)}</div>`,
       { bg: MAILC.purpleBg, border: '#ddd6fe', edge: MAILC.purple }));
   }
@@ -3808,7 +3816,9 @@ function assistAlertHtml(cfg, o) {
   }
   const base = publicBase();
   let footInner = '';
-  if (base) footInner += mailBtn(base, 'Open the dashboard', MAILC.ink) + `<div style="height:14px;line-height:14px;">&nbsp;</div>`;
+  // Straight to this person's chat. It used to open the front page, which left
+  // him looking for the text he had just been told about.
+  if (base) footInner += mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.ink) + `<div style="height:14px;line-height:14px;">&nbsp;</div>`;
   if (tips.length) {
     footInner += tips.map((t) => `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin:0 0 8px;">${t}</div>`).join('');
   }
@@ -4180,7 +4190,7 @@ async function assistReceipt(thread, r) {
   B.push(chat || mailCard(`<div style="font:400 15px/1.6 ${MAILF};color:${MAILC.ink};">&ldquo;${mailLines(r.body)}&rdquo;</div>`));
   B.push(mailCard(`<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};">${mailLines(ok ? 'Reply to this email to text them again — same as before.' : `Reason: ${r.err || 'unknown'}\n\nReply with what you want to say and I'll try again, or give them a call.`)}</div>`));
   const base = publicBase();
-  if (base) B.push(mailBtn(base, 'Open the conversation', MAILC.ink));
+  if (base) B.push(mailBtn(`${base}/voice?c=${encodeURIComponent(phone)}`, 'Open the conversation', MAILC.ink));
   B.push(`<div style="font:400 11px/1.5 ${MAILF};color:#94a3b8;padding:8px 4px;">[ref:${htmlEsc(phone)}]</div>`);
 
   // notifyMikey, not sendEmail: it prefers email but falls back to a text, so a
@@ -5335,6 +5345,31 @@ async function apiThread(url) {
   return json({ ok: true, thread: filedThread(thread, await loadIndex(), await loadConfig(), Date.now()) });
 }
 
+// GET /api/search-texts: everything that was said, trimmed to what a search
+// needs, so the texting screen can look through all of it as he types. Google
+// Voice searches the words in every conversation, archived ones too. This page
+// only looked at names and each chat's newest text, and nine in ten of his chats
+// are archived, so "who was it with the moldy Subaru" had no answer.
+//
+// Asked for when he starts a search, not once per letter: it reads every
+// conversation, which is nothing a few times a day and a lot per keystroke. It
+// comes in pages (`next` is where the following one starts), newest chats first,
+// so one request never has to read more than SEARCH_PAGE of them.
+const SEARCH_PAGE = 120;
+async function apiSearchTexts(url) {
+  const from = Math.max(0, parseInt((url && url.searchParams.get('from')) || '0', 10) || 0);
+  const index = (await loadIndex()).slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
+  const phones = index.slice(from, from + SEARCH_PAGE).map((e) => e.phone).filter(Boolean);
+  const chats = [];
+  for (const t of await batchLoadThreads(phones)) {
+    const said = (t.messages || [])
+      .filter((m) => m && m.kind !== 'reaction' && (m.transcript || m.body))
+      .map((m) => [m.ts || 0, m.dir === 'in' ? 0 : 1, String(m.transcript || m.body).slice(0, 700)]);
+    if (said.length) chats.push([t.phone, said]);
+  }
+  return json({ ok: true, at: Date.now(), chats, next: from + SEARCH_PAGE < index.length ? from + SEARCH_PAGE : null });
+}
+
 // An open conversation says the same as its row in the list: filed means the
 // conversation screen offers "Restore", not "Archive". A copy, for the same
 // reason as filedView.
@@ -5375,11 +5410,22 @@ async function apiSend(request) {
   const media = await resolveOutMedia(data.media);
   if (data.media && data.media.length && !media.length) return json({ ok: false, error: 'photo_missing' }, 422);
   if (!body && !media.length) return json({ ok: false, error: 'empty_message' }, 422);
+  // "Try again" after the signal dropped. His phone can't tell "it never got
+  // there" from "it went out and the answer got lost", and guessing wrong texts
+  // a customer twice. So a text from /voice carries an id of its own, and one
+  // that's already in the conversation is answered with what happened the first
+  // time instead of being sent again.
+  const cid = String(data.cid || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (cid) {
+    const sofar = await loadThread(phone);
+    if ((sofar.messages || []).slice(-30).some((m) => m.cid === cid)) return json({ ok: true, thread: sofar, already: true });
+  }
   // In team mode the sender's name rides along so the reply is attributed in the
   // thread ("— Alex"). Solo sends leave it blank and look exactly as before.
   const by = String(data.by || '').trim().slice(0, 40);
   const msg = { dir: 'out', body, ts: Date.now(), kind: 'manual' };
   if (by) msg.by = by;
+  if (cid) msg.cid = cid;
   if (media.length) msg.media = media;
   let r;
   try {
@@ -5390,7 +5436,17 @@ async function apiSend(request) {
   }
   msg.status = 'sent';
   if (r && r.sid) msg.sid = r.sid;
-  const thread = await appendMessage(phone, msg);
+  let thread;
+  // Answering from /voice reads the chat too, in this one save. It used to be a
+  // second request a moment later, and that one could load the conversation
+  // before the next text landed and then save over it.
+  try { thread = await appendMessage(phone, msg, { read: !!cid }); }
+  catch (err) {
+    // The text is already on its way to them. "Not sent" here would have him
+    // send it a second time, so the page is told the truth: sent, not saved.
+    if (cid) return json({ ok: true, unsaved: true });
+    throw err;
+  }
   // "Learns from your edits": if this send started from an AI draft/suggestion the
   // owner then tweaked, remember the before→after so future drafts sound more like him.
   const aiOriginal = (data.aiOriginal || '').trim();
@@ -5410,10 +5466,15 @@ async function apiSend(request) {
   else if (body && voiceUsable(msg)) { try { await recordVoiceSample(body, 'sent', askedBefore(thread, msg.ts)); } catch { /* non-fatal */ } }
   // Two readings of the text he just sent: "see you Saturday at 10" is a job, and
   // "I'll get back to you Monday" is a promise that becomes a reminder with a
-  // calendar invite. Both are best-effort, both gate on a free regex before any
-  // AI call, and they touch different KV docs — so they run side by side rather
-  // than making him wait through two round trips before his message is confirmed.
-  await Promise.all([maybeDetectJob(phone), maybePromise(phone)]);
+  // calendar invite. Both are best-effort and both gate on a free regex before
+  // any AI call.
+  //
+  // The promise one runs after the answer goes back: an AI reading can take
+  // seconds, and "Sending…" should end when the text is sent, not when the app
+  // has finished thinking about it. The job one is waited for, because it saves
+  // the conversation it loaded, and his next text could land in between.
+  background(maybePromise(phone));
+  await maybeDetectJob(phone);
   return json({ ok: true, thread });
 }
 
@@ -5431,7 +5492,7 @@ async function apiRequestDate(request) {
   const name = thread.name || phone;
   const lastIn = (thread.messages || []).filter((m) => m.dir === 'in').slice(-1)[0];
   const lastBody = lastIn ? String(lastIn.body || '').slice(0, 240) : '';
-  const link = `${publicBase()}/?c=${encodeURIComponent(phone)}`;
+  const link = `${publicBase()}/voice?c=${encodeURIComponent(phone)}`;
   const subject = `📅 Date needed for ${name}`;
   const body =
     `${who ? who + ' is texting for you and ' : ''}${name} is ready to book and needs one of your open dates.\n\n` +
@@ -11101,7 +11162,7 @@ const CLOSER_WORDS = new Set([
 ]);
 function isClosingRemark(body) {
   const raw = String(body || '').trim();
-  if (REACTION_RE.test(raw)) return true;      // tapback reaction
+  if (REACTION_RE.test(raw) || REACTION_BARE_RE.test(raw)) return true;   // tapback reaction
   const t = normText(raw);
   if (!t) return true;                          // emoji-only / sticker / blank
   if (t.includes('?')) return false;
@@ -11142,6 +11203,15 @@ const REACTION_ANY_RE = /^reacted\s+(\S{1,12}?)\s+to\s+["\u201C\u201D']/i;
 // bias of the reply check is that a needless nudge beats a missed customer.
 const QUIET_TAPBACKS = new Set(['liked', 'loved', 'laughed at', 'emphasized', 'emphasised']);
 
+// Google Messages sends the emoji itself, "to", then the quote, with invisible
+// zero-width spaces round the emoji: ` 👍 to “ be there in 25 ” `. A third of
+// his customers' tapbacks come this way, and until 2026-12-22 every one of them
+// showed up as a new text quoting him back to himself, waiting on an answer.
+const REACTION_BARE_RE = /^[\s\u200B\u200C\u200D\uFEFF]*(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)[\s\u200B\u200C\uFEFF]*to\s+["\u201C]/u;
+// The six the other phones have a word for keep that word, so a thumbs-up ends
+// a conversation whichever phone it was tapped on.
+const TAPBACK_WORDS = { '\uD83D\uDC4D': 'liked', '\u2764': 'loved', '\uD83D\uDE02': 'laughed at', '\u203C': 'emphasized', '\uD83D\uDC4E': 'disliked', '\u2753': 'questioned' };
+
 // Taking a tapback back off arrives as text too: `Removed a heart from "..."`.
 const REACTION_REMOVED_RE = /^removed\s+(?:an?\s+)?(?:like|love|heart|dislike|laugh|question|exclamation|emphasis)\s+from\s+["\u201C\u201D']/i;
 
@@ -11157,13 +11227,14 @@ function parseReaction(body) {
   const named = raw.match(REACTION_RE);
   if (named) { label = named[1].toLowerCase(); emoji = TAPBACKS[label] || TAPBACKS.liked; at = named[0].length - 1; }
   else {
-    const any = raw.match(REACTION_ANY_RE);
+    const bare = raw.match(REACTION_BARE_RE), any = bare || raw.match(REACTION_ANY_RE);
     if (!any) return null;
-    emoji = any[1]; label = 'reacted'; at = any[0].length - 1;
+    emoji = any[1].replace(/\u200D$/, ''); at = any[0].length - 1;
+    label = (bare && TAPBACK_WORDS[emoji.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '')]) || 'reacted';
   }
   // `at` sits on the opening quote character; the closing one is whatever ends
   // the line, because the quoted text can itself contain quotes.
-  const quote = raw.slice(at + 1).replace(/["\u201C\u201D']\s*$/, '');
+  const quote = raw.slice(at + 1).replace(/\s*["\u201C\u201D']\s*$/, '');
   return { label, emoji, removed: false, quote: quote.replace(/(\u2026|\.\.\.)$/, '').trim() };
 }
 
@@ -11343,7 +11414,7 @@ async function ensureReplyCheck(thread, cfg) {
   if (replyCheckFor(thread)) return false;        // already judged this message
 
   let verdict;
-  if (last.kind === 'opt-out' || last.kind === 'opt-in') {
+  if (last.kind === 'opt-out' || (last.kind === 'opt-in' && normText(last.body) !== 'yes')) {
     verdict = { needed: false, reason: 'STOP/START keyword — no reply', via: 'rule' };
   } else if (last.kind === 'call') {
     // A recorded call's transcript. They already talked; nothing is owed by text.
@@ -11355,6 +11426,10 @@ async function ensureReplyCheck(thread, cfg) {
     // Settled here for free, before looksLikeQuestion reads the quoted words
     // back out of it and decides Mikey's own "how much?" needs answering again.
     verdict = { needed: false, reason: 'They tapped back — nothing asked', via: 'rule' };
+  } else if (last.kind === 'reaction' && (last.reactLabel === 'disliked' || last.reactLabel === 'questioned')) {
+    // The two that aren't quiet. Without this the closing-remark rule below read
+    // a thumbs-down as a goodbye, which is the opposite of what it is.
+    verdict = { needed: true, reason: last.reactLabel === 'disliked' ? 'They gave your text a thumbs-down' : 'They put a ? on your text', via: 'rule' };
   } else if (looksLikeQuestion(last.body)) {
     verdict = { needed: true, reason: 'They asked you something', via: 'rule' };
   } else if (!ENV.GEMINI_API_KEY || !autoAiOn(cfg, 'replyCheck')) {
@@ -12547,6 +12622,8 @@ function tzFmt(kind, tz) {
     f = kind === 'date' ? new Intl.DateTimeFormat('en-CA', { timeZone: zone })
       : kind === 'dow' ? new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' })
       : kind === 'min' ? new Intl.DateTimeFormat('en-US', { timeZone: zone, minute: '2-digit' })
+      : kind === 'parts' ? new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
       : new Intl.DateTimeFormat('en-US', { timeZone: zone, hour12: false, hour: '2-digit' });
   } catch { f = null; }
   TZFMT.set(key, f);
@@ -14661,6 +14738,7 @@ async function appendMessage(phone, message, opts = {}) {
   // with it any question we were holding the draft for: he just answered it the
   // long way round.
   if (message.dir === 'out') { thread.suggested = null; thread.needsYou = null; thread.needsYouAnswers = null; }
+  if (message.dir === 'out' && opts.read) thread.unread = 0;
   if (message.dir === 'out') noteCustLinks(thread, message.body);
   await saveThread(thread);
   await updateIndexEntry(thread);
@@ -18147,24 +18225,51 @@ function buildStyleFrom(bodies) {
   };
 }
 
+// The quick lines over an empty text box on /voice. They used to be the first
+// WORD he starts with ("Hey", "Great", "I"), which saves no typing at all. What
+// does is a whole line he sends over and over: "Be there in 10.", "Can I get the
+// address?". So: the opening sentence of every text he typed himself, two words
+// or more, kept once he's sent it to three different people. Which of them fit
+// the chat he's in is the page's call (openersFor in voice.html).
+const OPENER_PEOPLE = 3, OPENER_CHATS = 150;
+function buildOpeners(threads) {
+  const seen = new Map();
+  for (const t of threads) {
+    for (const m of ((t && t.messages) || [])) {
+      if (!m || m.dir !== 'out' || m.kind !== 'manual' || m.by) continue;
+      const line = String(m.body || '').trim().split(/(?<=[.!?])\s+|\n/)[0].trim();
+      const words = line.split(/\s+/).length;
+      if (words < 2 || words > 8 || line.length > 44 || !/[.!?]$/.test(line) || /https?:|\d{3}|\$|\d:\d\d/.test(line)) continue;
+      if (/\bya\b/i.test(line)) continue;        // "you", never "ya" (Mikey, 2026-11-22)
+      const key = line.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const e = seen.get(key) || { who: new Set(), n: 0, as: new Map() };
+      e.who.add(t.phone); e.n++; e.as.set(line, (e.as.get(line) || 0) + 1);
+      seen.set(key, e);
+    }
+  }
+  return [...seen.values()].filter((e) => e.who.size >= OPENER_PEOPLE)
+    .sort((a, b) => b.who.size - a.who.size || b.n - a.n).slice(0, 14)
+    .map((e) => [...e.as.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+}
+
 async function rebuildStyleModel() {
   const voice = await loadVoice();
   const bodies = [];
   if (voice) {
     for (const b of VOICE_BUCKETS) for (const x of (voice.buckets[b] || [])) if (x && x.t) bodies.push(String(x.t));
   }
+  const index = await loadIndex();
+  const recent = await batchLoadThreads(index.slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0))
+    .slice(0, OPENER_CHATS).map((e) => e.phone).filter(Boolean));
   // Nothing trained yet (a fresh install, or before the first voice build) — fall
   // back to reading his sent messages straight off the recent threads, so the
   // keyboard still knows him on day one.
   if (bodies.length < 20) {
-    const index = await loadIndex();
-    const phones = index.slice().sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0))
-      .slice(0, 60).map((e) => e.phone).filter(Boolean);
-    for (const t of await batchLoadThreads(phones)) {
+    for (const t of recent.slice(0, 60)) {
       for (const m of (t.messages || [])) if (voiceUsable(m)) bodies.push(String(m.body));
     }
   }
-  return buildStyleFrom(bodies);
+  return Object.assign(buildStyleFrom(bodies), { openers: buildOpeners(recent) });
 }
 
 async function loadStyleModel(force) {
@@ -18172,7 +18277,8 @@ async function loadStyleModel(force) {
   if (!force && STYLE_CACHE && now - (STYLE_CACHE.builtAt || 0) < STYLE_TTL) return STYLE_CACHE;
   if (!force) {
     const cached = await kv().get(STYLE_KEY, { type: 'json' }).catch(() => null);
-    if (cached && now - (cached.builtAt || 0) < STYLE_TTL) { STYLE_CACHE = cached; return cached; }
+    // `openers` came in later: a model saved before then is rebuilt once.
+    if (cached && cached.openers && now - (cached.builtAt || 0) < STYLE_TTL) { STYLE_CACHE = cached; return cached; }
   }
   const model = await rebuildStyleModel();
   await kv().put(STYLE_KEY, JSON.stringify(model));
@@ -19358,7 +19464,12 @@ async function sendSms(to, body, opts = {}) {
   // A blank body means something upstream had nothing to say — most likely the
   // "How I talk" rules banned every wording of it. Twilio would reject it
   // anyway; failing here keeps the reason legible in the logs.
-  if (!String(body || '').trim()) throw new Error('empty_body');
+  //
+  // Unless a photo is the whole text. This line refused those too, so every
+  // photo he sent with no words came back "not delivered" (found 2026-12-22).
+  const photos = (opts.media || []).slice(0, PHOTO_MAX_PER_MSG)
+    .map((u) => photoAbsolute(u && u.url ? u.url : u)).filter(Boolean);
+  if (!String(body || '').trim() && !photos.length) throw new Error('empty_body');
   // Opt-out guard: never text a number that sent STOP. Skipped for alerts to Mikey
   // himself (opts.skipOptOut) so notifications always get through.
   if (!opts.skipOptOut) {
@@ -19367,7 +19478,7 @@ async function sendSms(to, body, opts = {}) {
       throw new Error('recipient_opted_out');
     }
   }
-  const form = { From: ENV.TWILIO_FROM, To: toNorm, Body: body };
+  const form = { From: ENV.TWILIO_FROM, To: toNorm, Body: String(body || '') };
   // Attach a delivery StatusCallback so failures surface (see handleStatusCallback).
   const base = publicBase();
   if (base && !opts.skipOptOut) form.StatusCallback = `${base}/status`;
@@ -19375,10 +19486,7 @@ async function sendSms(to, body, opts = {}) {
   // Photos ride as repeated MediaUrl params — Twilio fetches each one itself, so
   // every URL here must be publicly readable (that's what /i/<id> is for) and must
   // be one WE minted. resolveOutMedia is the gate; this only carries what it passed.
-  for (const u of (opts.media || []).slice(0, PHOTO_MAX_PER_MSG)) {
-    const abs = photoAbsolute(u && u.url ? u.url : u);
-    if (abs) params.append('MediaUrl', abs);
-  }
+  for (const abs of photos) params.append('MediaUrl', abs);
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: 'POST',
     headers: {
@@ -20892,7 +21000,7 @@ async function apiHelperAsk(request) {
   const body =
     `${who} is texting ${name} and needs your call:\n\n"${question}"\n\n` +
     (lastIn ? `${name}'s last text:\n"${String(lastIn.body || '').slice(0, 240)}"\n\n` : '') +
-    `Tap Answer at the top of the conversation. ${who} sees it right there, and the customer never does:\n${publicBase()}/?c=${encodeURIComponent(phone)}`;
+    `Tap Answer at the top of the conversation. ${who} sees it right there, and the customer never does:\n${publicBase()}/?classic=1&c=${encodeURIComponent(phone)}`;
   const sent = await notifyMikey(subject, body);
   thread.helperAsk = { at: Date.now(), by: who, question };
   await saveThread(thread);
@@ -21523,9 +21631,8 @@ function bkFmt12(hm) { let [h, m] = String(hm).split(':').map(Number); const ap 
 function bkNiceDate(date) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
 // Minutes to add to a Pacific wall-clock (treated as UTC) to get the real UTC epoch.
 function bkLaOffsetMin(ts) {
-  const s = new Date(ts).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2}):(\d{2}):(\d{2})/);
+  const f = tzFmt('parts', 'America/Los_Angeles');       // cached: every calendar event is read through here
+  const m = f && f.format(new Date(ts)).match(/(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2}):(\d{2}):(\d{2})/);
   if (!m) return -480;
   const asUTC = Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]);
   return Math.round((asUTC - ts) / 60000);
@@ -22323,7 +22430,7 @@ function bkGcalEvent(bk) {
       `Phone: ${bk.phone}`,
       bk.notes ? `Notes: ${bk.notes}` : '',
       bk.status === 'pending' ? 'Not confirmed yet: Dashboard → Bookings to confirm it.' : '',
-      base ? `${base}/?c=${bk.phone}` : '',
+      base ? `${base}/voice?c=${bk.phone}` : '',
     ].filter(Boolean).join('\n'),
     popups: GCAL_POPUPS,
   };
@@ -22784,7 +22891,7 @@ function dayJobGcalEvent(job, date) {
       job.maybe ? `Not confirmed. A day was talked about and this holds it so the website can't sell it. Once they say yes it turns into a normal job.` : '',
       job.tentative ? `They never gave a time, so ${bkFmt12(slot)} is a placeholder. Text them to pin it down.` : '',
       job.fromEvidence ? `From the texts: "${job.fromEvidence}"` : '',
-      base && job.phone ? `${base}/?c=${job.phone}` : '',
+      base && job.phone ? `${base}/voice?c=${job.phone}` : '',
     ].filter(Boolean).join('\n'),
     popups: GCAL_POPUPS,
   };
@@ -23157,9 +23264,8 @@ async function bkCalBusy(cfg, date) {
 }
 // LA-local {date:'YYYY-MM-DD', min:minutesOfDay, dow:0-6} for an epoch.
 function bkLocalParts(ms) {
-  const s = new Date(ms).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23',
-    weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const m = s.match(/(\w{3}),?\s*(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})/);
+  const f = tzFmt('parts', 'America/Los_Angeles');
+  const m = f && f.format(new Date(ms)).match(/(\w{3}),?\s*(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})/);
   if (!m) return { date: '', min: 0, dow: 0 };
   const dm = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
   return { date: `${m[4]}-${m[2]}-${m[3]}`, min: (+m[5]) * 60 + (+m[6]), dow: dm[m[1]] || 0 };
@@ -23173,19 +23279,89 @@ function bkIcsDate(val) {
 }
 function bkAddDays(dateStr, n) { const d = new Date(dateStr + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10); }
+// A repeating event, read the way Google writes one. This used to keep only the
+// word WEEKLY and the weekday, so his every-8-weeks customer closed 1:00 PM on
+// EVERY Tuesday on the website, and a monthly one was never seen at all, so the
+// site could have sold straight over it (found 2026-12-22). Now it reads the
+// whole rule: every N days, weeks, months or years, "third Tuesday", the 15th,
+// an end date, a number of times, and the single dates he deleted or moved.
 function bkParseRrule(s) {
-  const o = {}; s.split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i)] = p.slice(i + 1); });
+  const o = {}; s.split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim().toUpperCase()] = p.slice(i + 1).trim(); });
   const dm = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
-  const byday = (o.BYDAY || '').split(',').map((x) => dm[x.trim().slice(-2)]).filter((x) => x != null);
-  let untilMs = null;
-  if (o.UNTIL) { const p = bkIcsDate(o.UNTIL); untilMs = p ? (p.allDay ? bkLaEpoch(p.date, '23:59') : p.ms) : null; }
-  return { freq: o.FREQ, byday, untilMs };
+  const nums = (v) => String(v || '').split(',').map((x) => parseInt(x, 10)).filter((x) => Number.isFinite(x) && x !== 0);
+  const days = String(o.BYDAY || '').split(',').map((x) => /^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/i.exec(x.trim())).filter(Boolean)
+    .map((m) => ({ nth: m[1] ? parseInt(m[1], 10) : 0, dow: dm[m[2].toUpperCase()] }));
+  let until = '';
+  if (o.UNTIL) { const p = bkIcsDate(o.UNTIL); until = p ? (p.allDay ? p.date : bkLocalParts(p.ms).date) : ''; }
+  return { freq: String(o.FREQ || '').toUpperCase(), every: Math.max(1, parseInt(o.INTERVAL, 10) || 1), count: Math.max(0, parseInt(o.COUNT, 10) || 0),
+    until, days, monthDays: nums(o.BYMONTHDAY), months: nums(o.BYMONTH), pos: nums(o.BYSETPOS), weekStart: dm[String(o.WKST || 'MO').toUpperCase()] };
+}
+// A day as a plain count of days, so "every 8 weeks" is division and nothing
+// has to ask what time zone it is.
+function bkDayNo(date) { return Math.round(Date.parse(date + 'T12:00:00Z') / 86400000 - 0.5); }
+function bkDayParts(n) {
+  const x = new Date(n * 86400000);
+  return { n, y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate(), dow: x.getUTCDay() };
+}
+// Does the rule, first held on day `b`, land on day `t`? Ignores its end.
+function bkRuleHits(r, b, t) {
+  if (t.n < b.n) return false;
+  if (r.months.length && !r.months.includes(t.m)) return false;
+  if (r.freq === 'DAILY') return (t.n - b.n) % r.every === 0 && (!r.days.length || r.days.some((x) => x.dow === t.dow));
+  if (r.freq === 'WEEKLY') {
+    // Weeks are counted from the week the first one was in, not from the first
+    // day: "every 2 weeks on Mon and Thu" keeps both days in the same week.
+    // Day 0 (1970-01-01) was a Thursday.
+    const wk = (n) => Math.floor((n + 4 - (r.weekStart == null ? 1 : r.weekStart)) / 7);
+    return (wk(t.n) - wk(b.n)) % r.every === 0 && (r.days.length ? r.days.some((x) => x.dow === t.dow) : t.dow === b.dow);
+  }
+  if (r.freq !== 'MONTHLY' && r.freq !== 'YEARLY') return false;
+  if (r.freq === 'MONTHLY') { if (((t.y - b.y) * 12 + t.m - b.m) % r.every) return false; }
+  else if ((t.y - b.y) % r.every || (!r.months.length && t.m !== b.m)) return false;
+  if (!r.days.length && !r.monthDays.length) return t.d === b.d;
+  const last = new Date(Date.UTC(t.y, t.m, 0)).getUTCDate();
+  const fits = (d) => {
+    if (r.monthDays.length && !r.monthDays.some((x) => (x > 0 ? x : last + 1 + x) === d)) return false;
+    if (!r.days.length) return true;
+    const dow = (t.dow + (d - t.d) % 7 + 7) % 7;
+    return r.days.some((x) => x.dow === dow && (!x.nth || (x.nth > 0 ? Math.ceil(d / 7) === x.nth : Math.ceil((last + 1 - d) / 7) === -x.nth)));
+  };
+  if (!fits(t.d)) return false;
+  if (!r.pos.length) return true;
+  const all = []; for (let d = 1; d <= last; d++) if (fits(d)) all.push(d);
+  return r.pos.some((p) => all[p > 0 ? p - 1 : all.length + p] === t.d);
+}
+// "Six times" becomes the day of the sixth, once, when the calendar is read, so
+// asking about one day never has to walk the whole run again.
+function bkRuleEnd(r, base) {
+  if (!r.count) return r.until;
+  const b = bkDayParts(bkDayNo(base));
+  let left = r.count, last = base;
+  for (let n = b.n, stop = b.n + 366 * 12; n <= stop && left > 0; n++) {
+    if (n === b.n || bkRuleHits(r, b, bkDayParts(n))) { left--; last = new Date(n * 86400000).toISOString().slice(0, 10); }
+  }
+  return r.until && r.until < last ? r.until : last;
+}
+function bkRepeatsOn(ev, date) {
+  const r = ev.rrule;
+  if (date < ev.baseDate || (r.until && date > r.until) || (ev.skip || []).includes(date)) return false;
+  // The day it was made for always counts, even when it doesn't fit the rule.
+  return date === ev.baseDate || bkRuleHits(r, bkDayParts(bkDayNo(ev.baseDate)), bkDayParts(bkDayNo(date)));
 }
 // Parse VEVENTs into a shape bkEventBusyOnDate can evaluate against any date.
 function bkParseIcs(text, keepFree) {
   const unfolded = String(text || '').replace(/\r?\n[ \t]/g, '');
   const lines = unfolded.split(/\r?\n/);
   const events = []; let cur = null, inAlarm = false;
+  // One date of a repeating event moved on its own ("just this one") arrives as
+  // its own event with the old date in RECURRENCE-ID. The repeat has to give
+  // that date up, or he'd be busy on the old day and the new one.
+  const moved = [];
+  const daysOf = (val) => String(val || '').split(',').map((v) => {
+    const q = /^(\d{4})(\d{2})(\d{2})(?:T\d{6})?$/.exec(v.trim());          // already his clock: read the day off it
+    if (q) return `${q[1]}-${q[2]}-${q[3]}`;
+    const p = bkIcsDate(v.trim()); return p && !p.allDay ? bkLocalParts(p.ms).date : '';
+  }).filter(Boolean);
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') { cur = {}; inAlarm = false; continue; }
     if (line === 'END:VEVENT') {
@@ -23193,6 +23369,7 @@ function bkParseIcs(text, keepFree) {
         const free = (cur.transp || '').toUpperCase() === 'TRANSPARENT';   // marked "free"
         const ev = (free && !keepFree) ? null : bkBuildEvent(Object.assign({}, cur, { transp: '' }));
         if (ev) { if (free) ev.free = true; events.push(ev); }
+        if (cur.recurId && cur.uid) daysOf(cur.recurId).forEach((d) => moved.push(cur.uid + '|' + d));
       }
       cur = null; continue;
     }
@@ -23207,11 +23384,15 @@ function bkParseIcs(text, keepFree) {
     if (name === 'DTSTART') { cur.startRaw = val; cur.startName = key; }
     else if (name === 'DTEND') { cur.endRaw = val; }
     else if (name === 'RRULE') cur.rrule = val;
+    else if (name === 'EXDATE') cur.skip = (cur.skip || []).concat(daysOf(val));
+    else if (name === 'RECURRENCE-ID') cur.recurId = val;
+    else if (name === 'UID') cur.uid = val;
     else if (name === 'TRANSP') cur.transp = val;
     else if (name === 'STATUS') cur.status = val;
     else if (name === 'DURATION') cur.durationRaw = val;
     else if (name === 'SUMMARY') cur.summary = val.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
   }
+  if (moved.length) for (const ev of events) if (ev.rrule && ev.uid) moved.forEach((k) => { if (k.startsWith(ev.uid + '|')) ev.skip.push(k.slice(ev.uid.length + 1)); });
   return events;
 }
 function bkBuildEvent(c) {
@@ -23220,19 +23401,18 @@ function bkBuildEvent(c) {
   if ((c.status || '').toUpperCase() === 'CANCELLED') return null;
   const start = bkIcsDate(c.startRaw); if (!start) return null;
   const rrule = c.rrule ? bkParseRrule(c.rrule) : null;
+  const again = (base) => { if (!rrule) return {}; rrule.until = bkRuleEnd(rrule, base); return { baseDate: base, uid: c.uid || '', skip: c.skip || [] }; };
   if (start.allDay) {
     const end = c.endRaw ? bkIcsDate(c.endRaw) : null;
     const endDate = (end && end.allDay) ? end.date : bkAddDays(start.date, 1);
-    const p = { date: start.date, dow: new Date(start.date + 'T12:00:00Z').getUTCDay() };
-    return { allDay: true, startDate: start.date, endDate, rrule, baseDayMs: bkLaEpoch(start.date, '00:00'), baseDow: p.dow, title: c.summary || '' };
+    return Object.assign({ allDay: true, startDate: start.date, endDate, rrule, title: c.summary || '' }, again(start.date));
   }
   let endMs;
   if (c.endRaw) { const e = bkIcsDate(c.endRaw); endMs = e && !e.allDay ? e.ms : start.ms + 3600000; }
   else endMs = start.ms + 3600000;
   const sp = bkLocalParts(start.ms);
-  return { allDay: false, startMs: start.ms, endMs, rrule,
-    baseDayMs: bkLaEpoch(sp.date, '00:00'), baseDow: sp.dow, baseStartMin: sp.min,
-    durMin: Math.max(15, Math.round((endMs - start.ms) / 60000)), title: c.summary || '' };
+  return Object.assign({ allDay: false, startMs: start.ms, endMs, rrule, baseStartMin: sp.min,
+    durMin: Math.max(15, Math.round((endMs - start.ms) / 60000)), title: c.summary || '' }, again(sp.date));
 }
 // His main calendar's busy events, day by day, with their titles. The check-in
 // email three times a day (Mikey, 2026-10-14) has to know that Saturday is
@@ -23275,24 +23455,36 @@ async function apiDigestEmail(request) {
 }
 
 // Busy interval {s,e} (LA minutes) this event occupies on `date`, or null.
+// Midnight to midnight on one day, worked out once per day. The website asks
+// about every event on his calendar for every day it might offer, and doing
+// this inside that loop was two time-zone conversions per event per day: nearly
+// all the work of showing somebody his openings.
+const BK_DAY_BOUNDS = new Map();
+function bkDayBounds(date) {
+  let b = BK_DAY_BOUNDS.get(date);
+  if (!b) {
+    if (BK_DAY_BOUNDS.size > 400) BK_DAY_BOUNDS.clear();
+    // The next midnight, not start + 24 h: the day the clocks go back is 25
+    // hours long and the day they go forward is 23.
+    b = { from: bkLaEpoch(date, '00:00'), to: bkLaEpoch(bkAddDays(date, 1), '00:00') };
+    BK_DAY_BOUNDS.set(date, b);
+  }
+  return b;
+}
 function bkEventBusyOnDate(ev, date) {
-  // The next midnight, not start + 24 h: the day the clocks go back is 25 hours
-  // long and the day they go forward is 23.
-  const dayStartMs = bkLaEpoch(date, '00:00'), dayEndMs = bkLaEpoch(bkAddDays(date, 1), '00:00');
-  const dow = new Date(date + 'T12:00:00Z').getUTCDay();
   if (ev.rrule) {
-    const r = ev.rrule;
-    if (dayStartMs < ev.baseDayMs) return null;
-    if (r.untilMs && dayStartMs > r.untilMs) return null;
-    let hit = false;
-    if (r.freq === 'DAILY') hit = true;
-    else if (r.freq === 'WEEKLY') hit = (r.byday.length ? r.byday : [ev.baseDow]).includes(dow);
-    else return null; // MONTHLY / YEARLY not expanded (avoids over-blocking)
-    if (!hit) return null;
-    if (ev.allDay) return { s: 0, e: 1440 };
+    if (ev.allDay) {
+      // A yearly all-day event is a birthday or an anniversary, not a day off.
+      if (ev.rrule.freq === 'YEARLY') return null;
+      const span = Math.max(1, Math.min(31, bkDayNo(ev.endDate) - bkDayNo(ev.startDate)));
+      for (let k = 0; k < span; k++) if (bkRepeatsOn(ev, bkAddDays(date, -k))) return { s: 0, e: 1440 };
+      return null;
+    }
+    if (!bkRepeatsOn(ev, date)) return null;
     return { s: Math.max(0, ev.baseStartMin), e: Math.min(1440, ev.baseStartMin + ev.durMin) };
   }
   if (ev.allDay) return (date >= ev.startDate && date < ev.endDate) ? { s: 0, e: 1440 } : null;
+  const { from: dayStartMs, to: dayEndMs } = bkDayBounds(date);
   if (ev.endMs <= dayStartMs || ev.startMs >= dayEndMs) return null;
   // Wall-clock minutes, read off the Pacific clock. Minutes since midnight
   // would put a 1:00 PM event at 2:00 on the Sunday the clocks go back.
@@ -24296,13 +24488,13 @@ function pushHeadline(index, cfg, now) {
   if (fresh.length && !checkingIn) {
     const t = fresh[0];
     const more = badge > 1 ? ` (${badge} waiting on you)` : '';
-    return { title: `New text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/?c=' + encodeURIComponent(t.phone), badge };
+    return { title: `New text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/voice?c=' + encodeURIComponent(t.phone), badge };
   }
   if (waiting.length) {
     const since = (t) => humanAgo(now - (t.waitSince || t.lastTs || now));
     if (waiting.length === 1) {
       const t = waiting[0];
-      return { title: `⏳ ${pushWho(t)} is waiting on you (${since(t)})`, body: t.lastBody || 'Sent you a message.', url: '/?c=' + encodeURIComponent(t.phone), badge };
+      return { title: `⏳ ${pushWho(t)} is waiting on you (${since(t)})`, body: t.lastBody || 'Sent you a message.', url: '/voice?c=' + encodeURIComponent(t.phone), badge };
     }
     const names = waiting.slice(0, 4).map((t) => `${pushWho(t, true)} ${since(t)}`).join(' · ') +
       (waiting.length > 4 ? ` · +${waiting.length - 4} more` : '');
@@ -24312,7 +24504,7 @@ function pushHeadline(index, cfg, now) {
   if (unread.length) {
     const t = unread[0];
     const more = unread.length > 1 ? ` (+${unread.length - 1} more unread)` : '';
-    return { title: `Unread text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/?c=' + encodeURIComponent(t.phone), badge };
+    return { title: `Unread text from ${pushWho(t)}`, body: (t.lastBody || 'Tap to read.') + more, url: '/voice?c=' + encodeURIComponent(t.phone), badge };
   }
   const due = listed.filter((t) => t.followupDue).length;
   if (due) return { title: 'Follow-ups ready', body: `${due} customer${due > 1 ? 's are' : ' is'} due for a nudge.`, url: '/', badge };
@@ -30395,7 +30587,7 @@ function promIcs(rec) {
   const desc = [
     rec.what ? `You owe them: ${rec.what}` : '',
     rec.quote ? `You said: "${rec.quote}"` : '',
-    base ? `Open the conversation: ${base}/?c=${rec.phone}` : '',
+    base ? `Open the conversation: ${base}/voice?c=${rec.phone}` : '',
   ].filter(Boolean).join('\n');
   return [
     'BEGIN:VCALENDAR',
@@ -30430,7 +30622,7 @@ function promGcalUrl(rec) {
     details: [
       rec.what ? `You owe them: ${rec.what}` : '',
       rec.quote ? `You said: "${rec.quote}"` : '',
-      base ? `${base}/?c=${rec.phone}` : '',
+      base ? `${base}/voice?c=${rec.phone}` : '',
     ].filter(Boolean).join('\n'),
   });
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
@@ -30648,7 +30840,7 @@ function promMadeEmail(rec, cfg) {
     (rec.what ? `So you owe them: ${rec.what}\n\n` : '') +
     (rec.stakes ? promStakesText(rec.stakes) : '') +
     `⏰ I'll remind you ${when}, and there's a calendar invite attached so it's in your calendar too.\n\n` +
-    (base ? `Open the conversation: ${base}/?c=${rec.phone}\n` : '') +
+    (base ? `Open the conversation: ${base}/voice?c=${rec.phone}\n` : '') +
     `Nothing was sent to them — this is just for you.`;
   const B = [];
   B.push(mailCard(
@@ -30662,7 +30854,7 @@ function promMadeEmail(rec, cfg) {
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:10px;">Not on Google? The <b>.ics</b> attached to this email adds it to any calendar.</div>`;
   B.push(mailCard(plan, { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   if (rec.stakes) B.push(promStakesHtml(rec.stakes));
-  if (base) B.push(mailCard(mailBtn(`${base}/?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Nothing was sent to ${htmlEsc(rec.name || rec.phone)} — this one is just for you.</div>`));
   return { text, html: mailShell(rec.quote, B.join('')) };
 }
@@ -30679,7 +30871,7 @@ function promDueEmail(rec, cfg) {
     `You said this to ${rec.name || rec.phone} ${ago} ago:\n"${rec.quote}"\n\n` +
     (rec.what ? `You owe them: ${rec.what}\n\n` : '') +
     (st ? promStakesText(st) : '') +
-    (base ? `Open the conversation and answer them: ${base}/?c=${rec.phone}\n` : '');
+    (base ? `Open the conversation and answer them: ${base}/voice?c=${rec.phone}\n` : '');
   const B = [];
   B.push(mailCard(
     mailLabel(`You promised ${rec.name || rec.phone} — ${ago} ago${nth}`, MAILC.amberInk) + mailShout(rec.quote),
@@ -30690,7 +30882,7 @@ function promDueEmail(rec, cfg) {
       { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   }
   if (st) B.push(promStakesHtml(st));
-  if (base) B.push(mailCard(mailBtn(`${base}/?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
+  if (base) B.push(mailCard(mailBtn(`${base}/voice?c=${rec.phone}`, 'Open the conversation', MAILC.ink) +
     `<div style="font:400 13px/1.6 ${MAILF};color:${MAILC.mute};margin-top:12px;">Nothing was sent to ${htmlEsc(rec.name || rec.phone)} — this one is just for you.</div>`));
   // The preheader is the grey line beside the subject in the inbox. Their words
   // there mean he often knows what to do without opening anything.
@@ -30926,7 +31118,7 @@ async function promNotifyScan(recs, cfg) {
       (r.what ? `<div style="font:600 15px/1.5 ${MAILF};color:${MAILC.mute};margin-top:10px;">You owe them: ${htmlEsc(r.what)}</div>` : '') +
       `<div style="height:14px;line-height:14px;">&nbsp;</div>` +
       mailBtn(promGcalUrl(r), '📅  Add to Google Calendar', MAILC.blue) +
-      (base ? `<div style="height:8px;line-height:8px;">&nbsp;</div>` + mailBtn(`${base}/?c=${r.phone}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) : ''),
+      (base ? `<div style="height:8px;line-height:8px;">&nbsp;</div>` + mailBtn(`${base}/voice?c=${r.phone}`, 'Open the conversation', MAILC.card, { fg: MAILC.ink, border: MAILC.line }) : ''),
       { bg: MAILC.blueBg, border: '#bfdbfe', edge: MAILC.blue }));
   }
   await notifyMikey(`📌 ${recs.length} promise${recs.length === 1 ? '' : 's'} you haven't kept yet`, {

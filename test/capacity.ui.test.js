@@ -11,6 +11,9 @@
 //   node test/capacity.ui.test.js
 import fs from 'fs';
 import { chromium } from 'playwright-core';
+import { pinClock } from './clock.mjs';
+
+pinClock('2026-10-05T17:00:00Z');             // a Monday morning, with the whole season still ahead
 
 const PAGE = fs.readFileSync(new URL('../public/bookings.html', import.meta.url), 'utf8');
 let src = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');

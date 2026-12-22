@@ -12,6 +12,9 @@
 //
 //   node test/capacity.test.js
 import fs from 'fs';
+import { pinClock } from './clock.mjs';
+
+pinClock('2026-10-05T17:00:00Z');             // a Monday morning, with the whole season still ahead
 
 let src = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 src = src.replace(/^export default \{[\s\S]*?^\};$/m, '');

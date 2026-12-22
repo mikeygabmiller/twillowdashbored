@@ -8,6 +8,9 @@
 // a job that was cancelled must never be on it.
 //
 //   node test/crewcal.test.js
+import { pinClock } from './clock.mjs';
+
+pinClock('2026-10-20T17:00:00Z');             // an ordinary Tuesday: no holidays in reach
 let pass = 0, fail = 0;
 function ok(cond, name) { if (cond) { pass++; } else { fail++; console.log('  ✗ ' + name); } }
 
