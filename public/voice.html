@@ -1957,6 +1957,7 @@ function bkHtml(b){
     infoRow("Car", esc(car))+
     infoRow("Condition", esc(b.condition || ""))+
     infoRow("Add-ons", esc((b.addons || []).join(", ")))+
+    infoRow("By text", b.txt && b.txt.line ? esc(b.txt.line) : "")+
     infoRow("Quoted", b.estimate ? "$" + esc(b.estimate) : "")+
     infoRow("Where", where ? mapLink(where) : "")+
     infoRow("Water & power", b.ackWaterPower === true ? "They said yes" : "")+

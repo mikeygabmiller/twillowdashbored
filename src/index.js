@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-22·texting-fast-2';
+const BUILD = '2026-12-22·bookings-read-texts';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -22092,6 +22092,8 @@ async function apiBookings(url) {
   const status = url.searchParams.get('status') || '';
   let all = await loadBookings();
   if (status) all = all.filter((b) => b.status === status);
+  // Reading the texts is extra: if it fails he still gets his bookings.
+  all = await bkWithTexts(all, await loadConfig()).catch(() => all);
   const rank = { pending: 0, confirmed: 1, done: 2, declined: 3, cancelled: 4 };
   all.sort((a, b) => (rank[a.status] - rank[b.status]) || (a.apptAt - b.apptAt));
   return json({ ok: true, bookings: all });
@@ -23211,17 +23213,23 @@ async function dispatchBookingHeadsUps(now = Date.now()) {
   }
   if (!out.length) return;
   await saveBookings(all);   // marked before sending: at most once, even if a send fails
+  // He settles these by text, so ask the texts before telling him he never
+  // confirmed, or that it's tomorrow when they moved it.
+  const read = await bkWithTexts(out.map((o) => o.bk), await loadConfig(), now).catch(() => []);
   for (const { bk, h } of out) {
-    const subject = `🚗 ${h.when}: ${bk.serviceName}, ${bk.name}`;
+    const x = (read.find((b) => b.id === bk.id) || {}).txt || {};
+    if (x.state === 'done' || x.state === 'came') continue;
+    const subject = `🚗 ${x.state === 'moved' ? 'Moved by text' : x.state === 'off' ? 'Called off by text' : h.when}: ${bk.serviceName}, ${bk.name}`;
     const text = [
       `${subject}`,
       `${bk.dateLabel || bkNiceDate(bk.date)} at ${bkFmt12(bk.slot)}`,
       `Where: ${[bk.address, bk.city].filter(Boolean).join(', ')}`,
       `${bk.sizeLabel || bk.size}${bk.vehicle ? ` · ${bk.vehicle}` : ''} · $${bk.estimate}`,
       `Phone: ${bk.phone}`,
-      bk.status === 'pending' ? `\n⚠️ You still haven't confirmed this one. Dashboard → Bookings.` : '',
+      x.line ? `\n💬 ${x.line}${x.state === 'off' ? '. The website is still holding this time for them.' : ''}` : '',
+      bk.status === 'pending' && !x.settled && x.state !== 'off' ? `\n⚠️ You still haven't confirmed this one. Dashboard → Bookings.` : '',
     ].filter(Boolean).join('\n');
-    try { await kv().put('push:note', JSON.stringify({ title: subject, body: `${bk.dateLabel || bk.date} at ${bkFmt12(bk.slot)}, ${bk.city || ''}`, at: Date.now() }), { expirationTtl: 900 }); } catch (e) {}
+    try { await kv().put('push:note', JSON.stringify({ title: subject, body: x.state === 'moved' || x.state === 'off' ? x.line : `${bk.dateLabel || bk.date} at ${bkFmt12(bk.slot)}, ${bk.city || ''}`, at: Date.now() }), { expirationTtl: 900 }); } catch (e) {}
     await notifyMikey(subject, bkAlertBody(bk, text));
   }
 }
@@ -23820,17 +23828,23 @@ async function buildDay(date) {
   const doc = await loadDay(date);
   const jobs = [];
 
-  for (const b of await loadBookings()) {
-    if (b.date !== date) continue;
+  const booked = await loadBookings();
+  for (const b of await bkWithTexts(booked, cfg).catch(() => booked)) {
     if (b.status === 'declined' || b.status === 'cancelled') continue;
+    // A booking moved by text is on the day they agreed. It stays on the old day
+    // too, saying so: a job shown twice is a smaller mistake than one missing.
+    const x = b.txt || {}, there = !!x.settled && x.date === date && x.state !== 'came' && x.state !== 'done';
+    if (b.date !== date && !there) continue;
     jobs.push({
+      txt: x.line && (x.state === 'off' || x.state === 'moved' || (x.state === 'done' && x.date !== date))
+        ? (there ? `Agreed by text. Booked for ${bkNiceDate(b.date)} at ${bkFmt12(b.slot)}` : x.line) : '',
       id: 'b:' + b.id, source: 'booking', bookingId: b.id,
       name: b.name || '', phone: b.phone || '',
       address: b.address || '', city: b.city || '',
       service: b.serviceName || '', size: b.sizeLabel || '', vehicle: b.vehicle || '',
-      slot: b.slot || '', at: b.apptAt || 0, durationMin: b.durationMin || 180,
+      slot: there ? x.hm : b.slot || '', at: there ? x.at : b.apptAt || 0, durationMin: b.durationMin || 180,
       price: b.estimate || b.base || 0, notes: b.notes || '',
-      pending: b.status === 'pending',
+      pending: b.status === 'pending' && !x.settled,
     });
   }
 
@@ -23884,6 +23898,7 @@ async function buildDay(date) {
   // he can't see his own day.
   for (const j of jobs) j.date = date;
   jobBlockers(jobs, { now: Date.now(), wx: await jrDayWeather(date) });
+  for (const j of jobs) if (j.txt) j.blockers = [{ code: 'texts', level: JR_CHECK, text: j.txt, fix: '' }].concat(j.blockers || []);
 
   const done = jobs.filter((j) => j.state === 'done');
   const money = jobs.reduce((s, j) => s + (j.state === 'done' ? (j.price || 0) : 0), 0);
@@ -29498,6 +29513,342 @@ async function maybePayReminders() {
     } catch { inv.remindedAt = now; /* don't retry a number that refuses */ }
   }
   await saveInvoices(list);
+}
+
+// ===========================================================================
+// WHAT THE TEXTS SETTLED: the day he and the customer actually agreed on
+// ===========================================================================
+// He books, moves and calls off jobs by text and never taps Confirm, so the
+// booking list said "Not texted yet" about people he'd settled with days ago.
+// tjRead() goes through a conversation in order and keeps what stands at the
+// end: the day agreed, a day somebody offered, a job called off, the visits he
+// made. No AI and no cost. Measured on his real texts 2026-12-22: right for 49
+// of 54 visits, wrong for 1, and silent on the other 4.
+//
+// READ ONLY, on purpose. It changes what the screens say (bkWithTexts below).
+// It never confirms, moves, cancels or texts anything. Days settled only on a
+// phone call aren't in the texts, so it can't know them.
+const TJ_WD = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const TJ_MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function tjPad(n) { return String(n).padStart(2, '0'); }
+function tjPlus(date, n) { return new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function tjDow(date) { return new Date(date + 'T12:00:00Z').getUTCDay(); }
+function tjYmd(y, m, d) {
+  const x = new Date(Date.UTC(y, m - 1, d));
+  return x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? `${y}-${tjPad(m)}-${tjPad(d)}` : '';
+}
+// A day that is a limit and not the day of a job: "after Friday", "leaving on
+// the 15th", "the week of the 16th", "instead of Tuesday", "last Saturday".
+// "Come by Thursday" is the visit, not a deadline, so "by" only counts alone.
+const TJ_LIMIT = /(?:\b(?:after|before|until|till|til|since|past|except|besides|than|last|every|starting|through|thru|not|instead of|week of|leav(?:e|es|ing)(?: on)?|due|out of town[.,;:]?|by (?:eod|(?:the )?end of (?:the )?day)|eod|(?<!(?:com(?:e|ing)|swing(?:ing)?|stop(?:ping)?|drop(?:ping)?|pass(?:ing)?|go|be) )by)\s+(?:on\s+)?(?:the\s+)?)$/i;
+// A day he will write or call, not come: "I'll reach out tomorrow", "I'll let
+// you know by Friday", "can I touch base around the 15th".
+const TJ_WRITE = /\b(?:reach(?:ing)? (?:back )?out|follow(?:ing)? up|let you know|text(?:ing)? you|call(?:ing)? you|call ?back|give you a (?:call|text)|touch base|get back|keep you (?:posted|updated)|know for sure|check(?:ing)? (?:back|in)|update you|send (?:you|over|it)|send that|hear from|give you (?:a|an) (?:(?:more )?exact |better |firm |solid )?(?:time|answer|price|quote|number))\b[^.!?\n]*$/i;
+// "We talked on Thursday" is over, "around October 10th" is not a day yet.
+const TJ_PAST = /\b(?:talked|spoke|spoken|chatted|met|called|texted|emailed)\b[^.!?,\n]{0,24}$/i;
+const TJ_VAGUE = /\b(?:around|about|end of|middle of|sometime)\s+(?:the\s+)?$/i;
+const TJ_VISIT = /\b(?:come by|swing by|stop by|be there|get you in|shoot for|plan for|work for you|start)\b/i;
+function tjDays(body, sent, near) {
+  const s = String(body || ''), Y = +sent.slice(0, 4), M = +sent.slice(5, 7), D = +sent.slice(8, 10);
+  const out = [];
+  const add = (date, m, how, skip) => {
+    if (!date) return;
+    const i = m.index + (skip || 0), end = m.index + m[0].length;
+    if (out.some((o) => i < o.end && end > o.i)) return;
+    const lead = s.slice(Math.max(0, i - 40), i), said = s.slice(0, i).split(/(?<=[.!?])\s+|\n+/).pop();
+    const w = TJ_WRITE.exec(said);
+    const prev = out.filter((o) => o.end <= i).sort((a, b) => b.end - a.end)[0];
+    const range = !!prev && prev.how === 'limit' && /^\s*(?:-|\u2013|to|through|thru|until|and)\s*$/i.test(s.slice(prev.end, i + (m[0].slice(skip || 0).match(/^\W*/) || [''])[0].length));
+    if (range || TJ_LIMIT.test(lead) || TJ_PAST.test(lead) || ((how === 'date' || how === 'nth') && TJ_VAGUE.test(lead)) || (w && !TJ_VISIT.test(said.slice(w.index)))) { out.push({ date: '', i, end, how: 'limit' }); return; }
+    out.push({ date, i, end, how });
+  };
+  // A month and day this year, or next year once this year's is well past.
+  const md = (mo, d) => { let x = tjYmd(Y, mo, d); if (x && x < tjPlus(sent, -45)) x = tjYmd(Y + 1, mo, d); return x; };
+  let m;
+  const reM = /\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:am|pm|:|\/|\d|minutes|hours))/gi;
+  while ((m = reM.exec(s))) add(md(TJ_MO[m[1].slice(0, 3).toLowerCase()], +m[2]), m, 'date');
+  const reS = /(?<![\d/$.])(\d{1,2})\/(\d{1,2})(?:\/(?:20)?\d{2})?(?![\d/])/g;
+  while ((m = reS.exec(s))) {
+    const a = +m[1], b = +m[2];
+    if (a < 1 || a > 12 || b < 1 || b > 31) continue;
+    // "1/2 ton", "a 1/3 of the price": a fraction unless something says date.
+    if (a < b && b <= 4 && !/\b(?:on|for|day,?|the)\s+$/i.test(s.slice(Math.max(0, m.index - 10), m.index))) continue;
+    const x = md(a, b);
+    if (x && x >= tjPlus(sent, -10) && x <= tjPlus(sent, 150)) add(x, m, 'date');
+  }
+  const reN = /(?:^|[.,;!?]\s+|\b)(?:the\s|on\s|for\s|and\s|or\s|(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?,?\s|(?<=^|[.,;!?]\s+))\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s*(?:row|car|one|vehicle|truck|time|detail|seat|gen|floor|street|st\b|ave|pl\b|place|dr\b|drive|ct\b|court|way|ln\b|lane|rd\b|road|n\b|s\b|e\b|w\b|ne\b|nw\b|se\b|sw\b|on another))/gi;
+  while ((m = reN.exec(s))) {
+    const d = +m[1]; if (d < 1 || d > 31) continue;
+    // The next one there is, unless they're already talking about a later month:
+    // "the 28th", said in November about a December 26 booking, is December.
+    const c = [0, 1, 2, 3].map((k) => tjYmd(Y + Math.floor((M - 1 + k) / 12), (M - 1 + k) % 12 + 1, d)).filter((x) => x && x >= sent);
+    if (near && near > sent) c.sort((a, b) => Math.abs(Date.parse(a) - Date.parse(near)) - Math.abs(Date.parse(b) - Date.parse(near)));
+    add(c[0] || '', m, 'nth', m[0].search(/\d/));
+  }
+  const reR = /\b(today|tonight|tomorrow|tmrw|tmr|tmw|tomorow|tommorow|tommorrow|tomorrrow)\b|\bthis (morning|afternoon|evening)\b/gi;
+  while ((m = reR.exec(s))) add(/^to?mo|^tm/i.test(m[0]) ? tjPlus(sent, 1) : sent, m, 'rel');
+  const reW = /\b(?:(next|this|last|every)\s+)?(mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(days?)?\b/gi;
+  while ((m = reW.exec(s))) {
+    const word = m[2], full = !!m[3];
+    if (/s$/i.test(m[3] || '') || /last|every/i.test(m[1] || '')) continue;               // "Saturdays", "last Friday"
+    if (!full && /^(?:satur|wednes)$/i.test(word)) continue;
+    if (!full && /^(?:sat|sun|mon)$/.test(word)) continue;                                   // "it sat in the sun"
+    const w = TJ_WD[word.slice(0, 3).toLowerCase()], cur = tjDow(sent);
+    // "Friday the 20th", "Wed, Oct 14": one day, said twice.
+    if (out.some((o) => o.date && o.how !== 'rel' && Math.min(Math.abs(o.i - (m.index + m[0].length)), Math.abs(m.index - o.end)) < 14 && tjDow(o.date) === w)) continue;
+    let n = (w - cur + 7) % 7 || 7;
+    if (/next/i.test(m[1] || '') && cur !== 0 && w > cur) n += 7;                            // said on a Tuesday, "next Friday" isn't this one
+    else if (cur !== 0 && w > cur && /^\s+(?:of )?next week\b/i.test(s.slice(m.index + m[0].length))) n += 7;
+    else if (!m[1] && near && tjDow(near) === w && near > tjPlus(sent, n) && near <= tjPlus(sent, n + 7)) n += 7;  // "Friday", after "Friday the 25th"
+    add(tjPlus(sent, n), m, 'wd');
+  }
+  const seen = {};
+  return out.sort((a, b) => a.i - b.i).filter((o) => o.date && !seen[o.date] && (seen[o.date] = 1));
+}
+function tjTimes(body) {
+  const s = String(body || ''), out = [];
+  const re = /\b(\d{1,2})(?:[:;](\d{2}))?\s*-?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?)|\b(noon)\b|\b(?:at|for|around|about|like|closer to|to|@)\s+(\d{1,2})(?::(\d{2}))?(?:\s?-?ish)?(?!\s*(?:%|min|hour|hr|day|week|mile|photo|year|month|pic|car|vehicle|truck|people|of\b|\/|\d|th\b|st\b|nd\b|rd\b|[ap]\.?\s?m\b|[.,:]\d|-\s?\d|to \d|or \d))\b|(?<![\d:])\b(\d{1,2}):(\d{2})\b(?!\s*[ap]\.?\s?m\b)/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    if (/\b(?:after|before|until|till|til|by|past|starting|available|free|home|from|between)\s+(?:at |about |around )?$/i.test(s.slice(Math.max(0, m.index - 20), m.index)) && !/\bcom(?:e|ing) by\s+$/i.test(s.slice(Math.max(0, m.index - 12), m.index))) continue;
+    let h, mi;
+    if (m[4]) { h = 12; mi = 0; } else if (m[3]) { h = +m[1]; if (h < 1 || h > 12) continue; h = h % 12 + (/^p/i.test(m[3]) ? 12 : 0); mi = +(m[2] || 0); } else {
+      h = +(m[5] || m[7]); mi = +(m[6] || m[8] || 0);
+      if (/^to\s/i.test(m[0]) && !m[6]) continue;                                            // "3 to 5" is a length
+      if (h < 1 || h > 12) continue; if (h < 7) h += 12;                                      // he never works at 1 AM
+    }
+    if (mi > 59) continue;
+    const t = tjPad(h) + ':' + tjPad(mi); if (!out.includes(t)) out.push(t);
+  }
+  return out;
+}
+function tjSents(b) { return String(b || '').split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean); }
+const TJ_YES = /^(?:(?:\W|ok(?:ay)?|oh|ah|hey|hi|cool|awesome|great|perfect|yep|yeah|yup|hello|thanks|thank you|sweet|good morning|good evening)[\s,.!]*)*(?:yes|yep|yeah|yup|ya\b|yessir|sure|ok(?:ay)?\b|sounds? (?:good|great|perfect|awesome|like a plan)|perfect|great|awesome|cool|sweet|excellent|wonderful|absolutely|definitely|of course|deal|roger|10-4|good to go|no problem|no worries|not a problem|(?:that|this|it)(?:'?s| is| would be| will be| should be|'?ll be)? (?:\w+ )?(?:works?|good|great|fine|perfect|ok(?:ay)?|awesome)|(?:that|this|it) (?:does|will|would|should|can|could) (?:\w+ )?(?:work|be (?:good|great|fine|perfect))|(?:would|will) be (?:good|great|fine|perfect|awesome)|works? (?:for (?:me|us)|great|perfect|good|fine)|(?:we|i) can (?:do|make) (?:that|it)|let'?s do (?:it|that)|see you (?:then|soon|there)|👍|🙏|👌|✅)/iu;
+const TJ_NO = /\b(?:no(?! problem| worries| prob| need| rush)|nope|can'?t|cannot|won'?t|doesn'?t|don'?t|isn'?t|not(?! a problem)|unfortunately|sadly|instead|different|another|unless|however|but)\b/i;
+const TJ_COND = /\b(?:if|might|may be able|could|would|maybe|possibly|unless|likely|hoping|hopefully|try(?:ing)?|let me (?:check|see|work)|let you know|see if|working on|which|what|or)\b/i;
+// The day is settled, in his words.
+const TJ_SET = /\b(?:you(?:'?re| are) (?:all )?(?:set|booked|good|down|confirmed|on)|we(?:'?re| are) (?:all )?(?:set|booked|good|on|still on)|all set|(?:got|have|put|get|booked|pencil(?:l?ed)?) you (?:down |in |on )?(?:for|on)|see you|still (?:good|on|planning)|i(?:'?ll| will) (?:be (?:there|by|over|out|coming|detailing|heading)|see you|come|swing)|i(?:'?m| am) coming|let'?s (?:plan|do|shoot|say|go|book|aim|stick)|plan(?:ning)? (?:for|on)|just (?:a reminder|to confirm|confirming|wanted to confirm)|continue as planned|confirm(?:ed|ing))\b/i;
+// They name the day themselves: "Thursday works", "Monday would be better".
+const TJ_PICK = /\b(?:works?|good|great|perfect|fine|best|better|ideal|let'?s (?:do|go|plan|shoot)|i'?ll take|book|put (?:me|us) down|(?:i|we) can do|see you|available|free|open|how about|what about|would|could|can (?:you|we)|ready|have it|earliest|prefer|please)\b/i;
+// Taken, not floated.
+const TJ_TAKE = /\b(?:let'?s (?:do|go|plan|shoot|say|book|make it)|i'?ll take|see you|(?:put|book|pencil) (?:me|us))\b/i;
+const TJ_ASKDAY = /\b(?:what|which) (?:day|date|time)|\bwhen (?:are|do|is|can|would|will|were)|\bhow (?:much|long|about)\b/i;
+// Off: stated, not asked, and not "if you need to reschedule".
+const TJ_OFF = /\b(?:(?:need|have|had|want|wants|like|love|prefer|going|gonna|rather|best|let'?s|just|please|will|we'?ll|i'?ll|i'?d)\b[^.!?\n]{0,24}\b(?:cancel|postpone|resched\w*|hold off|push (?:it|this|that)|call it off)|cancel(?:l?ed|ling|ing)?\b(?=[^.!?\n]{0,30}\b(?:altogether|appointment|detail|it|please|our|my|the)\b)|(?:have|need|going) to (?:\w+ )?move your|(?:something|emergency|work|an emergency) (?:came|has come) up|(?:won'?t|can'?t|cannot|not going to|not|unable to|wouldn'?t) (?:be able to |able to )?(?:make (?:it|that)|come|be there|get out there))\b/i;
+const TJ_BROKE = /\b(?:having|had|due too?|some|severe|sudden)\b[^.!?\n]{0,24}\bcar (?:issues?|troubles?|problems?)\b/i;
+const TJ_OFFNOT = /\b(?:if|when|once|without|in case|unless|whether)\b[^.!?\n]{0,50}\b(?:cancel|postpone|resched|hold off|push|make it|come)/i;
+const TJ_HERE = /\b(?:be (?:there|over|by) in|on my way|(?:heading|headed) (?:over|your way|out)|omw|eta\b|i'?m here|i am here|^here[.!]*$|(?:just )?(?:arrived|pulled up|got here|pulling up)|\d+\s*(?:min(?:ute)?s?)\s*(?:away|out))\b/i;
+const TJ_HERENOT = /\b(?:when|once|before|after|if|i'?ll|will|let you know|would|saying|text(?:ed)? you|can)\b/i;
+const TJ_FIN = /\b(?:all (?:finished|done)|(?:just|have|i|we|'?ve) (?:finished|wrapped)|(?:finished|wrapped) up|detail(?:ing)? is (?:done|finished|complete)|(?:i am|i'?m|we'?re) (?:all )?(?:finished|done|set))\b/i;
+const TJ_FINNOT = /\b(?:should|will|would|could|might|can|once|when|until|till|before|almost|nearly|about|if|as soon as|gonna|going to|i'?ll|we'?ll|not|be)\b/i;
+// Said while he's working, or when he sends how to pay. Only means anything on
+// the day a job is down for: "I'm working on opening up a spot" is not a visit.
+const TJ_ONIT = /\beverything(?:'?s| is) going (?:great|well|good|smooth)|\b(?:should|will|'?ll) be (?:done|finished|wrapped)(?: up)? (?:before|by|around|in|shortly|soon)|\b(?:almost|nearly) (?:done|finished)|\btouching (?:things|it) up\b/i;
+const TJ_PAYME = /\bvenmo\.com\/|\b(?:zelle|venmo|cash ?app|payment) (?:info|link|request|details)\b|\bsent (?:you )?a (?:zelle|venmo)|\bpay by zelle\b/i;
+function tjHere(b) { return tjSents(b).some((s) => TJ_HERE.test(s) && !TJ_HERENOT.test(s) && !/\?/.test(s)); }
+function tjFinished(b) { return tjSents(b).some((s) => { const m = TJ_FIN.exec(s); return !!m && !TJ_FINNOT.test(s.slice(0, m.index + m[0].length)); }); }
+function tjTotal(b) {
+  for (const s of tjSents(b)) { const n = tjTotalIn(s); if (n) return n; }
+  return 0;
+}
+function tjTotalIn(s) {
+  if (/\b(?:will come (?:out )?to|come to a total|like the quote|usually|would be|starts?|starting|from \$|estimate|quote)\b/i.test(s)) return 0;
+  const m = /\btotal\b[^$\n.!?]{0,24}\$\s?(\d{2,4})(?:\.\d\d)?(?![\d,]*\d)/i.exec(s) || /\$\s?(\d{2,4})(?:\.\d\d)?\s+(?:is |even |for )?(?:the |your )?total/i.exec(s);
+  const n = m ? +m[1] : 0;
+  return n >= 40 && n <= 2500 ? n : 0;
+}
+const TJ_PAID = /\b(?:payment(?:'?s)? (?:has |have )?(?:been |was |is )?(?:received|came through|went through)|(?:received|got) (?:the |your )?payment|payment received)\b/i;
+// Asked, not told: "Can we plan for Friday around 1?" waits for a yes. "Still
+// good for 12:30 today?" is about a day that's already settled.
+const TJ_STILL = /\bstill\b|\bjust (?:a reminder|to confirm|confirming|wanted to confirm)\b|\bconfirming\b/i;
+// He'll come back with the real day, so their "ok, thanks" isn't a booking yet.
+const TJ_SOFT = /\b(?:(?:reach out|text you|call you|let you know|get back|circle back|follow up)\b[^.!?\n]{0,40}\b(?:to confirm|for sure|once i know|either way)|(?:i'?ll|i will) confirm\b|to confirm by)\b/i;
+// Somebody else's day: "another detailer I work with can come by Friday".
+const TJ_ELSE = /\b(?:another|other) detailer\b|\bcoordinate with (?:him|her|them)\b/i;
+const TJ_AWAY = /\b(?:out of town|away|on vacation|traveling|not (?:available|free|around)|unavailable|booked (?:up|solid)|all booked|full(?:y booked)?)\b/i;
+const TJ_CANT = /\b(?:can'?t|cannot|can not|won'?t|not going to|unable to|doesn'?t look like i(?:'?ll| will)|not) (?:be able to |able to |gonna )?(?:do|make|come|work|swing|get)\b|\b(?:doesn'?t|does not|won'?t|not going to) work\b/i;
+const TJ_NEXTWK = /\b(?:let'?s|can we|could we|we can|we could|i'?d|might have to|have to)\b[^.!?\n]{0,30}\b(?:shoot for|do|plan for|aim for|push (?:it |this |that )?(?:to|out to|until|till)|move (?:it |this |that )?to|wait (?:until|till))\s+next week\b/i;
+const TJ_PICS = /\b(?:photos?|pics?|pictures?)\b/i;
+const TJ_SKIP = { 'missed-call': 1, 'opt-out': 1, voicemail: 1, call: 1, followup: 1, blast: 1, auto: 1, pay: 1 };
+
+// Walk the conversation once. `jobs` is each day he actually showed up,
+// `plan` the day they've settled on and he hasn't been to yet, `off` a plan
+// that was called off with no new day since, `offer` a day floated and still
+// waiting on an answer.
+function tjRead(messages, tz, from, near) {
+  const st = { plan: null, offer: null, off: null, jobs: [], heardAt: 0 };
+  let opts = null;                                    // the days in his last "28th or 29th?"
+  let talk = near || '';                              // the last day anyone named, so a bare "the 28th" lands in the right month
+  let pics = 0;                                       // when he last asked for photos: "I can do it tomorrow" answers that
+  const day = (t) => localDateStr(t, tz);
+  const list = (messages || []).filter((m) => m && m.body && m.ts && m.ts >= (from || 0) && !TJ_SKIP[m.kind || '']).sort((a, b) => a.ts - b.ts);
+  const quote = (b) => String(b || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  for (let i = 0; i < list.length; i++) {
+    // An answer he emailed in carries the alert it answered underneath.
+    const m = list[i], b = String(m.body).replace(/\bOn \w{3}, \w{3} \d{1,2}, \d{4}[\s\S]*$/, ''), mine = m.dir === 'out', today = day(m.ts), nowHm = localTimeHm(m.ts, tz);
+    if (mine && (m.kind === 'manual' || m.kind === 'scheduled' || m.kind === 'assist')) st.heardAt = m.ts;
+    // A like or a heart on the offer is a yes, and never anything else.
+    const tap = !mine && (m.kind === 'reaction' ? m : parseReaction(b));
+    if (tap) {
+      const on = m.reactTo ? m.reactTo === (st.offer || {}).id : tap.quote ? normText((st.offer || {}).said || '').startsWith(normText(tap.quote).slice(0, 60)) : false;
+      if (on && st.offer.by === 'me' && /^(?:liked|loved|emphasi[sz]ed|reacted)$/i.test(m.reactLabel || tap.label || '') && !/👎|❓/u.test(m.emoji || tap.emoji || '')) {
+        st.plan = { date: st.offer.date, hm: st.offer.hm, how: 'agreed', at: m.ts, said: st.offer.said, yes: quote(b) }; st.offer = null; st.off = null;
+      }
+      continue;
+    }
+    if (mine && m.kind !== 'booking') {
+      const total = tjTotal(b), paid = TJ_PAID.test(b);
+      let job = st.jobs[st.jobs.length - 1];
+      // Today's job, or one from the last three days he's only now billing.
+      const due = st.plan && st.plan.date <= today && st.plan.date >= tjPlus(today, -3) ? st.plan.date : '';
+      const onDay = due === today || (job && job.date === today);
+      const fin = tjFinished(b) || (!!due && !(job && job.date === due) && (!!total || TJ_PAYME.test(b)));
+      const here = tjHere(b) || (onDay && TJ_ONIT.test(b));
+      if (here || fin) {
+        const on = !tjHere(b) && !tjFinished(b) && due ? due : today;
+        if (!job || job.date !== on) {
+          job = { date: on, hm: st.plan && st.plan.date === on ? st.plan.hm : '', plan: st.plan, hereAt: 0, doneAt: 0, total: 0, paidAt: 0, said: '' };
+          st.jobs.push(job);
+          // The plan this was: today's, or any day around it (moved by phone).
+          if (st.plan && st.plan.date <= tjPlus(today, 1)) st.plan = null;
+          st.offer = null; st.off = null;
+        }
+        if (here && !job.hereAt) job.hereAt = m.ts;
+        if (fin) { job.doneAt = m.ts; job.said = quote(b); }
+      }
+      if (job && m.ts - Math.max(job.doneAt, job.hereAt) < 6 * 86400000) {
+        if (total) job.total = total;
+        if (paid) { job.paidAt = m.ts; if (!job.doneAt) job.doneAt = m.ts; }
+      }
+      if (here || fin) continue;
+    }
+    const times = tjTimes(b), asks = /\?/.test(b), sents = tjSents(b);
+    let days = tjDays(b, today, talk);
+    // "I'm out of town on the 26th. Would Monday the 28th work?" names two days
+    // and offers one: the day somebody is away on isn't on the table.
+    if (days.length > 1) {
+      const open = days.filter((x) => { const s = sents.find((y) => y.includes(b.slice(x.i, x.end))) || b; return !((TJ_AWAY.test(s) || TJ_CANT.test(s)) && days.filter((y) => s.includes(b.slice(y.i, y.end))).length === 1); });
+      if (open.length === 1) days = open;
+    }
+    const withDay = days.length === 1 ? (sents.find((s) => s.includes(b.slice(days[0].i, days[0].end))) || b) : '';
+    const hm = times.length === 1 ? times[0] : '';
+    if (days.length) talk = days[days.length - 1].date;
+    if (mine) pics = TJ_PICS.test(b) ? m.ts : 0;
+    else if (pics && days.length && /\b(?:do|get|send|take|grab|have) (?:it|that|them|those|some|the|pic|photo)/i.test(b) && !/\b(?:works?|come|book|appointment)\b/i.test(b)) continue;
+    // Called off.
+    const offS = sents.find((s) => (TJ_OFF.test(s) || (mine && TJ_BROKE.test(s))) && !TJ_OFFNOT.test(s) && !(/\?\s*$/.test(s) && !/\b(?:won'?t|can'?t) (?:be able|make)/i.test(s)));
+    if (offS && !(days.length === 1 && asks && /\b(?:move|pivot|push|resched)/i.test(b) && !/won'?t|can'?t/i.test(b))) {
+      if (st.plan) st.off = { date: st.plan.date, hm: st.plan.hm, by: mine ? 'me' : 'them', at: m.ts, said: quote(offS) };
+      else if (!st.off && st.offer) st.off = { date: st.offer.date, hm: st.offer.hm, by: mine ? 'me' : 'them', at: m.ts, said: quote(offS), offer: true };
+      st.plan = null; st.offer = null;
+      // A new day comes from another sentence, or "reschedule to Friday". The day
+      // in "I can't make it out today" is the one that's off, never an offer.
+      const other = days.filter((x) => !(st.off && st.off.at === m.ts && x.date === st.off.date) &&
+        (!offS.includes(b.slice(x.i, x.end)) || /\b(?:resched\w*|push|move|postpone)\b[^.!?\n]{0,24}\b(?:to|for|until|till)\s+(?:the\s+|next\s+|this\s+)?$/i.test(b.slice(0, x.i))));
+      if (other.length === 1) st.offer = { date: other[0].date, hm, by: mine ? 'me' : 'them', at: m.ts, id: m.id, said: quote(b) };
+      continue;
+    }
+    const yes = sents.slice(0, 3).some((s) => TJ_YES.test(s)), no = TJ_NO.test(b);
+    const other = mine ? 'them' : 'me';
+    // "Yes you can, I'm working tonight and tomorrow": the yes is the answer,
+    // the days after it are chatter, unless one of them is offered instead.
+    const flat = yes && !asks && !no && /^(?:\W*\w+\W+){0,8}?(?:yes|yep|yeah|sure|absolutely|sounds good|that works)\b/i.test(b) && !/\b(?:instead|rather|better|prefer|how about|or)\b/i.test(b);
+    // A yes to the day on the table.
+    if (st.offer && st.offer.by === other && yes && (days.length === 1 ? days[0].date === st.offer.date : flat || (days.length === 0 && !no && !(asks && TJ_ASKDAY.test(b))))) {
+      if (st.offer.soft) { st.offer = Object.assign({}, st.offer, { yes: quote(b) }); continue; }
+      if (hm && st.offer.hm && hm !== st.offer.hm && (asks || /\b(?:better|prefer|instead|how about|rather)\b/i.test(b))) { st.offer = { date: st.offer.date, hm, by: mine ? 'me' : 'them', at: m.ts, id: m.id, said: quote(b) }; continue; }
+      st.plan = { date: st.offer.date, hm: st.offer.hm || hm || (st.plan && st.plan.date === st.offer.date ? st.plan.hm : ''), how: 'agreed', at: m.ts, said: st.offer.said, yes: quote(b) };
+      st.offer = null; st.off = null; continue;
+    }
+    // "Let's shoot for next week instead": this week's day is gone.
+    if (mine && st.plan && TJ_NEXTWK.test(b) && tjPlus(today, 7 - (tjDow(today) || 7)) >= st.plan.date) st.plan = null;
+    if (mine && TJ_ELSE.test(b)) { st.offer = null; continue; }
+    if (days.length > 1) { if (mine) { st.offer = null; opts = days.map((x) => x.date); } continue; }
+    if (days.length === 1) {
+      // "Would Monday work instead?" is an offer; "instead" only says no to the old day.
+      const d = days[0], neg = TJ_NO.test(asks ? withDay.replace(/\binstead\b(?=\W*$)/i, '') : withDay);
+      if (d.date < today) continue;
+      if (mine) {
+        const firm = m.kind === 'booking' || (TJ_SET.test(withDay) && !TJ_COND.test(withDay) && (!/\?\s*$/.test(withDay) || TJ_STILL.test(withDay)));
+        if (neg && TJ_CANT.test(withDay)) {
+          if (st.plan && st.plan.date === d.date) { st.off = { date: d.date, hm: st.plan.hm, by: 'me', at: m.ts, said: quote(withDay) }; st.plan = null; }
+          if (st.offer && st.offer.date === d.date) st.offer = null;
+          continue;
+        }
+        if (firm) { st.plan = { date: d.date, hm: hm || (st.plan && st.plan.date === d.date ? st.plan.hm : st.offer && st.offer.date === d.date ? st.offer.hm : ''), how: 'told', at: m.ts, said: quote(b) }; st.offer = null; st.off = null; } else if (!neg && !(st.plan && st.plan.date === d.date && !hm)) st.offer = { date: d.date, hm, by: 'me', at: m.ts, id: m.id, said: quote(b), soft: TJ_SOFT.test(b) };
+        continue;
+      }
+      if (neg) {
+        if (TJ_CANT.test(withDay)) {
+          if (st.plan && st.plan.date === d.date) { st.off = { date: d.date, hm: st.plan.hm, by: 'them', at: m.ts, said: quote(withDay) }; st.plan = null; }
+          if (st.offer && st.offer.date === d.date) st.offer = null;
+        }
+        continue;
+      }
+      // They repeat the day already on the books, or answer his offer with it.
+      if ((st.plan && st.plan.date === d.date)) { if (hm && !asks) st.plan.hm = hm; continue; }
+      if (opts && !/\?\s*$/.test(withDay) && (opts.includes(d.date) ? TJ_PICK : TJ_TAKE).test(withDay)) {
+        st.plan = { date: d.date, hm, how: 'agreed', at: m.ts, said: quote(withDay), yes: quote(b) }; st.offer = null; st.off = null; opts = null; continue;
+      }
+      if (TJ_PICK.test(withDay) || /^\W*(?:\w+\W+){0,4}$/.test(withDay)) {
+        const o = { date: d.date, hm, by: 'them', at: m.ts, id: m.id, said: quote(b) };
+        st.offer = o;
+      }
+      continue;
+    }
+    // A time and no day: today's or the agreed day's hour.
+    if (hm && mine) {
+      const on = st.plan && st.plan.date >= today ? st.plan.date : st.offer && st.offer.date >= today ? st.offer.date : hm > nowHm && TJ_SET.test(b) ? today : '';
+      if (on) {
+        if (st.plan && st.plan.date === on && !asks && TJ_SET.test(b) && !TJ_COND.test(b)) { st.plan = Object.assign({}, st.plan, { hm, at: m.ts, said: quote(b) }); } else st.offer = { date: on, hm, by: 'me', at: m.ts, id: m.id, said: quote(b) };
+      }
+      continue;
+    }
+    if (hm && !mine && st.plan && st.plan.date >= today && !asks && !no && !st.plan.hm) { st.plan.hm = hm; continue; }
+    if (hm && !mine && st.offer && st.offer.by === 'me' && !no) { st.offer = { date: st.offer.date, hm, by: 'them', at: m.ts, id: m.id, said: quote(b) }; continue; }
+  }
+  return st;
+}
+
+// The bookings with `txt` on each open one: what the texts say now, in a line he
+// can read. Copies, so nothing derived is ever saved back onto a booking. Only
+// open bookings near today are looked up, a handful of conversations.
+const BK_TXT_BACK = 45 * 86400000;
+async function bkWithTexts(all, cfg, now = Date.now()) {
+  const open = all.filter((b) => (b.status === 'pending' || b.status === 'confirmed') && b.phone && b.date && b.apptAt > now - BK_TXT_BACK);
+  if (!open.length) return all;
+  const threads = {};
+  for (const t of await batchLoadThreads([...new Set(open.map((b) => b.phone))])) threads[t.phone] = t;
+  return all.map((b) => {
+    const t = open.includes(b) && threads[b.phone];
+    if (!t) return b;
+    // Somebody with two cars has two bookings and one conversation: a day in the
+    // texts belongs to the booking nearest to it.
+    const mine = (date) => {
+      const gap = (x) => Math.abs(Date.parse(x.date) - Date.parse(date));
+      return !open.some((x) => x !== b && x.phone === b.phone && gap(x) < gap(b));
+    };
+    return Object.assign({}, b, { txt: bkTxt(b, tjRead(t.messages, cfg.tz, (b.createdAt || 0) - 60000, b.date), mine) });
+  });
+}
+function bkTxt(b, r, mine) {
+  const when = (date, hm) => bkNiceDate(date) + (hm ? ' at ' + bkFmt12(hm) : '');
+  const job = r.jobs.filter((j) => mine(j.date)).pop();
+  const { plan, off, offer } = r;
+  if (plan && mine(plan.date)) {
+    const same = plan.date === b.date, hm = plan.hm || (same ? b.slot : ''), moved = !same || hm !== b.slot;
+    return { state: moved ? 'moved' : 'agreed', settled: true, date: plan.date, hm, at: bkLaEpoch(plan.date, hm || '12:00'), said: plan.said,
+      line: moved ? `Moved by text to ${when(plan.date, hm)}${hm ? '' : ', no time set yet'}` : 'Agreed by text' };
+  }
+  if (off && mine(off.date)) return { state: 'off', settled: false, date: b.date, hm: b.slot, at: b.apptAt, said: off.said, line: off.by === 'me' ? 'You called this off by text' : 'They called this off by text' };
+  if (job) {
+    const money = job.total ? ` You told them $${job.total}${job.paidAt ? ', and they paid' : ''}.` : '';
+    return { state: job.doneAt ? 'done' : 'came', settled: true, date: job.date, hm: job.hm || '', at: job.doneAt || job.hereAt, said: job.said,
+      line: (job.doneAt ? 'Finished ' : 'You were there ') + bkNiceDate(job.date) + '.' + money };
+  }
+  const base = { settled: false, date: b.date, hm: b.slot, at: b.apptAt };
+  if (offer && mine(offer.date)) return { ...base, state: 'offer', said: offer.said, line: offer.by === 'me' ? `You offered ${when(offer.date, offer.hm)}. No answer yet` : `They asked for ${when(offer.date, offer.hm)}` };
+  return r.heardAt ? { ...base, state: 'texted', said: '', line: "You've texted them. No day agreed yet" } : { ...base, state: 'new', said: '', line: '' };
 }
 
 // ===========================================================================

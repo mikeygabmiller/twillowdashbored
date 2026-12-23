@@ -123,6 +123,21 @@ owed, and one email with a drafted review text.
   lists what it would close and writes nothing; `POST /api/closeout` files only
   the ones **he has said yes to**. Off switch: `closeOut: false` in `/api/config`.
 
+## What the texts settled (`tjRead`, `bkWithTexts`)
+
+2026-12-22: he agrees, moves and calls off jobs by text and never taps
+Confirm. `tjRead()` in `src/index.js` reads a conversation in order (no AI) for
+the day agreed, a day offered, a job called off and the visits made.
+`bkWithTexts()` puts that on each open booking as `txt`, which Bookings,
+Schedule, the day board, `/voice` info and the heads-up emails to him show.
+
+- **It only reads.** Nothing is confirmed, moved, cancelled, saved or texted.
+  Filing finished jobs is the close-out's (`co*`), a separate reader.
+- A moved job shows on both days, saying so: a job twice beats a job missing.
+- **After changing a rule, re-grade it on his real texts** (read only, never
+  committed): 49 right, 1 wrong, 4 silent of 54 visits. Days settled only by
+  phone aren't in the texts. Held by `test/booktexts.test.js` and `.ui`.
+
 ## Texts that go to customers
 
 **Never send an SMS/text to a customer without first showing Mikey the exact
