@@ -1,0 +1,137 @@
+// 50/50 (/studio/) the way he uses it: open it on a phone, hand it two photos in the wrong
+// order, get a finished reel without touching anything else. Then wash one by finger, shoot
+// a job with the see-through camera, and open the whole thing with no signal.
+//
+// Served from a real address on this machine instead of page.route, because the offline copy
+// (a service worker) only works on one.
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PUB = fileURLToPath(new URL('../public/', import.meta.url)), SAMPLES = path.join(PUB, 'studio/samples/');
+const TYPE = { html: 'text/html', js: 'text/javascript', woff2: 'font/woff2', css: 'text/css', jpg: 'image/jpeg', png: 'image/png', json: 'application/json', webmanifest: 'application/manifest+json' };
+let pass = 0, fail = 0, down = false, version = '';
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓', n); } else { fail++; console.log('  ✗', n, x !== undefined ? '→ ' + JSON.stringify(x).slice(0, 400) : ''); } };
+const section = (s) => console.log('\n' + s);
+
+const server = http.createServer((q, r) => {
+  if (down) return q.socket.destroy();
+  const u = decodeURIComponent(q.url.split('?')[0]); let f = path.join(PUB, u);
+  if (u.endsWith('/index.html')) { r.writeHead(307, { location: u.slice(0, -10) }); return r.end(); }   // what Cloudflare does
+  if (u.endsWith('/')) f += 'index.html';
+  fs.readFile(f, (e, d) => {
+    if (e) { r.statusCode = 404; return r.end(); }
+    if (version && u.endsWith('/sw.js')) d = Buffer.from(d.toString().replace(/fifty-[0-9a-f]+/, 'fifty-' + version));
+    r.setHeader('content-type', TYPE[f.split('.').pop()] || 'application/octet-stream'); r.end(d);
+  });
+});
+await new Promise((go) => server.listen(0, '127.0.0.1', go));
+const url = `http://localhost:${server.address().port}/studio/`;
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: ['--autoplay-policy=no-user-gesture-required'] });
+const errs = [];
+const open = async (o = {}) => {
+  const c = await browser.newContext({ viewport: { width: 384, height: 760 }, hasTouch: true, isMobile: true, ...o }), p = await c.newPage(); p.setDefaultTimeout(30000);
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  return { c, p };
+};
+const go = (p, h) => p.evaluate((x) => { location.hash = '#' + x; }, h);
+const jobNow = (p) => p.evaluate(async () => { const S = await import('/studio/js/store.js'), j = await S.getJob(location.hash.split('/')[2]); return { title: j.title, kind: j.kind, reel: j.reel, spots: j.spots.map((s) => ({ name: s.name, on: s.on, ok: !!(s.fit && s.fit.ok), n: s.fit && s.fit.n, hand: s.hand ? s.hand.length : 0, before: s.before, after: s.after })) }; });
+// how much is going on in the picture: a blank or wiped canvas scores near zero
+const busy = (p) => p.evaluate(() => { const c = document.querySelector('.reel canvas'), x = document.createElement('canvas'); x.width = x.height = 40; const g = x.getContext('2d'); g.drawImage(c, 0, 0, 40, 40); const d = g.getImageData(0, 0, 40, 40).data; let m = 0, v = 0; for (let i = 0; i < d.length; i += 4) m += d[i + 1]; m /= 1600; for (let i = 0; i < d.length; i += 4) v += (d[i + 1] - m) ** 2; return Math.sqrt(v / 1600); });
+const tidy = (p) => p.evaluate(() => {
+  const W = document.documentElement.clientWidth, o = [], slides = (e) => { for (let q = e.parentElement; q; q = q.parentElement) if (/auto|scroll/.test(getComputedStyle(q).overflowX) && q.scrollWidth > q.clientWidth + 1) return true; return false; };
+  if (document.documentElement.scrollWidth > W + 1) o.push('the page slides sideways');
+  for (const e of document.querySelectorAll('button,h1,h2,h3,p,label,input')) {
+    const b = e.getBoundingClientRect(), s = getComputedStyle(e), n = (e.getAttribute('aria-label') || e.textContent).slice(0, 26); if (!b.width || !b.height || s.visibility === 'hidden' || e.closest('.off-screen') || e.classList.contains('off-screen')) continue;
+    if ((b.right > W + 1 || b.left < -1) && !slides(e)) o.push('off the side: ' + n);
+    if (e.scrollWidth > e.clientWidth + 2 && s.overflow !== 'visible' && e.tagName !== 'INPUT' && s.textOverflow !== 'ellipsis') o.push('cut off: ' + n);
+    if (e.tagName === 'BUTTON' && b.height < 38 && !e.closest('.swatches')) o.push('small to tap: ' + n);
+  }
+  return [...new Set(o)];
+});
+
+try {
+  const { c, p } = await open(); let loads = 0; p.on('load', () => loads++);
+  section('Opening it');
+  await p.goto(url); await p.waitForSelector('.tile');
+  ok('his four sample jobs are there on the first open', await p.locator('.tile').count() === 4);
+  ok('the two ways to start are on the first screen', await p.locator('text=Shoot a job').isVisible() && await p.locator('text=Use photos').isVisible());
+  const off = []; const chk = async (n) => (await tidy(p)).forEach((x) => off.push(n + ': ' + x)); await p.waitForTimeout(500); await chk('home');
+
+  section('Two photos, wrong order, nothing else touched');
+  const t0 = Date.now(), [pick] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Use photos')]);
+  await pick.setFiles([SAMPLES + 'rav4-after.jpg', SAMPLES + 'rav4-before.jpg']);
+  await p.waitForURL(/#\/job\/(?!s-)/); await p.waitForSelector('.tool'); await p.waitForTimeout(400);
+  const j = await jobNow(p); ok('it lands on a finished reel', j.spots.length === 1 && j.spots[0].on, j); ok('the photos lined up by themselves', j.spots[0].ok && j.spots[0].n > 60, j.spots[0]);
+  console.log('    (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s from picking to playing)');
+  const like = await p.evaluate(async () => {
+    const S = await import('/studio/js/store.js'), P = await import('/studio/js/photos.js'), k = (await S.getJob(location.hash.split('/')[2])).spots[0];
+    const small = (q) => { const x = document.createElement('canvas'); x.width = x.height = 48; const g = x.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(q, 0, 0, 48, 48); return g.getImageData(0, 0, 48, 48).data; };
+    const file = async (n) => { const i = new Image(); i.src = '/studio/samples/' + n; await i.decode(); return small(i); }, kept = async (id) => { const q = await P.picture(id); return small(q.c || q); };
+    const gap = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return Math.round(s / a.length * 100) / 100; };
+    const [db, da, kb, ka] = [await file('rav4-before.jpg'), await file('rav4-after.jpg'), await kept(k.before), await kept(k.after)];
+    return { beforeIsBefore: gap(kb, db), beforeIsAfter: gap(kb, da), afterIsAfter: gap(ka, da) };
+  });
+  ok('and it knew which one was the before', like.beforeIsBefore < 8 && like.afterIsAfter < 8 && like.beforeIsAfter > like.beforeIsBefore * 3, like);
+  ok('it asks what it is, so the right tool and tip come with it', await p.locator('.ask').count() === 1);
+  await p.locator('.ask button', { hasText: 'Cargo area' }).first().click(); await p.waitForTimeout(400);
+  const j2 = await jobNow(p); ok('one tap picks the tool that suits it', j2.kind === 'cargo' && j2.reel.tool === 'spray', j2.reel);
+
+  section('Every way to wash it draws a picture');
+  const tools = await p.evaluate(async () => (await import('/studio/js/tools.js')).TOOLS.map((t) => t.id)), blank = [];
+  await p.evaluate(() => { const b = document.querySelector('.mute'); if (b.getAttribute('aria-label') === 'Turn sound off') b.click(); });
+  for (const t of tools) { await p.click(`[data-tool=${t}]`); await p.waitForTimeout(650); const b = await busy(p); if (b < 4) blank.push([t, b]); }
+  ok(`all ${tools.length} of them`, tools.length === 10 && !blank.length, blank);
+  for (const t of ['words', 'sound', 'look', 'spots']) { await p.click('#tab-' + t); await p.waitForTimeout(150); await chk(t); }
+  await p.click('#tab-wash'); await p.waitForTimeout(150); await chk('wash');
+
+  section('Washing it with a finger');
+  await p.click('[data-tool=spray]'); await p.click('text=Wash it yourself'); await p.waitForSelector('.w-pad'); await p.waitForTimeout(900); await chk('finger wash');
+  const box = await p.locator('.w-pad').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+  await p.mouse.move(...at(0.03, 0.12)); await p.mouse.down();
+  for (let r = 0; r < 6; r++) for (let i = 0; i <= 5; i++) await p.mouse.move(...at(0.03 + 0.94 * (r % 2 ? 1 - i / 5 : i / 5), 0.12 + r * 0.155));
+  await p.mouse.up(); const pct = parseInt(await p.locator('.w-foot output').textContent(), 10); ok('it counts what he has cleaned', pct > 90, pct);
+  await p.waitForTimeout(300); if (await p.locator('.w-foot .btn.red').count()) await p.click('.w-foot .btn.red').catch(() => {});
+  await p.waitForSelector('.washer', { state: 'detached' }); await p.waitForTimeout(600);
+  const j3 = await jobNow(p); ok('and his own wash is now the video', j3.spots[0].hand > 20, j3.spots[0]);
+
+  section('Showing the customer');
+  await go(p, '/show/s-rav4'); await p.waitForSelector('.big .split'); await p.waitForTimeout(300); await chk('customer view');
+  ok('full screen, with his logo', await p.locator('.sig').isVisible());
+
+  section('No camera');
+  await go(p, '/shoot'); await p.waitForSelector('.nocam'); ok('it says so and offers another way', /camera/i.test(await p.locator('.nocam').textContent()) && await p.locator('.nocam button, .nocam a').count() > 0); await chk('no camera');
+  ok('nothing off the side, cut off or too small to tap', !off.length, off);
+
+  section('No signal');
+  await go(p, '/'); await p.waitForSelector('.start'); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((y) => { const f = () => (navigator.serviceWorker.controller ? y() : setTimeout(f, 60)); f(); })));
+  ok('it saved itself for later without reloading', loads === 1, loads);
+  down = true; server.closeAllConnections(); await p.reload(); await p.waitForSelector('.tile'); ok('it still opens, with his jobs', await p.locator('.tile').count() === 5);
+  await p.evaluate(() => { const f = document.createElement('form'); f.method = 'POST'; f.enctype = 'multipart/form-data'; f.action = './share'; f.innerHTML = '<input type=file name=photos multiple id=shf>'; document.body.append(f); });
+  await p.setInputFiles('#shf', [SAMPLES + 'cargo-after.jpg', SAMPLES + 'cargo-before.jpg']); await p.evaluate(() => document.querySelector('#shf').form.submit());
+  await p.waitForURL(/#\/job\/(?!s-)/); await p.waitForSelector('.tool'); ok("photos sent from the phone's Share button still become a reel", (await jobNow(p)).spots[0].ok);
+  down = false; version = 'bbbbbbbbbb'; loads = 0; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await p.waitForFunction(() => navigator.serviceWorker.getRegistration().then((r) => !!r.waiting)); await p.waitForTimeout(1500);
+  ok('a new version never interrupts a job he has open', loads === 0, loads);
+  await go(p, '/'); await p.waitForSelector('.tile'); await p.reload(); await p.waitForFunction(() => caches.keys().then((k) => k.includes('fifty-bbbbbbbbbb') && !navigator.serviceWorker.controller?.state.includes('redundant'))); await p.waitForTimeout(1200); await p.waitForSelector('.tile');
+  ok('it takes over the next time he opens it, and his jobs are all still there', await p.locator('.tile').count() === 6); await c.close(); version = '';
+
+  section('The see-through camera');
+  // a pretend camera pointed at the RAV4: dirty on the first visit, then the same view, brighter
+  const cam = await open({ permissions: ['camera'], serviceWorkers: 'block' }), q = cam.p;
+  await q.addInitScript(() => {
+    const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 960; const g = cv.getContext('2d'), im = new Image(); im.src = '/studio/samples/rav4-before.jpg';
+    setInterval(() => { if (!im.naturalWidth) return; g.filter = window.__after || sessionStorage.after ? 'brightness(1.12)' : 'none'; const s = Math.max(1280 / im.naturalWidth, 960 / im.naturalHeight); g.drawImage(im, (1280 - im.naturalWidth * s) / 2, (960 - im.naturalHeight * s) / 2, im.naturalWidth * s, im.naturalHeight * s); }, 90);
+    navigator.mediaDevices.getUserMedia = async () => cv.captureStream(12);
+  });
+  await q.goto(url); await q.waitForSelector('.tile'); await q.click('text=Shoot a job'); await q.waitForFunction(() => { const b = document.querySelector('.shutter'); return b && !b.disabled; }); await q.waitForTimeout(300);
+  await q.click('.spotrow >> text=Cargo area'); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting'); ok('the before is saved and waiting for its after', true);
+  await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForSelector('.ghost:not([hidden])'); ok('the before shows through for the second visit', true);
+  await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const shot = await jobNow(q); ok('it took the after by itself once it lined up, and the reel was ready', shot.spots[0].ok && !!shot.spots[0].after, shot.spots[0]); await cam.c.close();
+  ok('no errors on any screen', !errs.length, errs);
+} catch (e) { fail++; console.log('  ✗ stopped: ' + e.message.split('\n')[0]); if (errs.length) console.log('    page errors: ' + JSON.stringify(errs).slice(0, 600)); }
+await browser.close(); server.close(); server.closeAllConnections();
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

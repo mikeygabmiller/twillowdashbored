@@ -1,36 +1,63 @@
 # 50/50: the before-and-after reel studio (`/studio/`)
 
-Mikey, 2026-12-23, 10:10 PM: "work hard on a surprise for me when I wake up in the
-morning something super super useful that [I'll] enjoy for weeks and months to come",
-in-depth, "amazing features", "looks like a professionally designed". He left the
-idea to Claude and asked for the session to wake every 2 hours and improve it.
+Two photos of the same spot go in, before and after. The before gets *washed* into the
+after on screen by a detailer's own tools, with sound, and it comes out as an MP4 for
+Instagram, Facebook, Shorts or texting to the customer. Built overnight Dec 23 to 24,
+2026, when Mikey asked for something useful he'd enjoy for months and left the idea open.
 
 **Why this one.** `mikeysite/social/PLAYBOOK.md` says reels reach far more new people
-than photo posts, and there were none. The headlight page still needs his own before
-and after. Photos and matching angles were the gap, not posting.
+than photo posts, and there were none. The gap was the videos, not the posting.
 
-**The rule it has to live by** (his words): "anything that requires me pushing a
-button in the dashboard just isn't going to happen." So two photos in must give a
-finished video with nothing else touched. Everything past that is for fun.
+**The rule it lives by:** he won't push buttons in a dashboard. So two photos in must
+give a finished video with nothing else touched. Everything past that is for fun. If a
+change adds a step before the video exists, it's the wrong change.
 
-## What it is
+## Where things are
 
-Two photos of the same spot, before and after. The before gets *washed* into the
-after on screen by a detailer's own tools, with sound, and comes out as an MP4 for
-Instagram, Facebook, Shorts and texting to the customer. All on his phone: photos
-never leave it.
+Static files, no build step, no server code, no login. **Everything in `public/studio/` is
+on an open web address and this repo is public:** nothing private goes in it.
 
-## Design decisions
+| File in `public/studio/js/` | What it does |
+|---|---|
+| `app.js` | the screens and the address after `#` (`/`, `/job/ID`, `/shoot`, `/shoot/ID/after`, `/show/ID`, `/shared`), updates |
+| `home.js` `studio.js` `save.js` `show.js` | jobs list, the editor, the finished video and captions, the customer's full-screen view |
+| `shoot.js` | the camera: the before shows through, says one thing at a time, takes the after itself |
+| `importer.js` `photos.js` `fit.worker.js` `align.js` | open photos, work out pairs and order, line them up, match the light |
+| `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, blur a plate or face, the live sound |
+| `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
+| `audio.js` `export.js` `player.js` | sound made in code, the MP4, playing on screen |
+| `words.js` | every hook, tip, caption, town and review. His rules are in the comments |
+| `store.js` | jobs and photos, kept in the browser on that phone (IndexedDB) |
 
-- **The name** is the trade's own word: a 50/50 shot is a panel half done, with
-  painter's tape down the middle.
-- **The one bold thing is blue painter's tape** with marker on it. It's the divider,
-  the labels and the hook text. Everything around it stays quiet.
-- **Light, not black.** He has said twice that dark pages throw him off (the call page
-  2026-10-04, the headlight page 2026-12-08). White, black type, and brand red
-  `#E31924` only on the thing to tap.
-- Type: Barlow (the logo's family) for the app, Covered By Your Grace for the marker.
+- **Photos never leave the phone.** That also means a phone reset loses the jobs, and the
+  laptop doesn't see them. Saved videos are ordinary files.
+- `lib/` holds two small open source pieces (MP4 writer, AAC encoder); licences beside them.
+- Reviews in `words.js` are word for word off his reviews page. Never shorten one.
+- `KINDS` in `words.js` decides which tool and tip a kind of spot starts with.
 
-## State and to-do
+## Design
 
-See the bottom of this file. Newest first.
+- **The name** is the trade's own word: a 50/50 is a panel half done, painter's tape down
+  the middle.
+- **The one bold thing is blue painter's tape** with marker on it: the divider, the labels,
+  the hook. Everything else stays quiet.
+- **Light, not black.** Dark pages throw him off (the call page and the headlight page both
+  went white). Black type, and brand red `#E31924` only on the main thing to tap.
+- Barlow for the app (the logo's family), Covered By Your Grace for the marker.
+
+## Changing it
+
+1. After any change in `public/studio/`: `node scripts/studio-sw.mjs` (updates the offline
+   file list; `test/studio.test.js` fails until you do), and bump the build label as usual.
+2. `node test/run.mjs all studio`. The browser half imports photos, washes one by finger,
+   shoots with a pretend camera and opens it with no signal, in about a minute.
+3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
+   from the command line. A test can't tell you the soap looks like smoke; it did, twice.
+4. A phone gets the new version the next time it opens the app on the jobs screen. It never
+   swaps while he has a job open.
+
+## What a computer can't prove
+
+A real phone's camera, tilt, share sheet, encoder speed, installing, and how the sound
+sounds out loud. Playwright's Chromium can't write H.264; real Chrome can, and that's what
+the video saving was checked in.

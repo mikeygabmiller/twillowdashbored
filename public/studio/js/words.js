@@ -66,7 +66,6 @@ export function captions(job, { ask = false } = {}) {
 // Straight off his Google profile, word for word. Never shorten one, never fix one.
 export const REVIEWS = [
   ['Marlie P.', 'March 2026', 'Mikey does a great job! He is very easy to communicate with and he made my car sparkle.'],
-  ['Clark', 'January 2026', 'I give 5 stars! He drove to my house has good prices and did a very good job on my car.'],
   ['Monica M.', 'March 2025', 'Amazing! Super focused and detailed, my car looks wonderful!'],
   ['Laura', 'February 2025', 'Excellent, detailed service at a fair price! Highly recommend.'],
   ['Cana C.', 'July 2025', 'Great service that came right to my house and affordable price!'],

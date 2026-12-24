@@ -85,6 +85,13 @@ For those, do the work, then stop and lay out what it would do before it runs.
   a thread — and note that reading a thread through `openThreadForRead()` **clears
   unread**, which is a real side effect, not a detail.
 
+## 50/50, the before-and-after reel studio (`/studio/`)
+
+Two job photos in, a finished vertical video out, made on his phone (2026-12-24).
+Its own little app in `public/studio/`; the worker, `/voice` and customer texts don't
+touch it. Read `docs/STUDIO.md` before changing it. After any change in that folder run
+`node scripts/studio-sw.mjs`, or the offline copy goes stale and the test fails.
+
 ## The wall screen (`/wall`)
 
 His bedroom photo frame, personal, not business. Before changing
