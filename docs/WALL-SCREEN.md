@@ -94,6 +94,25 @@ Decisions he made (don't undo without asking):
 The detailed pages above (Morning, Pray, Coming up, Night) are still there: a tap
 on the home screen opens them.
 
+- **Past midnight it shows the day he's about to wake up to** (2026-12-24: he's
+  often up past 12, and it had skipped to the day after). `ahead()` in
+  `wall.html`: from midnight until the screen comes on, "Today", with that
+  day's saint, events still to come, weather and alarm.
+
+## Touch (2026-12-24: "hard to navigate, the touchscreen isn't super responsive")
+
+- **A bar of page buttons** along the bottom of the detailed pages: Home, each
+  page by name, Goodnight on the night page, the gear. Not on the home screen,
+  which stays a painting. It replaced the dots.
+- The page reads touches itself: under 50 px of movement is a tap however slow,
+  50 px sideways is a swipe at any speed, a second touch within 0.3 s is a
+  bounce, and a tap up to 36 px beside a button counts for it. **That last one
+  is off in chat and setup**, where a near miss could send a text or delete a
+  page.
+- A ring shows where the frame felt his finger. No ring means the frame's glass
+  missed it, which no change to the page can fix.
+- The two-minute refresh waits while a finger is down.
+
 ## The frame: how it was set up (2026-12-03)
 
 Done entirely from his **Android phone** in Chrome, with an OTG cable to the
