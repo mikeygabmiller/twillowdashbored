@@ -23,7 +23,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `home.js` `studio.js` `save.js` `show.js` | jobs list, the editor, the finished video and captions, the customer's full-screen view |
 | `shoot.js` | the camera: the before shows through, says one thing at a time, takes the after itself |
 | `importer.js` `photos.js` `fit.worker.js` `align.js` | open photos, work out pairs and order, line them up, match the light |
-| `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, choose what a wide photo shows, blur a plate or face, the live sound |
+| `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, choose what a wide photo shows, blur a plate, a face or a key, the live sound |
 | `recap.js` | one reel out of several jobs: picks the spots, the order and a different tool for each |
 | `say.js` `talk.js` | words along the bottom (a tip, or what he's saying) and the screen that records his voice over a reel |
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
@@ -47,8 +47,9 @@ on an open web address and this repo is public:** nothing private goes in it.
   a third of a wide photo, so it has to pick. What changed is measured half by light and color
   and half by texture (crumbs, mud, hair). On light alone, a sunnier driveway beat the dirty
   wheel next to it. The opening, the last look and the prints use the same pick, and on a wide
-  photo the washing ends there, so the big change is the last thing you see. He can overrule it
-  under Look, "Choose what to show" (`spot.focus`).
+  photo the washing ends there, so the big change is the last thing you see. A hard patch of sun
+  in one photo and not the other can still fool it, so he can overrule it under Look, "Choose
+  what to show" (`spot.focus`).
 - **Saving works down a list by itself** (`WAYS` in `export.js`): the phone's video chip at full
   size, its software, then both at 720p, and last, filming the screen. It opens the finished
   file and looks at it (`looksRight`), because a chip can say yes and hand back green. That
@@ -60,7 +61,9 @@ on an open web address and this repo is public:** nothing private goes in it.
   500 Hz): the polisher was all motor hum there and nearly vanished.
 - **The foam is its own picture** (`makeFoam` in `gl.js`), made once a visit: soft puffs, creases
   and round bubbles. Foam has almost no lit side, so the shader shades the creases and leaves
-  the rest white. Lit from one side it turned into snow, then mountains.
+  the rest white. Lit from one side it turned into snow, then mountains. It dips and darkens
+  where the photo under it does (`form`), so a covered car still looks like a car. Before that
+  it was a blank white screen for a full second.
 - `lib/` holds two small open source pieces (MP4 writer, AAC encoder); licences beside them.
 - **A recap borrows its photos from the jobs it was made of,** so `removeJob` only deletes a
   photo nobody else uses. It names a month only when every photo carries its own date, and

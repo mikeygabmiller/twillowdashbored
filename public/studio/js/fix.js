@@ -1,5 +1,5 @@
 // Three fixes for when a photo needs his help: lining a pair up by hand, choosing which part
-// the video shows, and hiding a plate, a face or a name.
+// the video shows, and hiding a plate, a face, a name or a key (a clear photo of a key is enough to copy it).
 import { h, iconBtn, btn, icon, toast, buzz } from './ui.js';
 import { picture, photoMeta, forget, hideOn, handFit, lineUp } from './photos.js';
 import { savePhoto, reviveFit } from './store.js';
@@ -76,7 +76,7 @@ export async function blurSheet(spot, done) {
   const raw = await Promise.all(metas.map(async (m) => { const i = await createImageBitmap(m.blob, { imageOrientation: 'from-image' }).catch(async () => { const u = URL.createObjectURL(m.blob), e = new Image(); e.src = u; await e.decode(); return e; }); return i; }));
   const size = h('input', { type: 'range', min: '15', max: '300', value: '60', 'aria-label': 'Size of the blur', oninput: () => { if (pick >= 0) { hide[k][pick].r = size.value / 1000; dirty = true; draw(); } } }), rm = btn('Remove', () => { hide[k].splice(pick, 1); pick = -1; dirty = true; draw(); }, { ic: 'trash', kind: 'white' });
   const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Which photo' }, ['Before', 'After'].map((t, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === 0), onclick: () => { k = i; pick = -1; [...seg.children].forEach((x, j) => x.setAttribute('aria-checked', String(j === i))); lay(); } }, t)));
-  const s = screen('Blur something', 'Tap a plate, a face or a name. Drag to move it.', [h('div', { class: 'line' }, seg, rm), h('div', { class: 'knobs' }, h('label', null, h('span', null, 'Size'), size)), btn('Save', save, { kind: 'red', cls: 'wide' })]);
+  const s = screen('Blur something', 'Tap a plate, a face, a name or a key. Drag to move it.', [h('div', { class: 'line' }, seg, rm), h('div', { class: 'knobs' }, h('label', null, h('span', null, 'Size'), size)), btn('Save', save, { kind: 'red', cls: 'wide' })]);
   let c, g; const fit = spot.fit && spot.fit.ok ? reviveFit(spot.fit) : null;
   function lay() { c = canvasFor(s.stage, raw[k].width / raw[k].height); g = c.getContext('2d'); small[k] = small[k] || (() => { const o = makeCanvas(c.width, c.height), q = o.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(raw[k], 0, 0, o.width, o.height); return o; })(); let held = null;
     c.addEventListener('pointerdown', (e) => { const [x, y] = at(e), M = Math.max(c.width, c.height); c.setPointerCapture(e.pointerId); pick = hide[k].findIndex((q) => Math.hypot((q.x - x) * c.width, (q.y - y) * c.height) < Math.max(q.r * M, 26)); if (pick < 0) { hide[k].push({ x, y, r: size.value / 1000 }); pick = hide[k].length - 1; dirty = true; buzz(8); twin(x, y, hide[k][pick].r); } else size.value = hide[k][pick].r * 1000; held = pick; draw(); });
