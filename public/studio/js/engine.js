@@ -16,7 +16,7 @@ export const FORMATS = {
 };
 export const DEFAULT_REEL = {
   format: '9:16', tool: 'spray', speed: 1, hook: '', note: '', tape: 'blue',
-  labels: true, end: true, sound: true, gleam: true, tint: false, seed: 7, hand: null,
+  labels: true, end: true, sound: true, beat: 'none', gleam: true, tint: false, seed: 7, hand: null,
 };
 
 const TILT = 0.011;                                       // nobody lays tape dead straight
@@ -110,6 +110,9 @@ export class Engine {
     this.pairs.forEach((r) => { this.gl.deleteTexture(r.b.t); this.gl.deleteTexture(r.a.t); if (r.mapTex) this.gl.deleteTexture(r.mapTex); });
     this.pairs = []; this.dirty = true;
   }
+
+  // Give the graphics memory back now rather than whenever the browser gets round to it.
+  dispose() { this.onlost = null; this.clearPairs(); const x = this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); this.glc.width = this.glc.height = 1; }
 
   set(reel) { Object.assign(this.reel, reel); this.dirty = true; }
 

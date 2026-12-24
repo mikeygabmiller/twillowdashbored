@@ -1,0 +1,77 @@
+// The words on the tape and under the post. His voice: short, first person, nothing the
+// photo doesn't show. Everything here is a starting point he can type over.
+// No em dashes, no invented stories, no prices, nothing about being licensed or insured.
+
+export const TOWNS = ['Snohomish', 'Lake Stevens', 'Everett', 'Monroe', 'Mill Creek', 'Marysville', 'Bothell', 'Duvall', 'Mukilteo', 'Woodinville', 'Granite Falls', 'Arlington'];
+
+// `tool` is what a new reel of that kind starts with.
+export const KINDS = [
+  { id: 'mat', name: 'Floor mat', it: 'floor mat', tool: 'spray', hooks: ['Same floor mat.', "Yes, it's the same mat", "Let's find this floor mat"],
+    tip: 'If yours looks like the first one: pull it out, shake it off outside, then car wash soap and a stiff brush along the grooves. Dry both sides before it goes back in, or it traps water against the carpet.', ask: "What's the strangest thing you've found under a floor mat?" },
+  { id: 'cargo', name: 'Cargo area', it: 'cargo area', tool: 'spray', hooks: ['Same cargo area.', 'The back gets the worst of it', 'When I opened the hatch'],
+    tip: 'Cargo areas take a beating: groceries, sports gear, dogs, wet boots. If you have a rubber mat back there, scrub along the grooves. Scrubbing across them skips right over the dirt at the bottom.', ask: "What's in the back of yours right now?" },
+  { id: 'seat', name: 'Seats', it: 'back seat', tool: 'extract', hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
+    tip: 'Doing yours at home? Take everything loose out first, then vacuum before any cleaner touches it. Wet crumbs turn into paste in the seams.', ask: 'What did you find the last time you looked under the seats?' },
+  { id: 'footwell', name: 'Footwell', it: 'footwell', tool: 'extract', hooks: ['Same footwell.', 'Where your feet live', "No judgment, I've seen it all"],
+    tip: 'Slide the seat all the way forward and vacuum, then all the way back and vacuum again. A lot of what is under there hides in the seat tracks.', ask: 'When did you last slide yours all the way back?' },
+  { id: 'dash', name: 'Dash', it: 'dash', tool: 'steam', hooks: ['Same dash.', 'The dust you stopped noticing'],
+    tip: 'A soft dry brush first, for the vents and the seams, then a barely damp microfiber. Wiping dry dust with a wet towel just moves it around.', ask: 'How long since yours got more than a sleeve?' },
+  { id: 'steering', name: 'Steering wheel', it: 'steering wheel', tool: 'steam', hooks: ['Same steering wheel.', 'You touch this every day'],
+    tip: 'Put interior cleaner on a microfiber, not straight on the wheel, and fold to a clean side every pass.', ask: 'When did yours last get cleaned?' },
+  { id: 'paint', name: 'Paint', it: 'paint', tool: 'foam', hooks: ['Same car.', "There's a color under there"],
+    tip: 'Rinse the whole car before you touch it, and use two buckets: one for soap, one to rinse the mitt. A lot of the fine scratches you see in the sun come from washing.', ask: 'What color is yours supposed to be?' },
+  { id: 'wheels', name: 'Wheels', it: 'wheel', tool: 'foam', hooks: ['Same wheel.', "That's brake dust"],
+    tip: 'Wheels get their own brush and their own mitt, so that grit never ends up on your paint.', ask: 'What color are yours under there?' },
+  { id: 'headlight', name: 'Headlight', it: 'headlight', tool: 'polish', hooks: ['Same headlight.', "It's not your bulbs", 'Yours might look like this'],
+    tip: "That haze is on the outside of the plastic. It's sun damage, so a brighter bulb won't fix it.", ask: 'Go look at yours in the daylight. Clear or cloudy?' },
+  { id: 'glass', name: 'Glass', it: 'window', tool: 'squeegee', hooks: ['Same window.', "You've been looking through this"],
+    tip: 'Do the inside too. One damp towel to clean, one dry towel to finish, and wipe one direction inside and the other direction outside so you can tell which side a streak is on.', ask: 'Which side are your streaks on?' },
+  { id: 'whole', name: 'Whole car', it: 'car', tool: 'slide', hooks: ['Same car.', "No judgment, I've seen it all"],
+    tip: '', ask: 'Which photo looks more like yours?' },
+];
+export const kindOf = (id) => KINDS.find((k) => k.id === id) || null;
+export const EVERY_HOOK = ['Same car.', "No judgment, I've seen it all", 'This is one car'];
+export const hooksFor = (kind) => { const k = kindOf(kind); return [...new Set([...(k ? k.hooks : []), ...EVERY_HOOK])].slice(0, 6); };
+export const NOTES = ['Same car, same day', 'Yours next?', 'Which half is yours?', 'I come to you'];
+
+// True or not at all: only said when both photos carry a time and it's the same day.
+export function later(b, a) {
+  if (!b || !a || a <= b) return '';
+  const m = Math.round((a - b) / 60000); if (m < 10 || m > 12 * 60 || new Date(a).toDateString() !== new Date(b).toDateString()) return '';
+  const hr = Math.floor(m / 60), mn = m % 60; if (!hr) return `${mn} minutes later`;
+  return `${hr} ${hr === 1 ? 'hour' : 'hours'}${mn >= 5 ? ` ${mn} min` : ''} later`;
+}
+export const sameDay = (b, a) => !!(b && a && new Date(a).toDateString() === new Date(b).toDateString());
+export const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+const LINK = 'https://mikeysdetailing.com';
+const tag = (t) => '#' + t.toLowerCase().replace(/[^a-z]/g, '') + 'wa';
+// One caption for each place, because they work differently: Instagram can't link, a
+// Google post with a phone number in it can get turned down.
+export function captions(job, { ask = false } = {}) {
+  const k = kindOf(job.kind), n = job.spots.filter((s) => s.on).length, it = n > 1 && !(k && k.id === 'whole') ? 'car' : k ? k.it : 'car';
+  const top = `Same ${it}, before and after.${job.town ? ` This one was in ${job.town}.` : ''}`;
+  const tip = k && k.tip && !(n > 1) ? k.tip : '', q = k ? k.ask : 'Which side looks more like yours?';
+  const outside = k && /paint|wheels|headlight|glass|whole/.test(k.id);
+  const tags = ['#snohomishcounty', '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
+  const join = (...a) => a.filter(Boolean).join('\n\n');
+  return {
+    Instagram: join(top, tip, ask ? 'Want yours done? Exact price in 60 seconds, link in bio.' : q, tags.join(' ')),
+    Facebook: join(top, tip, ask ? `Want yours done? Exact price in 60 seconds: ${LINK}` : q),
+    Google: join(top, tip, `I come to you anywhere around Snohomish County${job.town && job.town !== 'Snohomish' ? `, ${job.town} included` : ''}.`),
+  };
+}
+
+// Straight off his Google profile, word for word. Never shorten one, never fix one.
+export const REVIEWS = [
+  ['Marlie P.', 'March 2026', 'Mikey does a great job! He is very easy to communicate with and he made my car sparkle.'],
+  ['Clark', 'January 2026', 'I give 5 stars! He drove to my house has good prices and did a very good job on my car.'],
+  ['Monica M.', 'March 2025', 'Amazing! Super focused and detailed, my car looks wonderful!'],
+  ['Laura', 'February 2025', 'Excellent, detailed service at a fair price! Highly recommend.'],
+  ['Cana C.', 'July 2025', 'Great service that came right to my house and affordable price!'],
+  ['Kailey B.', 'March 2025', 'The BEST!! My car hasn’t felt this clean since I got it! Highly recommend and will be back!'],
+  ['Ben G.', 'February 2026', 'Mikey was prompt, hardworking, professional, and a good communicator. Will certainly use him again for future detailing!'],
+  ['Tara H.', 'March 2025', 'He was so professional- well spoken, hard working and thorough. My car had never been detailed before. It looks amazing now.'],
+  ['Vijay M.', 'April 2025', 'Mikey was very punctual and informative about the work involved and was clear on process and pricing. He did a great job!'],
+  ['Ruth H.', 'May 2026', 'Mikey did a wonderful job detailing our CRV and we plan to use his services again in the future!'],
+].map(([by, when, text]) => ({ by, when, text }));

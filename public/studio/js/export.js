@@ -1,7 +1,7 @@
 // Turns a reel into a file his phone can post. Uses the phone's own video chip where it
 // can (a ten second reel takes well under a minute) and never uploads anything.
 import { clamp, wait, makeCanvas } from './util.js';
-import { Muxer, ArrayBufferTarget } from '../lib/mp4-muxer.mjs';
+import { Muxer, ArrayBufferTarget } from '../lib/mp4-muxer.js';
 
 const AVC = ['avc1.640028', 'avc1.640029', 'avc1.64002a', 'avc1.4d0028', 'avc1.42e028', 'avc1.42e01f'];
 

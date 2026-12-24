@@ -1,0 +1,150 @@
+// The studio: the reel on top, playing; a tray of ways to wash it underneath. It's
+// already a finished video when this opens. Everything here is for changing his mind.
+import { h, icon, btn, iconBtn, sheet, toast, tape, buzz } from './ui.js';
+import { getJob, saveJob, newSpot, pref, setPref } from './store.js';
+import { getPlayer, go, shared } from './app.js';
+import { TOOLS, toolById } from './tools.js';
+import { FORMATS } from './engine.js';
+import { TAPES } from './art.js';
+import { BEATS } from './audio.js';
+import { hooksFor, NOTES, KINDS, TOWNS, kindOf, later, sameDay } from './words.js';
+import { jobThumb } from './thumb.js';
+import { photoMeta } from './photos.js';
+import { wakeAudio } from './player.js';
+import { clamp, fmtTime } from './util.js';
+
+export default async function studio(page, id) {
+  const job = await getJob(id); if (!job) { go('/', true); return null; }
+  let gone = false, tab = 'wash', saveT = 0; const R = job.reel; if (!R.beat) R.beat = 'none';
+  const P = await getPlayer(); if (gone) return null; const E = P.E; P.muted = pref('mute', false); E.out.classList.remove('fade');
+  document.body.classList.add('fixed');
+
+  /* ---- top bar and stage ---- */
+  const name = h('span', null, job.title || 'Untitled job');
+  const head = h('header', { class: 'bar' }, iconBtn('back', 'Back to your jobs', () => go('/')), h('button', { type: 'button', class: 'title', onclick: details, 'aria-label': 'Job details' }, name, icon('down', 18)), iconBtn('tilt', 'Show the customer', () => go('/show/' + job.id)), btn('Save video', save, { kind: 'red', cls: 'sm' }));
+  const big = h('span', { class: 'bigplay', 'aria-hidden': 'true' }, icon('play', 34)), note = h('div', { class: 'note', hidden: true });
+  const mute = iconBtn(P.muted ? 'mute' : 'sound', P.muted ? 'Turn sound on' : 'Turn sound off', () => { P.mute(!P.muted); setPref('mute', P.muted); mute.replaceChildren(icon(P.muted ? 'mute' : 'sound')); mute.setAttribute('aria-label', P.muted ? 'Turn sound on' : 'Turn sound off'); if (!P.muted) wakeAudio(); }, 'mute');
+  const stage = h('div', { class: 'stage' }, h('div', { class: 'reel', role: 'button', tabindex: '0', 'aria-label': 'Play or pause', onclick: (e) => { if (!e.target.closest('button')) P.toggle(); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); P.toggle(); } } }, E.out, big, mute), note);
+  const reelBox = stage.firstChild;
+
+  /* ---- scrubber: the tape that's been laid so far ---- */
+  const fill = h('div', { class: 'laid' }), marks = h('div', { class: 'marks' }), time = h('output', { class: 'time' }, '0:00');
+  const track = h('div', { class: 'track', role: 'slider', tabindex: '0', 'aria-label': 'Where you are in the video', 'aria-valuemin': '0' }, marks, fill), scrub = h('div', { class: 'scrub' }, track, time);
+  let was = false; const at = (e) => { const r = track.getBoundingClientRect(); P.seek(clamp((e.clientX - r.left) / r.width) * E.duration); };
+  track.addEventListener('pointerdown', (e) => { was = P.playing; P.pause(); track.setPointerCapture(e.pointerId); at(e); });
+  track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) at(e); });
+  track.addEventListener('pointerup', () => { if (was) P.play(); });
+  track.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.25, ArrowRight: 0.25 }[e.key]; if (d) { e.preventDefault(); P.seek(P.t + d); } });
+  P.onframe = (t, d) => { fill.style.transform = `scaleX(${d ? t / d : 0})`; const s = fmtTime(t); if (time.value !== s) { time.value = s; track.setAttribute('aria-valuenow', t.toFixed(1)); track.setAttribute('aria-valuetext', s); } };
+  P.onstate = (on) => { reelBox.classList.toggle('paused', !on); };
+  const setMarks = () => { const d = E.duration || 1; marks.replaceChildren(...(E.segs || []).map((s) => h('i', { style: { left: `${s.r0 / d * 100}%`, width: `${(s.r1 - s.r0) / d * 100}%` } }))); track.setAttribute('aria-valuemax', d.toFixed(1)); stage.style.setProperty('--ar', E.W / E.H); };
+
+  /* ---- changing things ---- */
+  const keep = () => { clearTimeout(saveT); saveT = setTimeout(() => { saveT = 0; saveJob(job).catch(() => toast("That change wasn't saved. Your phone may be out of space.")); }, 350); };
+  // `show` says which moment the change is about: jump there so he sees it.
+  function change(patch, show) {
+    Object.assign(R, patch); keep(); P.reel(R); setMarks(); const g = E.segs && E.segs[0], z = E.segs && E.segs[E.segs.length - 1]; if (!g) return;
+    if (show === 'reveal') { P.t = Math.max(0, g.lay - 0.35); P.pause(); P.play(); }
+    else if (show === 'start') { P.pause(); P.seek(Math.min(0.8, g.lay * 0.6)); }
+    else if (show === 'after') { P.pause(); P.seek(z.r1 + 0.85); }
+    else if (show === 'end') { P.pause(); P.seek(E.duration); }
+  }
+  async function reload({ keepTime = true, thumbs = true } = {}) {
+    keep(); const ok = await P.load(job, { keep: keepTime }); if (gone) return; setMarks(); warn(); reelBox.hidden = !ok; if (!ok) noteSay('Turn on at least one spot, or add photos.', 'Add photos', () => show('spots')); if (thumbs) { shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } draw();
+  }
+  function noteSay(t, act, f) { note.hidden = false; note.replaceChildren(h('p', null, t), act ? h('button', { type: 'button', onclick: f }, act) : null); }
+  function warn() {
+    const s = job.spots.find((x) => x.on && x.before && x.after && x.fit && !x.fit.ok); note.hidden = true;
+    if (s && !/snap|slide|tape/.test(R.tool)) noteSay(`${s.name ? `The ${s.name.toLowerCase()} photos` : 'These two photos'} don't line up on their own.`, 'Line them up', () => lineUp(s));
+  }
+
+  /* ---- the tray ---- */
+  const TABS = [['wash', 'Wash'], ['words', 'Words'], ['sound', 'Sound'], ['look', 'Look'], ['spots', 'Photos']];
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([k, t]) => h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': 'panel', onclick: () => show(k) }, t)));
+  const panel = h('div', { class: 'panel', id: 'panel', role: 'tabpanel' });
+  page.append(head, stage, h('div', { class: 'desk' }, scrub, tabs, panel));
+  function show(k) { tab = k; draw(); }
+  function draw() { [...tabs.children].forEach((b, i) => b.setAttribute('aria-selected', String(TABS[i][0] === tab))); panel.setAttribute('aria-labelledby', 'tab-' + tab); panel.replaceChildren(...[PANELS[tab]()].flat(3).filter(Boolean)); panel.scrollTop = 0; }
+
+  const seg = (label, opts, val, on) => { const g = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, opts.map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === val), onclick: (e) => { [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); on(v); } }, t))); return g; };
+  const flip = (label, val, on, sub) => { const b = h('button', { type: 'button', class: 'flip', role: 'switch', 'aria-checked': String(!!val), onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); on(v); } }, h('span', null, label, sub ? h('small', null, sub) : null), h('i', { 'aria-hidden': 'true' })); return b; };
+
+  const PANELS = {
+    wash() {
+      const tray = h('div', { class: 'tray', role: 'radiogroup', 'aria-label': 'How it gets clean' }, TOOLS.map((t) => {
+        const hold = h('span', { class: 'shot' }), b = h('button', { type: 'button', role: 'radio', class: 'tool', 'data-tool': t.id, 'aria-checked': String(t.id === R.tool), onclick: () => { if (R.tool === t.id) { P.t = 0; P.pause(); P.play(); return; } buzz(8); [...tray.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); change({ tool: t.id }, 'reveal'); warn(); own.hidden = !t.hand; undo.hidden = !mine(); } }, hold, h('span', null, t.name)); return b;
+      }));
+      const mine = () => job.spots.some((s) => s.hand) && toolById(R.tool).hand;
+      const own = h('button', { type: 'button', class: 'btn white', hidden: !toolById(R.tool).hand, onclick: byHand }, icon('hand'), h('span', null, 'Wash it yourself')), undo = h('button', { type: 'button', class: 'btn quiet', hidden: !mine(), onclick: async () => { job.spots.forEach((s) => { s.hand = null; }); undo.hidden = true; await reload({ thumbs: false }); P.t = 0; P.play(); } }, 'Use the automatic wash');
+      fillTray(tray); requestAnimationFrame(() => { const on = tray.querySelector('[aria-checked=true]'); if (on) tray.scrollLeft = on.offsetLeft - tray.clientWidth / 2 + on.clientWidth / 2; });
+      return [tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
+    },
+    words() {
+      const field = (label, key, sugg, at_) => {
+        const inp = h('input', { type: 'text', maxlength: '60', value: R[key], id: 'w-' + key, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', placeholder: 'Nothing', oninput: () => change({ [key]: inp.value.trimStart(), [key + 'Own']: true }, at_), onfocus: () => { typing(true); change({}, at_); }, onblur: () => typing(false), onkeydown: (e) => { if (e.key === 'Enter') inp.blur(); } });
+        const chips = h('div', { class: 'chips' }, sugg.map((s) => h('button', { type: 'button', onclick: () => { inp.value = s; change({ [key]: s, [key + 'Own']: true }, at_); } }, s)));
+        return h('div', { class: 'field' }, h('label', { for: 'w-' + key }, label), h('div', { class: 'inp' }, inp, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { inp.value = ''; change({ [key]: '', [key + 'Own']: true }, at_); } }, icon('close', 18))), sugg.length ? chips : null);
+      };
+      const swatch = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Tape color' }, Object.keys(TAPES).map((c) => h('button', { type: 'button', role: 'radio', 'aria-label': c, 'aria-checked': String(R.tape === c), style: { background: TAPES[c][1] }, onclick: (e) => { [...swatch.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); change({ tape: c }, 'start'); shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } })));
+      return [field('On the tape at the start', 'hook', hooksFor(job.kind), 'start'), field('After the reveal', 'note', [...facts, ...NOTES], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
+    },
+    sound() {
+      return [flip('Tool sounds', R.sound, (v) => change({ sound: v }, 'reveal'), 'Spray, suction, tape, all in time with the picture'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Beat'), seg('Beat', Object.entries(BEATS), R.beat, (v) => change({ beat: v }, 'reveal'))), h('p', { class: 'hint' }, 'Putting a song on it in Instagram? Leave the beat off and keep the tool sounds. They sit nicely under music.')];
+    },
+    look() {
+      const on = job.spots.filter((s) => s.on && s.before && s.after), pick = (t, f) => (on.length < 2 ? f(on[0]) : which(t, on, f));
+      return [h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Shape'), seg('Shape', Object.entries(FORMATS).map(([k, f]) => [k, f.name]), R.format, (v) => { change({ format: v }, 'reveal'); })),
+        h('div', { class: 'pair' }, btn('Line up photos', () => pick('Line up which spot?', lineUp), { ic: 'align', kind: 'white' }), btn('Blur something', () => pick('Blur on which spot?', blur), { ic: 'blur', kind: 'white' })),
+        R.tool === 'foam' ? flip('Three-color foam', R.tint, (v) => change({ tint: v }, 'reveal')) : null,
+        flip('End with both photos and my logo', R.end, (v) => change({ end: v }, v ? 'end' : 'after')), flip('Shine at the end', R.gleam, (v) => change({ gleam: v }, 'after')),
+        flip('Match the light', on.every((s) => s.light !== 0), (v) => { on.forEach((s) => { s.light = v ? 1 : 0; s.ver = (s.ver || 0) + 1; }); reload(); }, 'Evens out exposure between the two shots, so what changes is the dirt')];
+    },
+    spots() {
+      const full = job.spots.filter((s) => s.before && s.after);
+      return [h('div', { class: 'spots' }, full.map((s, i) => spotRow(s, i, full))), h('div', { class: 'pair' }, btn('Add photos', async () => { const m = await import('./importer.js'); m.usePhotos(job); }, { ic: 'photos', kind: 'white' }), btn('Shoot another', () => go('/shoot/' + job.id), { ic: 'camera', kind: 'white' }))];
+    },
+  };
+  function spotRow(s, i, list) {
+    const pic = (k) => { const c = h('span', { class: 'ph' }); photoMeta(s[k]).then((p) => { if (p) { const u = URL.createObjectURL(p.blob); c.style.backgroundImage = `url(${u})`; setTimeout(() => URL.revokeObjectURL(u), 20000); } }).catch(() => {}); return c; };
+    const mv = (d) => { const a = job.spots.indexOf(s), b = job.spots.indexOf(list[i + d]); job.spots[a] = list[i + d]; job.spots[b] = s; reload(); };
+    return h('div', { class: 'spot' + (s.on ? '' : ' off') }, h('button', { type: 'button', class: 'pics', 'aria-pressed': String(s.on), 'aria-label': `${s.name || 'Spot ' + (i + 1)}, ${s.on ? 'in the video' : 'left out'}`, onclick: () => { s.on = !s.on; reload(); } }, pic('before'), pic('after')), h('span', { class: 'nm' }, h('strong', null, s.name || `Spot ${i + 1}`), h('small', null, s.on ? 'In the video' : 'Left out')),
+      list.length > 1 ? [h('button', { type: 'button', class: 'ib', 'aria-label': 'Earlier', disabled: i === 0, onclick: () => mv(-1) }, icon('up')), h('button', { type: 'button', class: 'ib', 'aria-label': 'Later', disabled: i === list.length - 1, onclick: () => mv(1) }, icon('down'))] : null,
+      iconBtn('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }), list.length > 1 ? iconBtn('trash', 'Remove this spot', () => { const k = job.spots.indexOf(s); job.spots.splice(k, 1); reload(); toast('Removed', { act: 'Undo', onact: () => { job.spots.splice(k, 0, s); reload(); } }); }) : null);
+  }
+  const which = (title, on, f) => { const s = sheet({ title, body: h('div', { class: 'items' }, on.map((x, i) => h('button', { type: 'button', class: 'item', onclick: () => { s.close(); setTimeout(() => f(x), 60); } }, x.name || `Spot ${i + 1}`))) }); };
+
+  // The tool pictures fill in one at a time between frames, so nothing stutters.
+  let filling = 0;
+  async function fillTray(tray) {
+    const me = ++filling; await shared.thumbs.set(job).catch(() => {}); const ids = [R.tool, ...TOOLS.map((t) => t.id).filter((x) => x !== R.tool)];
+    for (const k of ids) {
+      if (me !== filling || gone) return; const cached = shared.thumbs.cache.has(k); if (!cached) await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 500 }) : setTimeout(ok, 60)));
+      if (me !== filling || gone || !tray.isConnected) return; const c = shared.thumbs.get(k, R), hold = tray.querySelector(`[data-tool=${k}] .shot`); if (c && hold) hold.replaceChildren(c);
+    }
+  }
+
+  /* ---- other screens ---- */
+  async function save() { P.pause(); const m = await import('./save.js'); m.saveSheet(job); }
+  async function byHand() { P.pause(); const s = job.spots.filter((x) => x.on && x.before && x.after)[0]; const m = await import('./wash.js'); m.washIt(job, s, P, async (pts) => { page.isConnected && reattach(); if (pts) { s.hand = pts; await reload({ thumbs: false }); P.t = 0; P.play(); } else { P.reel(R); setMarks(); } }); }
+  const reattach = () => { reelBox.prepend(E.out); };
+  async function lineUp(s) { P.pause(); const m = await import('./fix.js'); m.lineUpSheet(s, async (fit) => { s.fit = fit; s.hand = null; s.ver = (s.ver || 0) + 1; await reload(); P.t = 0; P.play(); }); }
+  async function blur(s) { P.pause(); const m = await import('./fix.js'); m.blurSheet(s, async () => { s.ver = (s.ver || 0) + 1; await reload(); }); }
+  function details() {
+    const t = h('input', { type: 'text', id: 'd-t', value: job.title, maxlength: '40', placeholder: 'RAV4 cargo mat', autocomplete: 'off' }), pick = (label, list, key, get) => { const g = h('div', { class: 'chips wrap', role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(job[key] === get(x)), onclick: (e) => { const v = job[key] === get(x) ? '' : get(x); job[key] = v; [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget && !!v))); if (key === 'kind' && v) fromKind(); keep(); } }, x.name || x))); return g; };
+    sheet({ title: 'Job details', onclose: () => { job.title = t.value.trim() || job.title; name.textContent = job.title || 'Untitled job'; keep(); if (tab === 'words') draw(); }, body: h('div', { class: 'form' }, h('label', { for: 'd-t' }, 'Name'), t, h('span', { class: 'lab' }, 'What is it?'), pick('What is it?', KINDS, 'kind', (k) => k.id), h('span', { class: 'lab' }, 'Town, for the caption'), pick('Town', TOWNS, 'town', (x) => x)) });
+  }
+  function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (!R.toolOwn && !job.sample) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
+
+  // Keyboard up: the tray takes the room that's left and the picture shrinks above it.
+  const typing = (on) => page.classList.toggle('typing', on), vv = window.visualViewport, fit = () => { page.style.setProperty('--h', (vv ? vv.height : innerHeight) + 'px'); if (vv) window.scrollTo(0, 0); };
+  if (vv) vv.addEventListener('resize', fit); window.addEventListener('resize', fit); fit();
+
+  // Facts the photos carry themselves: how long the job took, if both times are known.
+  let facts = [];
+  (async () => { const s = job.spots.find((x) => x.on && x.before && x.after); if (!s) return; const [b, a] = await Promise.all([photoMeta(s.before), photoMeta(s.after)]).catch(() => []); if (!b || !a) return; const l = later(b.taken, a.taken); facts = [l, sameDay(b.taken, a.taken) && !l ? 'Same day' : ''].filter(Boolean); if (facts.length && tab === 'words' && !gone) draw(); })();
+
+  const ok = await P.load(job); if (gone) return null; setMarks(); draw(); warn(); reelBox.classList.add('paused');
+  if (!ok) { reelBox.hidden = true; noteSay('This job has no finished pair yet. It needs a before and an after of the same spot.', 'Shoot the after', () => go(`/shoot/${job.id}/after`)); } else { P.t = 0; P.draw(); setTimeout(() => { if (!gone && !document.querySelector('.sheet-wrap')) P.play(); }, 220); }
+  void tape; void newSpot;
+  return () => { gone = true; filling++; document.body.classList.remove('fixed'); if (vv) vv.removeEventListener('resize', fit); window.removeEventListener('resize', fit); if (saveT) { clearTimeout(saveT); saveJob(job); } E.out.remove(); };
+}

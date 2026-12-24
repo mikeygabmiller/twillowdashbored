@@ -1,6 +1,6 @@
 Third-party code used by 50/50 (public/studio)
 
-1. lib/mp4-muxer.mjs: mp4-muxer 5.2.2, https://github.com/Vanilagy/mp4-muxer
+1. lib/mp4-muxer.js: mp4-muxer 5.2.2, https://github.com/Vanilagy/mp4-muxer
 
 MIT License
 
