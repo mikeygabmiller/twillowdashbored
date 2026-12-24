@@ -65,7 +65,7 @@ async function done(pairs, s, job, bad = []) {
   }
   // photos that won't line up still make a good reel, just not a washed one
   if (!job && j.spots.every((x) => !x.fit.ok)) j.reel.tool = 'snap';
-  j.thumb = null; await saveJob(j); s.close(); if (bad.length) toast(`${bad.length} ${bad.length === 1 ? "photo didn't" : "photos didn't"} open and got left out.`);
-  await wait(30); if (location.hash === '#/job/' + j.id) route(); else go('/job/' + j.id);
+  j.thumb = null; await saveJob(j); await s.close(); if (bad.length) toast(`${bad.length} ${bad.length === 1 ? "photo didn't" : "photos didn't"} open and got left out.`);
+  if (location.hash === '#/job/' + j.id) route(); else go('/job/' + j.id);
 }
 export { addPhoto, TOOLS };

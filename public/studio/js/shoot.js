@@ -7,7 +7,7 @@ import { keepShot, photoMeta, picture, ask, readFile, lineUp, CantOpen } from '.
 import { grayOf } from './align.js';
 import { go } from './app.js';
 import { later, kindOf } from './words.js';
-import { apply3, clamp, makeCanvas, wait } from './util.js';
+import { apply3, makeCanvas, wait } from './util.js';
 
 // The same four spots his playbook says to shoot on every job.
 export const SPOTS = [['Driver footwell', 'footwell'], ['Back seat', 'seat'], ['Cargo area', 'cargo'], ['Outside front corner', 'paint'], ['Dash', 'dash'], ['Wheel', 'wheels'], ['Headlight', 'headlight'], ['Floor mat', 'mat']];
@@ -46,9 +46,9 @@ export default async function shoot(page, id, round) {
   }
 
   /* ---- the before, see-through ---- */
-  let gpic = null, key = '', good = 0, asking = false, aimT = 0;
+  let gpic = null, key = '', good = 0, asking = false, aimT = 0, way = null;
   async function setGhost() {
-    if (!cur) return; const me = cur; gpic = await picture(me.before); if (gone || me !== cur) return; drawGhost(); ghost.hidden = false; good = 0; key = me.id; label = ''; tell(cur.name || 'Match the photo');
+    if (!cur) return; const me = cur; gpic = await picture(me.before); if (gone || me !== cur) return; drawGhost(); ghost.hidden = false; good = 0; way = null; key = me.id; label = ''; tell(cur.name || 'Match the photo');
     const g = grayOf(coverCut(gpic), 320); await ask('keep', { key: me.id, gray: g }).catch(() => {});
   }
   // The part of the before that has the camera's shape. Shot with this camera, it's all of it.
@@ -63,8 +63,8 @@ export default async function shoot(page, id, round) {
     aimT = setTimeout(aim, 140);
   }
   function judge(r) {
-    if (!r || !r.ok) { good = 0; tell(cur.name || 'Match the photo'); lens.classList.remove('match'); return; }
-    const m = guide(r.H); tell(m.say, m.ok ? 'green' : 'blue'); lens.classList.toggle('match', m.ok); if (m.ok) { if (!good) buzz(15); good++; } else good = 0;
+    if (!r || !r.ok) { good = 0; way = null; tell(cur.name || 'Match the photo'); lens.classList.remove('match'); return; }
+    const m = way = guide(r.H, way); tell(m.say, m.ok ? 'green' : 'blue'); lens.classList.toggle('match', m.ok); if (m.ok) { if (!good) buzz(15); good++; } else good = 0;
     if (good >= 3 && pref('auto', true)) take(true);
   }
 
@@ -122,16 +122,19 @@ export default async function shoot(page, id, round) {
 }
 
 // What to do with the phone, from where the before's picture lands in the live one.
-export function guide(H) {
-  const at = (x, y) => apply3(H, x, y), c = at(0.5, 0.5), l = at(0.3, 0.5), r = at(0.7, 0.5), u = at(0.5, 0.3), d = at(0.5, 0.7), dx = c[0] - 0.5, dy = c[1] - 0.5;
-  const size = (Math.hypot(r[0] - l[0], r[1] - l[1]) + Math.hypot(d[0] - u[0], d[1] - u[1])) / 0.8, twist = Math.atan2(r[1] - l[1], r[0] - l[0]);
-  const off = Math.hypot(dx, dy), ok = off < 0.036 && Math.abs(size - 1) < 0.055 && Math.abs(twist) < 0.05, bit = (v, big) => (Math.abs(v) < big ? 'A bit ' : ''), cap = (s) => s[0].toUpperCase() + s.slice(1);
-  if (ok) return { ok, say: 'Hold still' };
-  if (Math.abs(size - 1) > 0.09 && Math.abs(size - 1) > off * 0.9) return { ok, say: cap(bit(size - 1, 0.2) + (size < 1 ? 'closer' : 'farther back')) };
-  if (off > 0.036) return { ok, say: cap(bit(off, 0.12) + (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up')) };
-  if (Math.abs(twist) > 0.05) return { ok, say: twist > 0 ? 'Turn it clockwise' : 'Turn it the other way' };
-  return { ok, say: cap('a bit ' + (size < 1 ? 'closer' : 'farther back')) };
+// It says one thing at a time and sticks with it until that's done or something else is
+// clearly worse: flipping between "left" and "up" five times a second helps nobody.
+export function guide(H, last) {
+  const at = (x, y) => apply3(H, x, y), c = at(0.5, 0.5), l = at(0.3, 0.5), r = at(0.7, 0.5), u = at(0.5, 0.3), d = at(0.5, 0.7);
+  const m = { x: c[0] - 0.5, y: c[1] - 0.5, size: (Math.hypot(r[0] - l[0], r[1] - l[1]) + Math.hypot(d[0] - u[0], d[1] - u[1])) / 0.8 - 1, twist: Math.atan2(r[1] - l[1], r[0] - l[0]) };
+  if (last && last.m) for (const k in m) m[k] = last.m[k] + (m[k] - last.m[k]) * 0.6;
+  // Each miss as a share of what's allowed. The line-up takes care of anything under 1.
+  const by = { x: Math.abs(m.x) / 0.045, y: Math.abs(m.y) / 0.045, size: Math.abs(m.size) / 0.07, twist: Math.abs(m.twist) / 0.06 }, slack = last && last.ok ? 1.35 : 1;
+  if (Math.max(...Object.values(by)) < slack) return { ok: true, m, key: '', say: 'Hold still' };
+  let key = 'x'; for (const k in by) if (by[k] * (last && last.key === k ? 1.5 : 1) > by[key] * (last && last.key === key ? 1.5 : 1)) key = k;
+  const far = by[key] > 3, v = m[key];
+  const say = key === 'x' ? (far ? 'Move ' : 'A bit ') + (v > 0 ? 'right' : 'left') : key === 'y' ? (far ? 'Aim ' : 'A bit ') + (v > 0 ? 'lower' : 'higher') : key === 'size' ? (v < 0 ? (far ? 'Move closer' : 'A bit closer') : far ? 'Back up' : 'Back up a bit') : v > 0 ? 'Turn it clockwise' : 'Turn it the other way';
+  return { ok: false, m, key, say };
 }
 // How sharp a frame is: the more fine edges, the better.
 function crisp(c) { const w = 200, hh = Math.round(200 * c.height / c.width), m = makeCanvas(w, hh), g = m.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, w, hh); const d = g.getImageData(0, 0, w, hh).data; let s = 0; for (let y = 1; y < hh - 1; y += 2) for (let x = 1; x < w - 1; x++) { const i = (y * w + x) * 4 + 1, v = 4 * d[i] - d[i - 4] - d[i + 4] - d[i - w * 4] - d[i + w * 4]; s += v * v; } return s; }
-void clamp;

@@ -114,7 +114,7 @@ export default async function studio(page, id) {
       list.length > 1 ? [h('button', { type: 'button', class: 'ib', 'aria-label': 'Earlier', disabled: i === 0, onclick: () => mv(-1) }, icon('up')), h('button', { type: 'button', class: 'ib', 'aria-label': 'Later', disabled: i === list.length - 1, onclick: () => mv(1) }, icon('down'))] : null,
       iconBtn('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }), list.length > 1 ? iconBtn('trash', 'Remove this spot', () => { const k = job.spots.indexOf(s); job.spots.splice(k, 1); reload(); toast('Removed', { act: 'Undo', onact: () => { job.spots.splice(k, 0, s); reload(); } }); }) : null);
   }
-  const which = (title, on, f) => { const s = sheet({ title, body: h('div', { class: 'items' }, on.map((x, i) => h('button', { type: 'button', class: 'item', onclick: () => { s.close(); setTimeout(() => f(x), 60); } }, x.name || `Spot ${i + 1}`))) }); };
+  const which = (title, on, f) => { const s = sheet({ title, body: h('div', { class: 'items' }, on.map((x, i) => h('button', { type: 'button', class: 'item', onclick: async () => { await s.close(); f(x); } }, x.name || `Spot ${i + 1}`))) }); };
 
   // The tool pictures fill in one at a time between frames, so nothing stutters.
   let filling = 0;
@@ -145,7 +145,7 @@ export default async function studio(page, id) {
 
   // Facts the photos carry themselves: how long the job took, if both times are known.
   let facts = [];
-  (async () => { const s = job.spots.find((x) => x.on && x.before && x.after); if (!s) return; const [b, a] = await Promise.all([photoMeta(s.before), photoMeta(s.after)]).catch(() => []); if (!b || !a) return; const l = later(b.taken, a.taken); facts = [l, sameDay(b.taken, a.taken) && !l ? 'Same day' : ''].filter(Boolean); if (facts.length && tab === 'words' && !gone) draw(); })();
+  (async () => { const s = job.spots.find((x) => x.on && x.before && x.after); if (!s) return; const [b, a] = await Promise.all([photoMeta(s.before), photoMeta(s.after)]).catch(() => []); if (!b || !a) return; const l = later(b.taken, a.taken); facts = [l, sameDay(b.taken, a.taken) ? 'Same car, same day' : ''].filter(Boolean); if (facts.length && tab === 'words' && !gone) draw(); })();
 
   const ok = await P.load(job); if (gone) return null; setMarks(); draw(); warn(); reelBox.classList.add('paused');
   if (!ok) { reelBox.hidden = true; noteSay('This job has no finished pair yet. It needs a before and an after of the same spot.', 'Shoot the after', () => go(`/shoot/${job.id}/after`)); } else { P.t = 0; P.draw(); setTimeout(() => { if (!gone && !document.querySelector('.sheet-wrap')) P.play(); }, 220); }

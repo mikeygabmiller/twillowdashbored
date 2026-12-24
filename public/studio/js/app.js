@@ -13,7 +13,7 @@ export function getPlayer() {
 }
 export const go = (to, replace) => { if (replace) location.replace('#' + to); else location.hash = to; };
 
-const VIEWS = { '': () => import('./home.js'), job: () => import('./studio.js'), shoot: () => import('./shoot.js'), show: () => import('./show.js') };
+const VIEWS = { '': () => import('./home.js'), job: () => import('./studio.js'), shoot: () => import('./shoot.js'), show: () => import('./show.js'), shared: () => import('./shared.js') };
 let leave = null, turn = 0;
 export async function route() {
   const me = ++turn, [name = '', id, more] = location.hash.replace(/^#\/?/, '').split('/');
@@ -35,6 +35,18 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sha
 fonts().then(() => document.documentElement.classList.add('inked'));
 route();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+// The phone keeps its own copy of the app, so it opens in a driveway with no signal. A new
+// version waits its turn: it swaps in as the app opens, or on the jobs screen while the
+// phone is in his pocket, never under something he's in the middle of.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let had = !!navigator.serviceWorker.controller, fresh = true; setTimeout(() => { fresh = false; }, 2500);
+  const idle = () => (fresh || document.hidden) && /^(#\/?)?$/.test(location.hash) && !anySheet();
+  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then((reg) => {
+    const swap = () => { if (reg.waiting && navigator.serviceWorker.controller && idle()) reg.waiting.postMessage('swap'); };
+    swap(); reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') swap(); }); });
+    document.addEventListener('visibilitychange', () => { swap(); if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
+}
 export const install = { ev: null };
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); install.ev = e; document.dispatchEvent(new Event('can-install')); });

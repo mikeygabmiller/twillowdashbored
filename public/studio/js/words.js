@@ -10,7 +10,7 @@ export const KINDS = [
     tip: 'If yours looks like the first one: pull it out, shake it off outside, then car wash soap and a stiff brush along the grooves. Dry both sides before it goes back in, or it traps water against the carpet.', ask: "What's the strangest thing you've found under a floor mat?" },
   { id: 'cargo', name: 'Cargo area', it: 'cargo area', tool: 'spray', hooks: ['Same cargo area.', 'The back gets the worst of it', 'When I opened the hatch'],
     tip: 'Cargo areas take a beating: groceries, sports gear, dogs, wet boots. If you have a rubber mat back there, scrub along the grooves. Scrubbing across them skips right over the dirt at the bottom.', ask: "What's in the back of yours right now?" },
-  { id: 'seat', name: 'Seats', it: 'back seat', tool: 'extract', hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
+  { id: 'seat', name: 'Seats', it: 'back seat', tool: 'steam', hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
     tip: 'Doing yours at home? Take everything loose out first, then vacuum before any cleaner touches it. Wet crumbs turn into paste in the seams.', ask: 'What did you find the last time you looked under the seats?' },
   { id: 'footwell', name: 'Footwell', it: 'footwell', tool: 'extract', hooks: ['Same footwell.', 'Where your feet live', "No judgment, I've seen it all"],
     tip: 'Slide the seat all the way forward and vacuum, then all the way back and vacuum again. A lot of what is under there hides in the seat tracks.', ask: 'When did you last slide yours all the way back?' },
@@ -32,7 +32,7 @@ export const KINDS = [
 export const kindOf = (id) => KINDS.find((k) => k.id === id) || null;
 export const EVERY_HOOK = ['Same car.', "No judgment, I've seen it all", 'This is one car'];
 export const hooksFor = (kind) => { const k = kindOf(kind); return [...new Set([...(k ? k.hooks : []), ...EVERY_HOOK])].slice(0, 6); };
-export const NOTES = ['Same car, same day', 'Yours next?', 'Which half is yours?', 'I come to you'];
+export const NOTES = ['Yours next?', 'Which half is yours?', 'I come to you'];
 
 // True or not at all: only said when both photos carry a time and it's the same day.
 export function later(b, a) {
@@ -53,12 +53,13 @@ export function captions(job, { ask = false } = {}) {
   const top = `Same ${it}, before and after.${job.town ? ` This one was in ${job.town}.` : ''}`;
   const tip = k && k.tip && !(n > 1) ? k.tip : '', q = k ? k.ask : 'Which side looks more like yours?';
   const outside = k && /paint|wheels|headlight|glass|whole/.test(k.id);
-  const tags = ['#snohomishcounty', '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
+  const county = /Duvall|Woodinville/.test(job.town || '') ? '#kingcountywa' : '#snohomishcounty'; // the two of his towns that sit in King County
+  const tags = [county, '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
   const join = (...a) => a.filter(Boolean).join('\n\n');
   return {
     Instagram: join(top, tip, ask ? 'Want yours done? Exact price in 60 seconds, link in bio.' : q, tags.join(' ')),
     Facebook: join(top, tip, ask ? `Want yours done? Exact price in 60 seconds: ${LINK}` : q),
-    Google: join(top, tip, `I come to you anywhere around Snohomish County${job.town && job.town !== 'Snohomish' ? `, ${job.town} included` : ''}.`),
+    Google: join(top, tip, job.town ? `I come to your driveway in ${job.town}.` : 'I come to you, in Snohomish and the towns around it.'),
   };
 }
 

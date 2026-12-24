@@ -28,11 +28,11 @@ export async function saveSheet(job) {
     const t0 = performance.now(); let said = 0;
     line.textContent = 'Drawing every frame';
     const out = await saveVideo(E, track, { fps: 30, signal: sig, onprogress: (v) => { prog(v); const n = performance.now(); if (v > 0.04 && n - said > 900) { said = n; const left = (n - t0) / 1000 * (1 - v) / v; line.textContent = v > 0.985 ? 'Finishing up' : `Keep this open, ${secs(left)} left`; } } });
-    const cover = await toJpeg(coverOf(E)); buzz([18, 60, 18]); s.locked = false; keepFile(job.id, out.blob, { ext: out.ext, at: Date.now() }); job.made = Date.now(); saveJob(job, false).catch(() => {});
+    const cover = await toJpeg(coverOf(E)); buzz([18, 60, 18]); s.unlock(); keepFile(job.id, out.blob, { ext: out.ext, at: Date.now() }); job.made = Date.now(); saveJob(job, false).catch(() => {});
     finished(s, job, out, cover, E);
   } catch (e) {
-    if (e instanceof Stopped || sig.stop) return; console.error(e); s.locked = false; s.title("The video didn't finish");
-    s.body.replaceChildren(h('div', { class: 'save' }, h('p', null, 'Your job is safe. Close other apps and tabs to free up memory, then try again.'), btn('Try again', () => { s.close(); setTimeout(() => saveSheet(job), 260); }, { kind: 'red', cls: 'wide' })));
+    if (e instanceof Stopped || sig.stop) return; console.error(e); s.unlock(); s.title("The video didn't finish");
+    s.body.replaceChildren(h('div', { class: 'save' }, h('p', null, 'Your job is safe. Close other apps and tabs to free up memory, then try again.'), btn('Try again', async () => { await s.close(); saveSheet(job); }, { kind: 'red', cls: 'wide' })));
   } finally { if (lock) lock.release().catch(() => {}); if (E && !E.held) E.dispose(); }
 }
 // The frame that sells it: half done.
@@ -48,7 +48,7 @@ export function keepOnPhone(blob, job, e, tail = '') { const u = URL.createObjec
 function finished(s, job, out, cover, E) {
   E.held = true; const u = URL.createObjectURL(out.blob), v = h('video', { src: u, loop: true, playsinline: true, autoplay: true, poster: URL.createObjectURL(cover), controls: true, 'aria-label': 'Your finished video' });
   s.title('Your video is ready'); const caps = captions(job), where = Object.keys(caps); let cur = 'Instagram', ask = false;
-  const box = h('textarea', { rows: '7', 'aria-label': 'Caption' }), seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Caption for' }, where.map((k) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === cur), onclick: (e) => { cur = k; [...seg.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); fill(); } }, k)));
+  const box = h('textarea', { rows: '7', 'aria-label': 'Caption' }), seg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'Caption for' }, where.map((k) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === cur), onclick: (e) => { cur = k; [...seg.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); fill(); } }, k)));
   const fill = () => { box.value = captions(job, { ask })[cur]; };
   const copy = async (quiet) => { try { await navigator.clipboard.writeText(box.value); if (!quiet) toast('Caption copied'); return true; } catch (e) { box.select(); if (!quiet) toast('Press and hold the caption to copy it'); return false; } };
   const invite = h('button', { type: 'button', class: 'flip', role: 'switch', 'aria-checked': 'false', onclick: () => { ask = !ask; invite.setAttribute('aria-checked', String(ask)); fill(); } }, h('span', null, 'Ask for the booking', h('small', null, 'About one post in four. The rest do better just being useful.')), h('i', { 'aria-hidden': 'true' })); fill();

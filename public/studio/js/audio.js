@@ -101,10 +101,12 @@ const VOICES = {
     K.tone('square', (u) => hz(u) * 3.01, T0, D, { gain: (u) => env(u) * 0.028, filt: [['bandpass', 900, 0.8]] });
     K.hiss(K.p, T0, D, { gain: (u) => env(u) * 0.22, filt: [['bandpass', (u) => 1100 + 500 * m(u - 0.25).v, 0.8]], pan: (u) => m(u - 0.25).x * 0.4 });
   },
-  steam(K, s) {
-    const D = s.r1 - s.r0 + 1.0, pan = (u) => lerp(-0.6, 0.6, clamp(u / D));
-    K.hiss(K.w, s.r0 - 0.15, D, { gain: (u) => 0.23 * smooth(u / 0.25) * (1 - smooth((u - D * 0.55) / (D * 0.45))), filt: [['highpass', (u) => 2400 + 700 * Math.sin(u * 3)], ['lowpass', 9500]], pan });
-    K.hiss(K.p, s.r0 - 0.15, D, { gain: (u) => 0.30 * smooth(u / 0.3) * (1 - smooth((u - D * 0.5) / (D * 0.5))), filt: [['bandpass', 1300, 0.5]], pan });
+  steam(K, s, m) {
+    const D = s.r1 - s.r0, T = D + 0.28, up = (u) => outCubic(u / 0.09) * (1 - smooth((u - D) / 0.26)), pan = (u) => m(u).x * 0.5, spit = (u) => 0.86 + 0.14 * Math.sin(u * 47 + 5 * Math.sin(u * 13));
+    K.hiss(K.w, s.r0 - 0.04, 0.05, { gain: (u) => 0.42 * Math.exp(-u * 85), filt: [['bandpass', 1900, 1]] });
+    K.hiss(K.w, s.r0, T, { gain: (u) => up(u) * spit(u) * (0.19 + 0.08 * m(u).v), filt: [['highpass', (u) => 2300 + 700 * m(u).y], ['lowpass', 9500]], pan });
+    K.hiss(K.p, s.r0, T, { gain: (u) => up(u) * (0.28 + 0.18 * m(u).v), filt: [['bandpass', (u) => 1250 + 550 * m(u).v, 0.55]], pan });
+    K.hiss(K.b, s.r0, T, { gain: (u) => up(u) * 0.13, filt: [['lowpass', 170]] });
   },
   tape(K, s) {
     const tp = s.pl.tape, r0 = s.r0;

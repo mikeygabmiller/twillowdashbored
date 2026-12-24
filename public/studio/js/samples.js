@@ -5,8 +5,8 @@ import { DEFAULT_REEL } from './engine.js';
 
 const LIST = [
   { id: 's-rav4', title: 'RAV4 cargo mat', kind: 'cargo', spots: [['rav4', 'Cargo area']], reel: { tool: 'spray', hook: 'Same RAV4.', seed: 7 } },
-  { id: 's-mdx', title: 'MDX, inside', kind: 'whole', spots: [['seat', 'Back seat'], ['cargo', 'Cargo area']], reel: { tool: 'extract', hook: "No judgment, I've seen it all", seed: 21 } },
-  { id: 's-wheel', title: 'Steering wheel', kind: 'steering', spots: [['wheel', 'Steering wheel']], reel: { tool: 'steam', hook: "Yes, that's mold.", seed: 4 } },
+  { id: 's-mdx', title: 'MDX, inside', kind: 'whole', spots: [['seat', 'Back seat'], ['cargo', 'Cargo area']], reel: { tool: 'steam', hook: "No judgment, I've seen it all", seed: 21 } },
+  { id: 's-wheel', title: 'Steering wheel', kind: 'steering', spots: [['wheel', 'Steering wheel']], reel: { tool: 'peel', hook: "Yes, that's mold.", seed: 4 } },
   { id: 's-mat', title: 'Kid row floor mat', kind: 'mat', spots: [['mat', 'Floor mat']], reel: { tool: 'tape', hook: 'Found: one chicken.', seed: 12 } },
 ];
 export async function seed() {

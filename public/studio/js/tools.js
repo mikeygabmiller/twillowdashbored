@@ -14,7 +14,7 @@ export const TOOLS = [
   { id: 'tape', name: 'Pull the tape', short: 'Tape', best: ['any'], hand: false },
   { id: 'peel', name: 'Peel it off', short: 'Peel', best: ['any'], hand: false },
   { id: 'polish', name: 'Polisher', short: 'Polish', best: ['headlight', 'exterior'], hand: true },
-  { id: 'steam', name: 'Steam', short: 'Steam', best: ['seat', 'dash'], hand: false },
+  { id: 'steam', name: 'Steam', short: 'Steam', best: ['seat', 'dash'], hand: true },
   { id: 'slide', name: 'Slide', short: 'Slide', best: ['any'], hand: false },
   { id: 'snap', name: 'Quick cuts', short: 'Cuts', best: ['any'], hand: false },
 ];
@@ -159,7 +159,10 @@ function pulls(S, { n, per, gap, over, seed, reach }) {
 }
 
 // How wide each tool cleans when he's holding it.
-export const REACH = { spray: 0.105, foam: 0.13, squeegee: 0.15, extract: 0.125, polish: 0.12 };
+export const REACH = { spray: 0.105, foam: 0.13, squeegee: 0.15, extract: 0.125, polish: 0.12, steam: 0.115 };
+// Pads and steam don't have a hard edge. [how much of the width feathers, how slowly]
+export const SOFT = { polish: [0.34, 1.5], steam: [0.30, 1.2] };
+export const soften = (map, id) => { if (SOFT[id]) [map.edge, map.climb] = SOFT[id]; return map; };
 
 // A path he drew with his finger, squeezed or stretched to fit the reel. Pauses go,
 // speed changes stay. Between strokes the tool lifts and takes a moment to get there.
@@ -194,7 +197,7 @@ export function plan(id, ctx) {
       return { t: p.t, x: p.x, y: p.y, on: p.on, lift: p.lift || 0, ang };
     });
     out.brush = { kind: 'disc', r: rad, hw: rad };
-    if (id === 'polish') { map.edge = 0.34; map.climb = 1.5; }
+    soften(map, id);
     out.dur = target; out.hand = true;
     out.pre = id === 'foam' ? 1.5 : id === 'squeegee' || id === 'extract' ? 0.55 : 0;
   } else if (id === 'spray') {
@@ -222,11 +225,13 @@ export function plan(id, ctx) {
     const r = p.cell * 0.5 * 1.36;
     out.dur = p.dur;
     out.path = track(p.dur, (t) => { const q = p.at(t), a = t * 7.5; return { x: q.x + Math.cos(a) * r * 0.13, y: q.y + Math.sin(a) * r * 0.13, ang: 0 }; });
-    out.brush = { kind: 'disc', r }; map.edge = 0.34; map.climb = 1.5;            // a foam pad has no edge to speak of
+    out.brush = { kind: 'disc', r }; soften(map, id);
   } else if (id === 'steam') {
-    out.dur = 2.9 * k;
-    out.path = track(out.dur, (t) => ({ x: lerp(S.x0 - 0.12, S.x1 + 0.30, lerp(t / out.dur, inOutSine(t / out.dur), 0.35)), y: (S.y0 + S.y1) / 2, ang: Math.PI / 2 - 0.22 }));
-    out.brush = { kind: 'bar', hw: H * 0.75 };
+    const p = wide
+      ? passes(S, { n: Math.max(4, Math.round(W / (vw * 0.44))), along: 'y', per: 0.78 * k, over: 0.02, seed, tilt: 0, wob: 1.6 })
+      : passes(S, { n: 4, along: 'x', per: 0.92 * k, over: 0.02, seed, tilt: 0, wob: 1.6 });
+    const r = p.cell * 0.5 * 1.42;
+    out.dur = p.dur; out.path = track(p.dur, p.at); out.brush = { kind: 'disc', r, hw: r }; soften(map, id);
   } else if (id === 'tape') {
     // Right side first, stop on the 50/50, then the tape comes off and the rest follows.
     const cx = ctx.cx, t1 = 0.62 * k, hold = 1.25 * k, off = 0.85 * k, t2 = t1 + hold + off;

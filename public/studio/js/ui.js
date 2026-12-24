@@ -56,7 +56,8 @@ export function sheet({ title, body, cls = '', onclose, locked = false }) {
   const box = h('div', { class: 'sheet ' + cls, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'st' + open.length, tabindex: '-1' }, title ? head : null, h('div', { class: 'sheet-body' }, body));
   const wrap = h('div', { class: 'sheet-wrap', onclick: (e) => { if (e.target === wrap && !s.locked) s.close(); } }, box);
   const s = {
-    el: box, body: box.querySelector('.sheet-body'), locked, title: (t) => { box.querySelector('h2').textContent = t; },
+    // A locked one (it's busy) has no X; unlocking puts it there.
+    el: box, body: box.querySelector('.sheet-body'), locked, unlock() { s.locked = false; if (!head.querySelector('.ib')) head.append(iconBtn('close', 'Close', () => s.close())); }, title: (t) => { box.querySelector('h2').textContent = t; },
     // Resolves once the browser has really stepped back, so going somewhere new right
     // after a sheet closes can't be undone by that step.
     close(fromBack) {

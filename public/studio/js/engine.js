@@ -4,7 +4,7 @@
 import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas } from './util.js';
 import { compile, setU, texture, makeNoise } from './gl.js';
 import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
-import { plan, poseAt, newMap, sweepDisc, finishMap, REACH, NEVER } from './tools.js';
+import { plan, poseAt, newMap, sweepDisc, finishMap, soften, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
 import { where, matchLight } from './align.js';
 
@@ -209,6 +209,11 @@ export class Engine {
       u.uTool2 = [tg[0], tg[1], pl.brush.hw, on * smooth(inv(-0.05, 0.05, now)) * (1 - smooth(inv(pl.dur - 0.03, pl.dur + 0.04, now)))];
     }
     if (R.tool === 'extract') { const h = this.headAt(pl, pose, now, cam); u.uTool[2] = pose.ang; u.uHead = [h.hw, h.off, h.flow, h.on ? 1 : 0]; }
+    if (R.tool === 'steam') {
+      const was = (d) => { const q = poseAt(pl.path, clamp(now - d, 0, pl.dur)), v = now - d; return [q, (q.on ? 1 : 0) * smooth(inv(-0.02, 0.14, v)) * (1 - smooth(inv(pl.dur - 0.02, pl.dur + 0.14, v)))]; };
+      const [, w0] = was(0), [q1, w1] = was(0.20), [q2, w2] = was(0.48);
+      u.uHead = [q1.x, q1.y, q2.x, q2.y]; u.uTool2 = [pl.brush.r, w1, w2, w0];
+    }
     if (R.tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
     if (R.tool === 'slide') u.uNow = 0;
     gl.useProgram(pr.p); setU(gl, pr, u); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -228,7 +233,7 @@ export class Engine {
   hand(i = 0) {
     const gl = this.gl, rt = this.pairs[i], id = this.reel.tool, S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
     const w = S.x1 - S.x0, h = S.y1 - S.y0, fixed = { x: (S.x0 + S.x1) / 2, y: (S.y0 + S.y1) / 2, w, h, z: 1 }, r = REACH[id] * Math.min(1, h), map = newMap(rt.asp);
-    if (id === 'polish') { map.edge = 0.34; map.climb = 1.5; }
+    soften(map, id);
     const pre = id === 'foam' ? 1.45 : id === 'squeegee' || id === 'extract' ? 0.5 : 0.1, home = { t: -9, x: S.x1 - w * 0.1, y: S.y1 + h * 0.6, ang: 0, on: 0, lift: 1 };
     if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: map.data, times: true, w: map.w, h: map.h });
     const pl = { id, hand: true, pre, dur: 1e6, path: [home], brush: { kind: 'disc', r, hw: r }, map, wide: false, follow: () => [fixed.x, fixed.y] };
@@ -282,11 +287,11 @@ export class Engine {
   }
 
   // Where the lance sits for a given contact point: pivots from a hand low on the right.
-  wandAt(C, t, dur) {
-    const { W, H } = this, Q = [W * 0.94 + (C[0] - W / 2) * 0.42, H * 1.22 + (C[1] - H / 2) * 0.10];
+  wandAt(C, t, dur, reach = 0.215, Q = [this.W * 0.94 + (C[0] - this.W / 2) * 0.42, this.H * 1.22 + (C[1] - this.H / 2) * 0.10]) {
+    const { H } = this;
     const dx = Q[0] - C[0], dy = Q[1] - C[1], L = Math.hypot(dx, dy), d = [dx / L, dy / L];
     const come = outCubic((t + 0.42) / 0.40), leave = inCubic((t - dur - 0.02) / 0.34);
-    const back = (1 - come + leave) * H * 0.75, gap = H * 0.215 + back;
+    const back = (1 - come + leave) * H * 0.75, gap = H * reach + back;
     return { tip: [C[0] + d[0] * gap, C[1] + d[1] * gap], ang: Math.atan2(dy, dx), d, vis: come > 0 && leave < 1 };
   }
 
@@ -394,6 +399,30 @@ export class Engine {
       ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 26 * k; ctx.shadowOffsetY = 16 * k; ctx.rotate(now * 38); ctx.drawImage(im.pad, -im.pad.width / 2, -im.pad.height / 2); ctx.restore();
       ctx.rotate(-0.16 + (C[0] / this.W - 0.5) * -0.5);
       ctx.shadowColor = 'rgba(6,12,20,.50)'; ctx.shadowBlur = 30 * k; ctx.shadowOffsetY = 20 * k; ctx.drawImage(im.body, -im.ox, -im.oy); ctx.restore();
+    };
+  }
+
+  // Short gun, held close, coming in from the right. The cloud itself is in the shader;
+  // these are the wisps that break off and climb.
+  fx_steam(st) {
+    const { k, W, H } = this, { pl, px, P, now, pose } = st, hw = pl.brush.r * P, C = px(pose.x, pose.y);
+    const w = this.wandAt(C, now, pl.dur, 0.082, [W * 1.10 + (C[0] - W / 2) * 0.55, H * 1.02 + (C[1] - H / 2) * 0.62]), tg = [w.d[1], -w.d[0]], live = (b) => b > -0.02 && b < pl.dur, white = [0.96, 0.975, 0.985];
+    w.tip[0] += Math.sin(now * 83) * 1.1 * k * st.on;
+    if (st.on) this.jetFan(w.tip, [C[0] + tg[0] * hw * 0.55, C[1] + tg[1] * hw * 0.55], [C[0] - tg[0] * hw * 0.55, C[1] - tg[1] * hw * 0.55], now, 1, 1);
+    this.each(now, 30, 1.5, 71, (b, age, r) => {
+      if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return; const c = px(p.x, p.y), u = age / (0.75 + r() * 0.75); if (u >= 1) return;
+      const x = c[0] + (r() * 2 - 1) * hw * 0.8 + ((r() - 0.5) * 150 * age + Math.sin(age * 3 + r() * 6) * 14) * k, y = c[1] + (r() - 0.6) * hw * 0.7 - (130 + r() * 190) * k * age, s = (54 + r() * 70 + 230 * u) * k;
+      this.bit(x, y, s, s, r() * 6 + age * 0.5, 0.21 * smooth(age / 0.12) * Math.pow(1 - u, 1.5), 0, r(), white);
+    });
+    this.each(now, 44, 0.4, 73, (b, age, r) => {                                       // loosened grit and spatter
+      if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return; const c = px(p.x, p.y), u = age / (0.2 + r() * 0.2); if (u >= 1) return;
+      const th = r() * 6.283, sp = (180 + r() * 520) * k, wet = r() < 0.6, s = (1.4 + r() * r() * 4) * k, d = hw * 0.3 + sp * age;
+      this.bit(c[0] + Math.cos(th) * d, c[1] + Math.sin(th) * d + 700 * k * age * age, s, s, r() * 6, 0.75 * (1 - u), wet ? 1 : 3, r(), wet ? white : st.rt.dirt.map((v) => v * 0.7));
+    });
+    st.over = () => {
+      if (!w.vis) return; const { ctx } = this, g = art.drawSteamGun(k), ex = w.tip[0] + Math.cos(w.ang) * g.len, ey = w.tip[1] + Math.sin(w.ang) * g.len;
+      art.drawHose(ctx, k * 0.56, ex, ey, w.ang, W * 1.06 + (C[0] - W / 2) * 0.15, H * 1.28);
+      ctx.save(); ctx.translate(w.tip[0], w.tip[1]); ctx.rotate(w.ang); ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 28 * k; ctx.shadowOffsetX = 12 * k; ctx.shadowOffsetY = 28 * k; ctx.drawImage(g, -g.ox, -g.oy); ctx.restore();
     };
   }
 

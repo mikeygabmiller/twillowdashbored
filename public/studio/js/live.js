@@ -17,6 +17,8 @@ export class LiveSound {
     this.idle = 0;
     if (tool === 'spray' || tool === 'foam') {
       hiss('p', (v) => 0.55 + 0.35 * v, [['bandpass', (v, y) => 950 + 750 * v + 260 * (y || 0), 0.45]]); hiss('w', (v) => 0.15 + 0.09 * v, [['highpass', 3800], ['lowpass', 11500]]); hiss('b', () => 0.3, [['lowpass', 210]]); tone('sawtooth', () => 57, () => 0.05, [['lowpass', 320]]);
+    } else if (tool === 'steam') {
+      hiss('w', (v) => 0.19 + 0.08 * v, [['highpass', (v, y) => 2300 + 700 * (y || 0)], ['lowpass', 9500]]); hiss('p', (v) => 0.28 + 0.18 * v, [['bandpass', (v) => 1250 + 550 * v, 0.55]]); hiss('b', () => 0.13, [['lowpass', 170]]);
     } else if (tool === 'extract') {
       this.idle = 0.42; tone('sawtooth', (v, y, on) => (on ? 168 : 186), () => 0.1, [['lowpass', 900]]); tone('sawtooth', (v, y, on) => (on ? 338 : 374), () => 0.04, [['lowpass', 1600]]); hiss('p', (v, on) => (on ? 0.28 : 0.42), [['bandpass', (v) => lerp(1000, 760, v), 0.6]]); hiss('w', (v, on) => 0.17 * on * clamp(v * 2), [['bandpass', 1700, 1.8]]);
     } else if (tool === 'squeegee') {

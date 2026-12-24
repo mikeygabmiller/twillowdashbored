@@ -313,28 +313,42 @@ vec3 surf(vec2 p){
   return col;
 }` + TAIL,
 
-  // Steam: hot fog rolls across and what's behind it is clean.
+  /* Steam: a gun held close. The cloud stands on the spot he's working and climbs away
+   * from it, and what it leaves is damp for a second. uTool.xy = where it lands, uHead =
+   * where it was a moment ago and a moment before that, uTool2 = radius and how strong each is. */
   steam: HEAD + WATER + `
-float fog(vec2 s,float t){
-  float a=texture(uNA,s*.75+vec2(-t*.10,t*.13)).r;
-  float b=texture(uNA,s*1.6+vec2(-t*.19,t*.22)+a*.12).r;
-  float c=texture(uNA,s*3.7+vec2(-t*.30,t*.36)+b*.10).r;
-  return a*.52+b*.32+c*.16;
+float puff(vec2 s,float t){
+  float a=texture(uNA,s*1.05+vec2(t*.05,t*.36)).r;
+  float b=texture(uNA,s*2.5+vec2(-t*.09,t*.62)+a*.17).r;
+  float c=texture(uNA,s*6.3+vec2(t*.12,t*1.05)+b*.11).r;
+  return a*.46+b*.35+c*.19;
+}
+// Tight where it lands, wide and thin above.
+float plume(vec2 s,vec2 at,float r){
+  vec2 d=(s-at)/r; float up=-d.y,w=.86+max(up,0.)*.44;
+  return exp(-d.x*d.x/(w*w)*1.35)*(up<0.?exp(-up*up*1.5):exp(-up*.62));
 }
 vec3 surf(vec2 p){
   vec2 s=sq(p);
-  float f=fog(s,uClock);
-  float a=uNow-T(p)-(f-.5)*.55;
-  float m=smoothstep(-.10,.16,a);
+  vec4 n0=texture(uNA,s*2.1);
+  float a=uNow-T(wander(p,s,.8))-(n0.r-.5)*.16;
+  float m=smoothstep(-.03,.26,a);
   vec3 b=B(p), c=A(p);
-  float wet=exp(-max(a,0.)*1.6)*m;
-  c*=1.-.10*wet;
+  b=mix(b,wetDirt(b),smoothstep(-.12,.02,a)*.85);            // dirt goes dark and lets go
+  float damp=exp(-max(a,0.)*1.5)*m;
+  c*=1.-.15*damp;
+  c+=smoothstep(.60,.80,texture(uNA,s*8.5).a)*damp*.17*vec3(.92,.97,1.);   // the shine of fine beads
+  c+=smoothstep(.55,.88,n0.r)*damp*.07;
   vec3 col=mix(b,c,m);
-  float d=smoothstep(-.62,-.02,a)*exp(-max(a-.10,0.)*2.1);
-  float den=smoothstep(.26,.74,f+d*.30)*d;
-  float up=fog(s+vec2(.035,.05),uClock);
-  vec3 fc=mix(vec3(.80,.84,.88),vec3(1.),clamp(.55+(f-up)*3.6,0.,1.));
-  return mix(col,fc,clamp(den*1.12,0.,.97));
+  float r=uTool2.x,k=0.;
+  if(uTool2.w+uTool2.y+uTool2.z>.01){
+    k=max(uTool2.w*plume(s,uTool.xy,r),max(uTool2.y*.84*plume(s,uHead.xy-vec2(0.,r*.30),r*1.12),uTool2.z*.58*plume(s,uHead.zw-vec2(0.,r*.75),r*1.36)));
+    float f=puff(s,uClock),up=puff(s+vec2(.013,.020),uClock);
+    float den=smoothstep(.30,.80,f*.72+k*.52)*smoothstep(.02,.34,k);
+    vec3 fc=mix(vec3(.77,.815,.86),vec3(1.),clamp(.60+(f-up)*5.2,0.,1.));
+    col=mix(col,fc,clamp(den*1.02,0.,.90));
+  }
+  return col;
 }` + TAIL,
 
   // No tool effect: a clean edge that follows the map. Used by the tape and the wipe.

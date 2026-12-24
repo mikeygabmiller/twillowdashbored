@@ -224,6 +224,22 @@ export function drawGrip(k) {
     return c;
   });
 }
+// A steam gun: brass tip, long tapered nozzle, trigger grip.
+export function drawSteamGun(k) {
+  return remember('steamgun|' + k.toFixed(3), () => {
+    const c = makeCanvas(860 * k, 260 * k), g = c.getContext('2d'); g.translate(20 * k, 130 * k); g.scale(k, k);
+    bar(g, 0, 26, 9, 14, BRASS); bar(g, 26, 190, 15, 27, BLACK);
+    g.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 6; i++) g.fillRect(118 + i * 11, -24, 4, 48);
+    bar(g, 190, 206, 33, 33, RED); bar(g, 206, 236, 30, 26, STEEL); bar(g, 236, 300, 38, 50, BLACK); bar(g, 300, 700, 50, 46, BLACK);
+    g.save(); g.beginPath(); g.moveTo(330, -8); g.bezierCurveTo(352, -46, 486, -48, 520, -8); g.bezierCurveTo(488, 18, 352, 16, 330, -8); g.closePath();
+    const t = g.createLinearGradient(0, -46, 0, 18); t.addColorStop(0, '#ff5b64'); t.addColorStop(0.4, '#e31924'); t.addColorStop(1, '#8a0d15'); g.fillStyle = t; g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(420, -28, 66, 5, 0, 0, 7); g.fill(); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.055)'; for (let i = 0; i < 9; i++) g.fillRect(548 + i * 15, -47, 6, 94);
+    bar(g, 700, 738, 54, 40, BLACK); bar(g, 738, 770, 36, 32, BLACK);
+    c.ox = 20 * k; c.oy = 130 * k; c.len = 752 * k;
+    return c;
+  });
+}
 export function drawHose(ctx, k, x0, y0, ang, x1, y1) {
   const r = 50 * k, L = Math.hypot(x1 - x0, y1 - y0) * 0.5;
   const path = () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x0 + Math.cos(ang) * L, y0 + Math.sin(ang) * L, x1 - 60 * k, y1 - L * 1.1, x1, y1); };

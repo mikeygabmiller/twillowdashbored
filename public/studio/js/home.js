@@ -58,7 +58,7 @@ export default async function home(page) {
     return el;
   }
   async function menu(j, el) {
-    const file = await getFile(j.id), item = (ic, t, f) => h('button', { type: 'button', class: 'item', onclick: () => { s.close(); setTimeout(f, 60); } }, icon(ic), t);
+    const file = await getFile(j.id), item = (ic, t, f) => h('button', { type: 'button', class: 'item', onclick: async () => { await s.close(); f(); } }, icon(ic), t);
     const s = sheet({ title: j.title || 'Untitled job', body: h('div', { class: 'items' },
       full(j).length ? [item('film', 'Open the reel', () => go('/job/' + j.id)), item('tilt', 'Show the customer', () => go('/show/' + j.id))] : null,
       file ? item('share', 'Share the last video', async () => { const m = await import('./save.js'); m.shareFile(file.blob, j); }) : null,
