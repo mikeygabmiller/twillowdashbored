@@ -22,7 +22,7 @@ const del = async (s, id) => { await ready; return db ? run(s, 'readwrite', (o) 
 const all = async (s) => { await ready; return db ? run(s, 'readonly', (o) => o.getAll()) : [...mem[s].values()]; };
 
 export const newJob = (o = {}) => ({ id: uid(), title: '', kind: '', town: '', created: Date.now(), updated: Date.now(), spots: [], reel: { ...DEFAULT_REEL, seed: 1 + Math.floor(Math.random() * 900) }, ...o });
-export const newSpot = (o = {}) => ({ id: uid(), name: '', before: null, after: null, fit: null, light: 1, on: true, hand: null, ...o });
+export const newSpot = (o = {}) => ({ id: uid(), name: '', before: null, after: null, fit: null, light: 1, on: true, hand: null, tool: null, ...o });
 
 export const listJobs = async () => (await all('jobs')).sort((a, b) => b.updated - a.updated);
 export const getJob = (id) => get('jobs', id);
@@ -33,7 +33,11 @@ export async function saveJob(j, touch = true) {
   return j;
 }
 export const reviveFit = (f) => (f && f.net && f.net.f32 ? { ...f, net: Float32Array.from(f.net.f32) } : f);
-export async function removeJob(j) { await del('jobs', j.id); await del('files', j.id); for (const s of j.spots) for (const p of [s.before, s.after]) if (p && !String(p).startsWith('sample:')) await del('photos', p); }
+// A recap borrows its photos from other jobs, so a photo only goes when nobody's using it.
+export async function removeJob(j) {
+  await del('jobs', j.id); await del('files', j.id); const used = new Set((await all('jobs')).flatMap((x) => x.spots.flatMap((s) => [s.before, s.after])));
+  for (const s of j.spots) for (const p of [s.before, s.after]) if (p && !used.has(p) && !String(p).startsWith('sample:')) await del('photos', p);
+}
 
 export const addPhoto = (blob, meta) => put('photos', { id: uid(), blob, ...meta });
 export const getPhoto = async (id) => (await get('photos', id)) || (String(id).startsWith('sample:') ? sample(String(id).slice(7)) : undefined);

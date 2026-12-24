@@ -24,6 +24,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `shoot.js` | the camera: the before shows through, says one thing at a time, takes the after itself |
 | `importer.js` `photos.js` `fit.worker.js` `align.js` | open photos, work out pairs and order, line them up, match the light |
 | `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, blur a plate or face, the live sound |
+| `recap.js` | one reel out of several jobs: picks the spots, the order and a different tool for each |
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
 | `audio.js` `export.js` `player.js` | sound made in code, the MP4, playing on screen |
 | `words.js` | every hook, tip, caption, town and review. His rules are in the comments |
@@ -32,6 +33,10 @@ on an open web address and this repo is public:** nothing private goes in it.
 - **Photos never leave the phone.** That also means a phone reset loses the jobs, and the
   laptop doesn't see them. Saved videos are ordinary files.
 - `lib/` holds two small open source pieces (MP4 writer, AAC encoder); licences beside them.
+- **A recap borrows its photos from the jobs it was made of,** so `removeJob` only deletes a
+  photo nobody else uses. It names a month only when every photo carries its own date, and
+  towns only when every job has one: anything less would be a claim nobody checked.
+- A reel's tool is `reel.tool`; a spot can have its own (`spot.tool`), which wins.
 - Reviews in `words.js` are word for word off his reviews page. Never shorten one.
 - `KINDS` in `words.js` decides which tool and tip a kind of spot starts with.
 
@@ -52,7 +57,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 2. `node test/run.mjs all studio`. The browser half imports photos, washes one by finger,
    shoots with a pretend camera and opens it with no signal, in about a minute.
 3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
-   from the command line. A test can't tell you the soap looks like smoke; it did, twice.
+   from the command line. A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
 4. A phone gets the new version the next time it opens the app on the jobs screen. It never
    swaps while he has a job open.
 

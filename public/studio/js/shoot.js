@@ -6,12 +6,10 @@ import { getJob, saveJob, newJob, newSpot, pref, setPref, removePhoto } from './
 import { keepShot, photoMeta, picture, ask, readFile, lineUp, CantOpen } from './photos.js';
 import { grayOf } from './align.js';
 import { go } from './app.js';
-import { later, kindOf } from './words.js';
+import { later, kindOf, kindNamed as kindFor, SPOTS } from './words.js';
 import { apply3, makeCanvas, wait } from './util.js';
 
-// The same four spots his playbook says to shoot on every job.
-export const SPOTS = [['Driver footwell', 'footwell'], ['Back seat', 'seat'], ['Cargo area', 'cargo'], ['Outside front corner', 'paint'], ['Dash', 'dash'], ['Wheel', 'wheels'], ['Headlight', 'headlight'], ['Floor mat', 'mat']];
-const kindFor = (name) => { const s = SPOTS.find((x) => x[0] === name); return s ? s[1] : ''; };
+const FIRST = SPOTS.slice(0, 4);                             // his playbook: these four on every job
 
 export default async function shoot(page, id, round) {
   let job = id ? await getJob(id) : null; if (id && !job) { go('/', true); return null; }
@@ -82,7 +80,7 @@ export default async function shoot(page, id, round) {
       const s = newSpot({ name: name || 'Spot ' + (shots.length + 1), before: m.id }), i = shots.findIndex((x) => x.name === s.name); if (i >= 0) { removePhoto(shots[i].before).catch(() => {}); shots[i] = s; } else shots.push(s);
       if (!job) job = newJob({ title: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) });
       job.spots = [...job.spots.filter((x) => !shots.some((y) => y.name === x.name && !x.after) && !shots.includes(x)), ...shots]; job.thumb = null; await saveJob(job); // saved now, not at the end: the phone may ring
-      const next = SPOTS.slice(0, 4).find(([n]) => !shots.some((x) => x.name === n)); name = next ? next[0] : ''; paint(); tell(name || 'Anything else');
+      const next = FIRST.find(([n]) => !shots.some((x) => x.name === n)); name = next ? next[0] : ''; paint(); tell(name || 'Anything else');
     } else {
       const s = cur; s.after = m.id; await saveJob(job); lens.classList.remove('match'); label = ''; tell('Got it', 'green'); photoFit(s, p.c); await wait(650); const n = todo.find((x) => !x.after && x !== s && !x.skip); if (n) { cur = n; paint(); setGhost(); } else finish();
     }
@@ -91,7 +89,7 @@ export default async function shoot(page, id, round) {
   async function finish() {
     shut(); ghost.hidden = true; clearTimeout(aimT); snap.disabled = true; tell('Making the video', 'green'); await Promise.all(fits); if (gone) return;
     const full = job.spots.filter((s) => s.before && s.after), k = full.length === 1 ? kindFor(full[0].name) : 'whole'; if (!job.kind) job.kind = k;
-    const R = job.reel, kd = kindOf(kindFor(full[0].name)); if (!R.toolOwn) R.tool = full.every((s) => !s.fit || !s.fit.ok) ? 'snap' : kd ? kd.tool : 'tape'; if (!R.hookOwn) R.hook = full.length > 1 ? 'Same car.' : kd ? kd.hooks[0] : 'Same car.';
+    const R = job.reel, kd = kindOf(kindFor(full[0].name)); if (!R.toolOwn) { R.tool = full.every((s) => !s.fit || !s.fit.ok) ? 'snap' : kd ? kd.tool : 'tape'; if (full.length > 1) full.forEach((s) => { const q = kindOf(kindFor(s.name)); s.tool = !s.fit || !s.fit.ok ? 'snap' : q ? q.tool : null; }); } if (!R.hookOwn) R.hook = full.length > 1 ? 'Same car.' : kd ? kd.hooks[0] : 'Same car.';
     const [b, a] = await Promise.all([photoMeta(full[0].before), photoMeta(full[full.length - 1].after)]); if (!R.noteOwn) R.note = later(b.taken, a.taken) || R.note; job.thumb = null; job.spots.forEach((s) => { delete s.skip; }); await saveJob(job); go('/job/' + job.id, true);
   }
 
@@ -116,7 +114,7 @@ export default async function shoot(page, id, round) {
 
   const seen = () => { if (gone) return; if (document.hidden) shut(); else if (!stream && !page.querySelector('.nocam')) open(); }; document.addEventListener('visibilitychange', seen); window.addEventListener('resize', fit);
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {});
-  if (!after) { const have = job ? job.spots.map((s) => s.name) : []; name = (SPOTS.slice(0, 4).find(([n]) => !have.includes(n)) || [''])[0]; } paint(); tell(after ? cur.name || 'Match the photo' : name);
+  if (!after) { const have = job ? job.spots.map((s) => s.name) : []; name = (FIRST.find(([n]) => !have.includes(n)) || [''])[0]; } paint(); tell(after ? cur.name || 'Match the photo' : name);
   await open(); if (after && !gone) setGhost();
   return () => { gone = true; clearTimeout(aimT); shut(); document.body.classList.remove('fixed'); document.removeEventListener('visibilitychange', seen); window.removeEventListener('resize', fit); if (lock) lock.release().catch(() => {}); };
 }

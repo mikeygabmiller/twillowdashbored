@@ -16,7 +16,7 @@ export async function pairsOf(job, only) {
   const on = job.spots.filter((s) => s.on && s.before && s.after && (!only || only.includes(s.id))).slice(0, 6), out = [];
   for (const s of on) {
     const [before, after] = await Promise.all([picture(s.before), picture(s.after)]), fit = s.fit && s.fit.ok ? reviveFit(s.fit) : {};
-    out.push({ before, after, fit, light: s.light, hand: s.hand && toolById(job.reel.tool).hand ? s.hand : null, spot: s.id });
+    out.push({ before, after, fit, light: s.light, hand: s.hand && toolById(s.tool || job.reel.tool).hand ? s.hand : null, spot: s.id, tool: s.tool || null, name: on.length > 1 ? s.name : '' });
   }
   return out;
 }
@@ -44,12 +44,14 @@ export class Player {
     const E = this.E; E.set({ ...r }); E.size(...sizeFor(r.format, this.q)); if (E.pairs.length) E.build();
     this.t = clamp(this.t, 0, E.duration || 0); this.sound(); if (!this.playing) this.draw();
   }
+  // A different tool for one spot, without opening its photos again.
+  retool(job) { this.E.pairs.forEach((p) => { const s = job.spots.find((x) => x.id === p.src.spot); if (s) { p.src.tool = s.tool || null; p.src.hand = s.hand && toolById(s.tool || job.reel.tool).hand ? s.hand : null; } }); this.E.dirty = true; }
   draw() { if (this.E.pairs.length) { this.E.draw(this.t); this.onframe(this.t, this.E.duration); } }
   seek(t) { this.t = clamp(t, 0, this.E.duration || 0); if (this.playing) this.start(); else this.draw(); }
 
   /* sound follows a beat behind the choices, so sliding through tools stays quick */
   sound() {
-    const R = this.E.reel, key = JSON.stringify([R.tool, R.speed, !!R.hook, !!R.note, R.end, R.labels, R.sound, R.beat, R.seed, R.gleam, this.E.pairs.map((p) => [p.src.spot, p.src.hand ? p.src.hand.length + ':' + p.src.hand[0].t : 0, p.asp, p.safe]), R.format]);
+    const R = this.E.reel, key = JSON.stringify([R.tool, R.speed, !!R.hook, !!R.note, R.end, R.labels, R.sound, R.beat, R.seed, R.gleam, this.E.pairs.map((p) => [p.src.spot, p.src.tool, p.src.hand ? p.src.hand.length + ':' + p.src.hand[0].t : 0, p.asp, p.safe]), R.format]);
     if (key === this.trackKey) return; this.trackKey = key; this.track = null; this.stopSrc(); clearTimeout(this.sT);
     if (!R.sound && (!R.beat || R.beat === 'none')) return;
     this.sT = setTimeout(async () => { const b = await renderTrack(this.E, { tools: R.sound, beatId: R.beat || 'none' }).catch(() => null); if (key !== this.trackKey) return; this.track = b; if (this.playing) this.start(); }, 160);
@@ -92,11 +94,11 @@ export class Player {
 /* A still of each tool halfway through, on his own photo, for the tray. */
 export class Thumbs {
   constructor() { this.E = null; this.cache = new Map(); this.key = ''; this.run = 0; }
-  async set(job) {
-    const ps = await pairsOf(job), key = ps.map((p) => p.spot + ':' + (job.spots.find((s) => s.id === p.spot).ver || 0)).join() + '|' + job.reel.tape;
+  async set(job, only) {
+    const ps = await pairsOf(job, only && [only]), key = ps.map((p) => p.spot + ':' + (job.spots.find((s) => s.id === p.spot).ver || 0)).join() + '|' + job.reel.tape;
     if (!ps.length || key === this.key) return; this.key = key; this.cache.clear(); this.run++;
     if (!this.E) { this.E = await makeEngine(makeCanvas(168, 252)); }
-    this.E.clearPairs(); this.E.addPair({ ...ps[0], hand: null }, 460);
+    this.E.clearPairs(); this.E.addPair({ ...ps[0], hand: null, tool: null, name: '' }, 460);
   }
   get(tool, reel) {
     const k = tool + (tool === 'foam' && reel.tint ? 't' : ''); if (this.cache.has(k)) return this.cache.get(k); const E = this.E; if (!E || !E.pairs.length) return null;

@@ -6,6 +6,7 @@ import { getPlayer, go, install, shared } from './app.js';
 import { splitView, frame, cut } from './split.js';
 import { jobThumb } from './thumb.js';
 import { usePhotos } from './importer.js';
+import { canRecap, recapSheet } from './recap.js';
 import { wait } from './util.js';
 
 const full = (j) => j.spots.filter((s) => s.before && s.after);
@@ -19,7 +20,7 @@ export default async function home(page) {
   const bar = h('header', { class: 'bar' }, h('h1', { class: 'mark' }, tape('50/50', 34, { seed: 4, rot: -0.025 })), iconBtn('help', 'How this works', how));
   const start = h('div', { class: 'start' }, btn('Shoot a job', () => go('/shoot'), { ic: 'camera', kind: 'red' }), btn('Use photos', () => usePhotos(), { ic: 'photos', kind: 'white' }));
   const box = h('section', { class: 'hero', 'aria-label': 'Latest job' }), half = jobs.filter((j) => j.spots.some((s) => s.before && !s.after));
-  const list = h('section', { class: 'jobs' }, h('h2', null, 'Your jobs'), h('div', { class: 'grid' }, jobs.filter((j) => !half.includes(j)).map(tile)));
+  const list = h('section', { class: 'jobs' }, h('div', { class: 'head' }, h('h2', null, 'Your jobs'), canRecap(jobs) ? btn('Make a recap', recapSheet, { ic: 'film', kind: 'white', cls: 'sm' }) : null), h('div', { class: 'grid' }, jobs.filter((j) => !half.includes(j)).map(tile)));
   page.append(bar, h('div', { class: 'cols' }, h('div', { class: 'col-a' }, box, start), h('div', { class: 'col-b' }, half.length ? h('section', { class: 'waiting' }, h('h2', null, 'Waiting on the after'), half.map(waitRow)) : null, jobs.length ? list : null)));
   if (top) showHero(top).catch((e) => { console.error(e); box.remove(); }); else box.append(h('div', { class: 'blank' }, h('p', null, 'Two photos of the same spot, one before and one after. That makes a video.')));
 
@@ -48,7 +49,7 @@ export default async function home(page) {
   function tile(j) {
     const n = full(j).length, img = h('span', { class: 'mini', style: j.thumb ? { backgroundImage: `url(${j.thumb})` } : {} });
     if (!j.thumb) jobThumb(j).then((u) => { if (u) img.style.backgroundImage = `url(${u})`; }).catch(() => {});
-    const el = h('div', { class: 'tile' }, h('button', { type: 'button', class: 'open', onclick: () => go('/job/' + j.id) }, img, h('strong', null, j.title || 'Untitled job'), h('small', null, j.sample ? 'Sample' : `${n > 1 ? plural(n, 'spot') + ', ' : ''}${day(j.created)}`)), iconBtn('more', `More for ${j.title || 'this job'}`, () => menu(j, el)));
+    const el = h('div', { class: 'tile' }, h('button', { type: 'button', class: 'open', onclick: () => go('/job/' + j.id) }, img, h('strong', null, j.title || 'Untitled job'), h('small', null, j.sample ? 'Sample' : j.recap ? `${plural(n, 'spot')}, ${day(j.created)}` : `${n > 1 ? plural(n, 'spot') + ', ' : ''}${day(j.created)}`)), iconBtn('more', `More for ${j.title || 'this job'}`, () => menu(j, el)));
     return el;
   }
   function waitRow(j) {

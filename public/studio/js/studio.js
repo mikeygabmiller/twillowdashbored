@@ -7,7 +7,7 @@ import { TOOLS, toolById } from './tools.js';
 import { FORMATS } from './engine.js';
 import { TAPES } from './art.js';
 import { BEATS } from './audio.js';
-import { hooksFor, NOTES, KINDS, TOWNS, kindOf, later, sameDay } from './words.js';
+import { hooksFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
 import { jobThumb } from './thumb.js';
 import { photoMeta } from './photos.js';
 import { wakeAudio } from './player.js';
@@ -39,11 +39,20 @@ export default async function studio(page, id) {
   P.onstate = (on) => { reelBox.classList.toggle('paused', !on); };
   const setMarks = () => { const d = E.duration || 1; marks.replaceChildren(...(E.segs || []).map((s) => h('i', { style: { left: `${s.r0 / d * 100}%`, width: `${(s.r1 - s.r0) / d * 100}%` } }))); track.setAttribute('aria-valuemax', d.toFixed(1)); stage.style.setProperty('--ar', E.W / E.H); };
 
+  /* ---- which spot, which tool ----
+   * One spot: the tool is the reel's. Several: each can have its own, and `scope` is the one
+   * he's changing (null means all of them at once). */
+  let scope = null;
+  const live = () => job.spots.filter((s) => s.on && s.before && s.after), spotOf = () => (scope && live().find((s) => s.id === scope)) || null, toolOf = (s) => s.tool || R.tool;
+  const toolNow = () => { const s = spotOf(); if (s) return toolOf(s); const t = new Set(live().map(toolOf)); return t.size > 1 ? '' : [...t][0] || R.tool; };
+  const handy = () => { const s = spotOf(); return (s ? [s] : live()).filter((x) => toolById(toolOf(x)).hand); };
+  function pickTool(id) { const s = spotOf(); if (s) s.tool = id; else { job.spots.forEach((x) => { x.tool = null; }); R.tool = id; } R.toolOwn = true; P.retool(job); change({}, 'reveal', s && s.id); warn(); }
+
   /* ---- changing things ---- */
   const keep = () => { clearTimeout(saveT); saveT = setTimeout(() => { saveT = 0; saveJob(job).catch(() => toast("That change wasn't saved. Your phone may be out of space.")); }, 350); };
   // `show` says which moment the change is about: jump there so he sees it.
-  function change(patch, show) {
-    Object.assign(R, patch); keep(); P.reel(R); setMarks(); const g = E.segs && E.segs[0], z = E.segs && E.segs[E.segs.length - 1]; if (!g) return;
+  function change(patch, show, spot) {
+    Object.assign(R, patch); keep(); P.reel(R); setMarks(); const g = E.segs && (E.segs.find((x) => x.rt.src.spot === spot) || E.segs[0]), z = E.segs && E.segs[E.segs.length - 1]; if (!g) return;
     if (show === 'reveal') { P.t = Math.max(0, g.lay - 0.35); P.pause(); P.play(); }
     else if (show === 'start') { P.pause(); P.seek(Math.min(0.8, g.lay * 0.6)); }
     else if (show === 'after') { P.pause(); P.seek(z.r1 + 0.85); }
@@ -54,8 +63,8 @@ export default async function studio(page, id) {
   }
   function noteSay(t, act, f) { note.hidden = false; note.replaceChildren(h('p', null, t), act ? h('button', { type: 'button', onclick: f }, act) : null); }
   function warn() {
-    const s = job.spots.find((x) => x.on && x.before && x.after && x.fit && !x.fit.ok); note.hidden = true;
-    if (s && !/snap|slide|tape/.test(R.tool)) noteSay(`${s.name ? `The ${s.name.toLowerCase()} photos` : 'These two photos'} don't line up on their own.`, 'Line them up', () => lineUp(s));
+    const s = live().find((x) => x.fit && !x.fit.ok && !/snap|slide|tape/.test(toolOf(x))); note.hidden = true;
+    if (s) noteSay(`${s.name ? `The ${s.name.toLowerCase()} photos` : 'These two photos'} don't line up on their own.`, 'Line them up', () => lineUp(s));
   }
 
   /* ---- the tray ---- */
@@ -64,7 +73,7 @@ export default async function studio(page, id) {
   const panel = h('div', { class: 'panel', id: 'panel', role: 'tabpanel' });
   page.append(head, stage, h('div', { class: 'desk' }, scrub, tabs, panel));
   function show(k) { tab = k; draw(); }
-  function draw() { [...tabs.children].forEach((b, i) => b.setAttribute('aria-selected', String(TABS[i][0] === tab))); panel.setAttribute('aria-labelledby', 'tab-' + tab); panel.replaceChildren(...[PANELS[tab]()].flat(3).filter(Boolean)); panel.scrollTop = 0; }
+  function draw() { [...tabs.children].forEach((b, i) => b.setAttribute('aria-selected', String(TABS[i][0] === tab))); panel.setAttribute('aria-labelledby', 'tab-' + tab); page.classList.toggle('many', live().length > 1); panel.replaceChildren(...[PANELS[tab]()].flat(3).filter(Boolean)); panel.scrollTop = 0; }
 
   const seg = (label, opts, val, on) => { const g = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, opts.map(([v, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === val), onclick: (e) => { [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); on(v); } }, t))); return g; };
   const flip = (label, val, on, sub) => { const b = h('button', { type: 'button', class: 'flip', role: 'switch', 'aria-checked': String(!!val), onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); on(v); } }, h('span', null, label, sub ? h('small', null, sub) : null), h('i', { 'aria-hidden': 'true' })); return b; };
@@ -72,15 +81,17 @@ export default async function studio(page, id) {
   const PANELS = {
     wash() {
       const tray = h('div', { class: 'tray', role: 'radiogroup', 'aria-label': 'How it gets clean' }, TOOLS.map((t) => {
-        const hold = h('span', { class: 'shot' }), b = h('button', { type: 'button', role: 'radio', class: 'tool', 'data-tool': t.id, 'aria-checked': String(t.id === R.tool), onclick: () => { if (R.tool === t.id) { P.t = 0; P.pause(); P.play(); return; } buzz(8); [...tray.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); change({ tool: t.id }, 'reveal'); warn(); own.hidden = !t.hand; undo.hidden = !mine(); } }, hold, h('span', null, t.short), h('span', { class: 'sr' }, t.name === t.short ? '' : `, ${t.name.toLowerCase()}`)); return b;
+        const hold = h('span', { class: 'shot' }), b = h('button', { type: 'button', role: 'radio', class: 'tool', 'data-tool': t.id, 'aria-checked': String(t.id === toolNow()), onclick: () => { if (toolNow() === t.id) { change({}, 'reveal', scope); return; } buzz(8); [...tray.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); pickTool(t.id); own.hidden = !handy().length; undo.hidden = !mine(); } }, hold, h('span', null, t.short), h('span', { class: 'sr' }, t.name === t.short ? '' : `, ${t.name.toLowerCase()}`)); return b;
       }));
-      const mine = () => job.spots.some((s) => s.hand) && toolById(R.tool).hand;
-      const own = h('button', { type: 'button', class: 'btn white', hidden: !toolById(R.tool).hand, onclick: byHand }, icon('hand'), h('span', null, 'Wash it yourself')), undo = h('button', { type: 'button', class: 'btn quiet', hidden: !mine(), onclick: async () => { job.spots.forEach((s) => { s.hand = null; }); undo.hidden = true; await reload({ thumbs: false }); P.t = 0; P.play(); } }, 'Use the automatic wash');
+      const mine = () => handy().some((s) => s.hand);
+      const own = h('button', { type: 'button', class: 'btn white', hidden: !handy().length, onclick: byHand }, icon('hand'), h('span', null, 'Wash it yourself')), undo = h('button', { type: 'button', class: 'btn quiet', hidden: !mine(), onclick: () => { handy().forEach((s) => { s.hand = null; }); undo.hidden = true; P.retool(job); change({}, 'reveal', scope); } }, 'Use the automatic wash');
       fillTray(tray); requestAnimationFrame(() => { const on = tray.querySelector('[aria-checked=true]'); if (on) tray.scrollLeft = on.offsetLeft - tray.clientWidth / 2 + on.clientWidth / 2; });
       // Pulling tape is right for anything. Once it knows what the photo is of, it can use
       // the tool you'd really use: nobody pressure-washes a leather seat.
-      const ask = !job.kind && h('div', { class: 'ask' }, h('span', { class: 'lab' }, 'What is it?'), h('div', { class: 'chips' }, KINDS.map((x) => h('button', { type: 'button', onclick: () => { job.kind = x.id; keep(); buzz(8); if (!R.hookOwn) R.hook = x.hooks[0]; P.t = 0; change({ tool: x.tool }, 'reveal'); draw(); toast(`${toolById(x.tool).name}, and a caption tip for ${x.name.toLowerCase()}`); } }, x.name))));
-      return [ask, tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
+      const many = live(); if (scope && !spotOf()) scope = null;
+      const which_ = many.length > 1 && h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Which spot to change' }, [null, ...many].map((s) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(scope === (s && s.id)), onclick: () => { scope = s && s.id; buzz(6); draw(); if (s) change({}, 'reveal', s.id); } }, s ? s.name || `Spot ${job.spots.indexOf(s) + 1}` : 'Every spot')));
+      const ask = !job.kind && h('div', { class: 'ask' }, h('span', { class: 'lab' }, 'What is it?'), h('div', { class: 'chips' }, KINDS.map((x) => h('button', { type: 'button', onclick: () => { job.kind = x.id; keep(); buzz(8); if (!R.hookOwn) R.hook = x.hooks[0]; P.t = 0; job.spots.forEach((s) => { s.tool = null; }); P.retool(job); change({ tool: x.tool }, 'reveal'); draw(); toast(`${toolById(x.tool).name}, and a caption tip for ${x.name.toLowerCase()}`); } }, x.name))));
+      return [ask, which_, tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
     },
     words() {
       const field = (label, key, sugg, at_) => {
@@ -89,7 +100,7 @@ export default async function studio(page, id) {
         return h('div', { class: 'field' }, h('label', { for: 'w-' + key }, label), h('div', { class: 'inp' }, inp, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { inp.value = ''; change({ [key]: '', [key + 'Own']: true }, at_); } }, icon('close', 18))), sugg.length ? chips : null);
       };
       const swatch = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Tape color' }, Object.keys(TAPES).map((c) => h('button', { type: 'button', role: 'radio', 'aria-label': c, 'aria-checked': String(R.tape === c), style: { background: TAPES[c][1] }, onclick: (e) => { [...swatch.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); change({ tape: c }, 'start'); shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } })));
-      return [field('On the tape at the start', 'hook', hooksFor(job.kind), 'start'), field('After the reveal', 'note', [...facts, ...NOTES], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
+      return [field('On the tape at the start', 'hook', hooksFor(job.kind, job.recap), 'start'), field('After the reveal', 'note', [...facts, ...(job.recap ? NOTES.filter((x) => !/half/.test(x)) : NOTES)], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
     },
     sound() {
       return [flip('Tool sounds', R.sound, (v) => change({ sound: v }, 'reveal'), 'Spray, suction, tape, all in time with the picture'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Beat'), seg('Beat', Object.entries(BEATS), R.beat, (v) => change({ beat: v }, 'reveal'))), h('p', { class: 'hint' }, 'Putting a song on it in Instagram? Leave the beat off and keep the tool sounds. They sit nicely under music.')];
@@ -98,7 +109,7 @@ export default async function studio(page, id) {
       const on = job.spots.filter((s) => s.on && s.before && s.after), pick = (t, f) => (on.length < 2 ? f(on[0]) : which(t, on, f));
       return [h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Shape'), seg('Shape', Object.entries(FORMATS).map(([k, f]) => [k, f.name]), R.format, (v) => { change({ format: v }, 'reveal'); })),
         h('div', { class: 'pair' }, btn('Line up photos', () => pick('Line up which spot?', lineUp), { ic: 'align', kind: 'white' }), btn('Blur something', () => pick('Blur on which spot?', blur), { ic: 'blur', kind: 'white' })),
-        R.tool === 'foam' ? flip('Three-color foam', R.tint, (v) => change({ tint: v }, 'reveal')) : null,
+        live().some((s) => toolOf(s) === 'foam') ? flip('Three-color foam', R.tint, (v) => change({ tint: v }, 'reveal')) : null,
         flip('End with both photos and my logo', R.end, (v) => change({ end: v }, v ? 'end' : 'after')), flip('Shine at the end', R.gleam, (v) => change({ gleam: v }, 'after')),
         flip('Match the light', on.every((s) => s.light !== 0), (v) => { on.forEach((s) => { s.light = v ? 1 : 0; s.ver = (s.ver || 0) + 1; }); reload(); }, 'Evens out exposure between the two shots, so what changes is the dirt')];
     },
@@ -110,16 +121,29 @@ export default async function studio(page, id) {
   function spotRow(s, i, list) {
     const pic = (k) => { const c = h('span', { class: 'ph' }); photoMeta(s[k]).then((p) => { if (p) { const u = URL.createObjectURL(p.blob); c.style.backgroundImage = `url(${u})`; setTimeout(() => URL.revokeObjectURL(u), 20000); } }).catch(() => {}); return c; };
     const mv = (d) => { const a = job.spots.indexOf(s), b = job.spots.indexOf(list[i + d]); job.spots[a] = list[i + d]; job.spots[b] = s; reload(); };
-    return h('div', { class: 'spot' + (s.on ? '' : ' off') }, h('button', { type: 'button', class: 'pics', 'aria-pressed': String(s.on), 'aria-label': `${s.name || 'Spot ' + (i + 1)}, ${s.on ? 'in the video' : 'left out'}`, onclick: () => { s.on = !s.on; reload(); } }, pic('before'), pic('after')), h('span', { class: 'nm' }, h('strong', null, s.name || `Spot ${i + 1}`), h('small', null, s.on ? 'In the video' : 'Left out')),
-      list.length > 1 ? [h('button', { type: 'button', class: 'ib', 'aria-label': 'Earlier', disabled: i === 0, onclick: () => mv(-1) }, icon('up')), h('button', { type: 'button', class: 'ib', 'aria-label': 'Later', disabled: i === list.length - 1, onclick: () => mv(1) }, icon('down'))] : null,
-      iconBtn('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }), list.length > 1 ? iconBtn('trash', 'Remove this spot', () => { const k = job.spots.indexOf(s); job.spots.splice(k, 1); reload(); toast('Removed', { act: 'Undo', onact: () => { job.spots.splice(k, 0, s); reload(); } }); }) : null);
+    const nm = s.name || `Spot ${i + 1}`;
+    return h('div', { class: 'spot' + (s.on ? '' : ' off') }, h('button', { type: 'button', class: 'nm', onclick: () => spotSheet(s, i, list), 'aria-label': `Change ${nm}` }, h('span', { class: 'pics' }, pic('before'), pic('after')), h('span', { class: 'txt' }, h('strong', null, nm), h('small', null, !s.on ? 'Left out' : list.length > 1 ? toolById(toolOf(s)).name : 'In the video'))),
+      list.length > 1 ? [h('button', { type: 'button', class: 'ib', 'aria-label': `Move ${nm} earlier`, disabled: i === 0, onclick: () => mv(-1) }, icon('up')), h('button', { type: 'button', class: 'ib', 'aria-label': `Move ${nm} later`, disabled: i === list.length - 1, onclick: () => mv(1) }, icon('down'))] : null,
+      iconBtn('more', `More for ${nm}`, () => spotSheet(s, i, list)));
+  }
+  // Everything about one spot. Its name goes on the tape when the reel has more than one.
+  function spotSheet(s, i, list) {
+    const nm = s.name || `Spot ${i + 1}`, many = live().length > 1, was = s.name;
+    const inp = h('input', { type: 'text', id: 'sp-n', value: s.name, maxlength: '24', placeholder: 'Back seat', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') sh.close(); } });
+    const item = (ic, t, f) => h('button', { type: 'button', class: 'item', onclick: async () => { await sh.close(); f(); } }, icon(ic), t);
+    const sh = sheet({ title: nm, onclose: () => { const v = inp.value.trim(); if (v === was) return; s.name = v; const p = E.pairs.find((x) => x.src.spot === s.id); if (p && many) p.src.name = v; E.dirty = true; change({}); if (tab === 'spots') draw(); }, body: h('div', null,
+      h('div', { class: 'form' }, h('label', { for: 'sp-n' }, many ? 'Name, shown on the tape' : 'Name'), inp, h('div', { class: 'chips slim' }, SPOTS.map(([n]) => h('button', { type: 'button', onclick: () => { inp.value = n; } }, n)))),
+      h('div', { class: 'items after' }, item('align', 'Line it up by hand', () => lineUp(s)), item('blur', 'Blur something', () => blur(s)),
+        item('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }),
+        list.length > 1 ? item('eye', s.on ? 'Leave it out of the video' : 'Put it back in the video', () => { s.on = !s.on; reload(); }) : null,
+        list.length > 1 ? item('trash', 'Remove', () => { const k = job.spots.indexOf(s); job.spots.splice(k, 1); reload(); toast(`Removed ${nm}`, { act: 'Undo', onact: () => { job.spots.splice(k, 0, s); reload(); } }); }) : null)) });
   }
   const which = (title, on, f) => { const s = sheet({ title, body: h('div', { class: 'items' }, on.map((x, i) => h('button', { type: 'button', class: 'item', onclick: async () => { await s.close(); f(x); } }, x.name || `Spot ${i + 1}`))) }); };
 
   // The tool pictures fill in one at a time between frames, so nothing stutters.
   let filling = 0;
   async function fillTray(tray) {
-    const me = ++filling; await shared.thumbs.set(job).catch(() => {}); const ids = [R.tool, ...TOOLS.map((t) => t.id).filter((x) => x !== R.tool)];
+    const me = ++filling; await shared.thumbs.set(job, scope).catch(() => {}); const first = toolNow(), ids = [...(first ? [first] : []), ...TOOLS.map((t) => t.id).filter((x) => x !== first)];
     for (const k of ids) {
       if (me !== filling || gone) return; const cached = shared.thumbs.cache.has(k); if (!cached) await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 500 }) : setTimeout(ok, 60)));
       if (me !== filling || gone || !tray.isConnected) return; const c = shared.thumbs.get(k, R), hold = tray.querySelector(`[data-tool=${k}] .shot`); if (c && hold) hold.replaceChildren(c);
@@ -128,7 +152,7 @@ export default async function studio(page, id) {
 
   /* ---- other screens ---- */
   async function save() { P.pause(); const m = await import('./save.js'); m.saveSheet(job); }
-  function byHand() { const on = job.spots.filter((x) => x.on && x.before && x.after); if (on.length < 2) return wash(on[0]); which('Wash which spot?', on, wash); }
+  function byHand() { const on = handy(); if (on.length < 2) return wash(on[0]); which('Wash which spot?', on, wash); }
   async function wash(s) { P.pause(); const m = await import('./wash.js'); m.washIt(job, s, P, async (pts) => { page.isConnected && reattach(); if (pts) { s.hand = pts; await reload({ thumbs: false }); P.t = 0; P.play(); } else { P.reel(R); setMarks(); } }); }
   const reattach = () => { reelBox.prepend(E.out); };
   async function lineUp(s) { P.pause(); const m = await import('./fix.js'); m.lineUpSheet(s, async (fit) => { s.fit = fit; s.hand = null; s.ver = (s.ver || 0) + 1; await reload(); P.t = 0; P.play(); }); }
@@ -137,7 +161,7 @@ export default async function studio(page, id) {
     const t = h('input', { type: 'text', id: 'd-t', value: job.title, maxlength: '40', placeholder: 'RAV4 cargo mat', autocomplete: 'off' }), pick = (label, list, key, get) => { const g = h('div', { class: 'chips wrap', role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(job[key] === get(x)), onclick: (e) => { const v = job[key] === get(x) ? '' : get(x); job[key] = v; [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget && !!v))); if (key === 'kind' && v) fromKind(); keep(); } }, x.name || x))); return g; };
     sheet({ title: 'Job details', onclose: () => { job.title = t.value.trim() || job.title; name.textContent = job.title || 'Untitled job'; keep(); if (tab === 'words') draw(); }, body: h('div', { class: 'form' }, h('label', { for: 'd-t' }, 'Name'), t, h('span', { class: 'lab' }, 'What is it?'), pick('What is it?', KINDS, 'kind', (k) => k.id), h('span', { class: 'lab' }, 'Town, for the caption'), pick('Town', TOWNS, 'town', (x) => x)) });
   }
-  function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (!R.toolOwn && !job.sample) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
+  function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (!R.toolOwn && !job.sample && !job.spots.some((s) => s.tool)) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
 
   // Keyboard up: the tray takes the room that's left and the picture shrinks above it.
   const typing = (on) => page.classList.toggle('typing', on), vv = window.visualViewport, fit = () => { page.style.setProperty('--h', (vv ? vv.height : innerHeight) + 'px'); if (vv) window.scrollTo(0, 0); };
@@ -145,7 +169,7 @@ export default async function studio(page, id) {
 
   // Facts the photos carry themselves: how long the job took, if both times are known.
   let facts = [];
-  (async () => { const s = job.spots.find((x) => x.on && x.before && x.after); if (!s) return; const [b, a] = await Promise.all([photoMeta(s.before), photoMeta(s.after)]).catch(() => []); if (!b || !a) return; const l = later(b.taken, a.taken); facts = [l, sameDay(b.taken, a.taken) ? 'Same car, same day' : ''].filter(Boolean); if (facts.length && tab === 'words' && !gone) draw(); })();
+  (async () => { const s = !job.recap && live()[0]; if (!s) return; const [b, a] = await Promise.all([photoMeta(s.before), photoMeta(s.after)]).catch(() => []); if (!b || !a) return; const l = later(b.taken, a.taken); facts = [l, sameDay(b.taken, a.taken) ? 'Same car, same day' : ''].filter(Boolean); if (facts.length && tab === 'words' && !gone) draw(); })();
 
   const ok = await P.load(job); if (gone) return null; setMarks(); draw(); warn(); reelBox.classList.add('paused');
   if (!ok) { reelBox.hidden = true; noteSay('This job has no finished pair yet. It needs a before and an after of the same spot.', 'Shoot the after', () => go(`/shoot/${job.id}/after`)); } else { P.t = 0; P.draw(); setTimeout(() => { if (!gone && !document.querySelector('.sheet-wrap')) P.play(); }, 220); }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCurrent, swPath } from '../scripts/studio-sw.mjs';
 import { TOOLS, plan, NEVER } from '../public/studio/js/tools.js';
-import { KINDS, TOWNS, captions, hooksFor, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
+import { KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
 
 const ROOT = fileURLToPath(new URL('../public/studio/', import.meta.url));
 let pass = 0, fail = 0;
@@ -47,18 +47,22 @@ for (const t of TOOLS.filter((x) => x.hand)) {
   ok(`${t.name}: nothing left dirty, wide or tall`, r.every((x) => x.miss === 0 && x.late === 0), r);
   ok(`${t.name}: short enough to post`, r.every((x) => x.dur > 1 && x.dur < 9), r.map((x) => x.dur));
 }
-ok('every kind of job starts with a tool that exists', KINDS.every((k) => TOOLS.some((t) => t.id === k.tool)));
+ok('every kind of job starts with a tool that exists, and so does what a recap swaps in', KINDS.every((k) => [k.tool, ...k.also].every((x) => TOOLS.some((t) => t.id === x)) && !k.also.includes(k.tool)));
+ok('every spot on the camera list is a kind it knows', SPOTS.every(([n, k]) => KINDS.some((x) => x.id === k) && kindNamed(n) === k));
 
 section('His words');
 const spots = (n) => Array.from({ length: n }, (_, i) => ({ id: 's' + i, on: true })), all = [];
 for (const k of [...KINDS, { id: '' }]) for (const town of ['', ...TOWNS]) for (const n of [1, 3]) for (const ask of [false, true]) all.push({ k: k.id, town, n, ask, c: captions({ kind: k.id, town, spots: spots(n) }, { ask }) });
+for (const of of ['', 'December', 'this year']) for (const towns of [[], ['Duvall'], ['Everett', 'Monroe', 'Snohomish']]) for (const ask of [false, true]) all.push({ k: 'recap', town: towns[0] || '', n: 4, ask, recap: true, c: captions({ kind: 'whole', recap: { of, towns }, spots: spots(4) }, { ask }) });
 const each = (f) => all.filter((x) => !f(x)).slice(0, 2);
 ok('no phone number in a Google post', !each((x) => !/\d{3}[-. )]*\d{3}[-. ]*\d{4}/.test(x.c.Google)).length);
 ok('no hashtags on Facebook or Google', !each((x) => !/#/.test(x.c.Facebook + x.c.Google)).length);
 ok('three to five hashtags on Instagram', !each((x) => { const n = (x.c.Instagram.match(/#\w+/g) || []).length; return n >= 3 && n <= 5; }).length);
 ok('Instagram never prints a link, Facebook prints the real one when it asks', !each((x) => !/https?:/.test(x.c.Instagram) && (!x.ask || (/link in bio/.test(x.c.Instagram) && /https:\/\/mikeysdetailing\.com/.test(x.c.Facebook)))).length);
 ok('only asks for the booking when he turns that on', !each((x) => x.ask || !/Want yours done/.test(Object.values(x.c).join(' '))).length);
-ok('Duvall and Woodinville are in King County', captions({ kind: 'mat', town: 'Duvall', spots: spots(1) }).Instagram.includes('#kingcountywa') && captions({ kind: 'mat', town: 'Everett', spots: spots(1) }).Instagram.includes('#snohomishcounty'));
+ok("a recap of different cars never says it's the same car", all.filter((x) => x.recap).length === 18 && !each((x) => !x.recap || !/same car/i.test(Object.values(x.c).join(' '))).length && !hooksFor('whole', { of: 'December' }).some((x) => /same/i.test(x)));
+ok('and names the towns the way he would', captions({ recap: { of: 'December', towns: ['Everett', 'Monroe', 'Snohomish'] }, spots: spots(4) }).Instagram.startsWith('A few from December, before and after. These were in Everett, Monroe and Snohomish.'));
+ok('Duvall and Woodinville are in King County', captions({ kind: 'mat', town: 'Duvall', spots: spots(1) }).Instagram.includes('#kingcountywa') && !captions({ recap: { of: '', towns: ['Duvall'] }, spots: spots(4) }).Instagram.includes('#snohomishcounty') && captions({ kind: 'mat', town: 'Everett', spots: spots(1) }).Instagram.includes('#snohomishcounty'));
 ok('exactly his twelve towns', TOWNS.length === 12 && !TOWNS.some((t) => /Lynnwood|Edmonds/.test(t)));
 const said = [...all.flatMap((x) => Object.values(x.c)), ...KINDS.flatMap((k) => [...k.hooks, k.tip, k.ask, ...hooksFor(k.id)]), ...NOTES, ...EVERY_HOOK].join('\n');
 ok('speaks as one person, never a team', !/\b(we|our|us|we're|we'll)\b/i.test(said), said.match(/.{0,30}\b(we|our|us|we're|we'll)\b.{0,30}/i));

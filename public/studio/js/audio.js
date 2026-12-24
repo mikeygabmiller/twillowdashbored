@@ -183,9 +183,9 @@ export async function renderTrack(E, { tools = true, beatId = 'none' } = {}) {
         return { v: Math.min(1.3, Math.hypot(b.x - a.x, b.y - a.y) / 0.06 / (1.6 * E.reel.speed)), x: clamp((p.x - f[0]) / W, -1, 1), y: clamp(inv(g.S.y0, g.S.y1, p.y)), on: u >= -0.02 && u <= D + 0.02 ? p.on : 0 };
       };
       const touch = []; for (let i = 1; i < path.length; i++) if (path[i].on && !path[i - 1].on) touch.push(path[i].t); if (path.length && path[0].on) touch.unshift(0);
-      (VOICES[E.reel.tool] || VOICES.slide)(K, { ...g, touch }, m);
-      if (E.reel.tool !== 'tape') K.shine(g.r1 + 0.16, 0.9);
-      if (E.reel.labels && E.reel.tool !== 'snap') K.pat(g.r1 + 0.14, 0.6);
+      (VOICES[g.tool] || VOICES.slide)(K, { ...g, touch }, m);
+      if (g.tool !== 'tape') K.shine(g.r1 + 0.16, 0.9);
+      if (E.reel.labels && g.tool !== 'snap') K.pat(g.r1 + 0.14, 0.6);
       if (g.last && E.reel.note) K.pat(g.r1 + 0.42, 0.5);
       if (!g.last) K.swish(g.t1 - 0.22, 0.46, 1.1, 0, 420, 3000);
       if (g.first && E.reel.hook) K.swish(g.lay - 0.04, 0.34, 0.5, 0.4);
@@ -193,7 +193,8 @@ export async function renderTrack(E, { tools = true, beatId = 'none' } = {}) {
     if (E.wall) {
       const t = E.wall.t0, n = Math.min(E.segs.length, 4);
       K.swish(t, 0.62, 0.7, 0.2, 380, 1500);
-      for (let i = 0; i < n; i++) { const w = t + 0.30 + (n > 1 ? i * 0.10 : 0); K.pat(w + 0.24, 0.75, -0.3); K.pat(w + 0.42, 0.5, -0.4); if (i < n - 1) K.pat(w + 0.30, 0.6, 0.3); }
+      if (E.segs.length > 4) E.segs.slice(1).forEach((_, i) => K.pat(t + 0.46 + i * 0.09, 0.7, i % 2 ? 0.35 : -0.35));
+      else for (let i = 0; i < n; i++) { const w = t + 0.30 + (n > 1 ? i * 0.10 : 0); K.pat(w + 0.24, 0.75, -0.3); K.pat(w + 0.42, 0.5, -0.4); if (i < n - 1) K.pat(w + 0.30, 0.6, 0.3); }
       K.pat(t + 0.68, 0.8, 0.25); K.pat(t + 0.82, 0.55, 0.35);
     }
   }

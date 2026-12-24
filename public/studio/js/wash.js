@@ -6,16 +6,16 @@ import { clamp, wait } from './util.js';
 const SAY = { spray: 'Drag to wash', foam: 'Drag to rinse', squeegee: 'Drag to squeegee', extract: 'Drag to extract', polish: 'Drag to polish', steam: 'Drag to steam' };
 
 export function washIt(job, spot, P, back) {
-  const E = P.E, i = Math.max(0, E.pairs.findIndex((p) => p.src.spot === spot.id)), rt = E.pairs[i], S = rt.safe, asp = (S.x1 - S.x0) * rt.asp / (S.y1 - S.y0);
+  const E = P.E, i = Math.max(0, E.pairs.findIndex((p) => p.src.spot === spot.id)), rt = E.pairs[i], tool = spot.tool || job.reel.tool, S = rt.safe, asp = (S.x1 - S.x0) * rt.asp / (S.y1 - S.y0);
   let W = null, t0 = 0, raf = 0, over = false, down = null, cur = null, snd = null, pts = [], last = 0, v = 0, touched = false, was = 0;
-  const fill = h('i'), pct = h('output', null, '0% clean'), done = btn('Finish it', () => finish(), { kind: 'red' }), hint = h('div', { class: 'w-hint' }, tape(SAY[E.reel.tool] || 'Drag to clean', 30, { seed: 6, rot: -0.02 }));
+  const fill = h('i'), pct = h('output', null, '0% clean'), done = btn('Finish it', () => finish(), { kind: 'red' }), hint = h('div', { class: 'w-hint' }, tape(SAY[tool] || 'Drag to clean', 30, { seed: 6, rot: -0.02 }));
   const stage = h('div', { class: 'w-stage' }), pad = h('div', { class: 'w-pad' }, E.out, hint); stage.append(pad); done.disabled = true;
   const el = h('div', { class: 'washer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Wash it yourself' }, h('header', { class: 'bar' }, iconBtn('close', 'Cancel', () => leave(null)), h('h2', null, 'Wash it yourself'), iconBtn('flip', 'Start over', begin)), stage, h('div', { class: 'w-foot' }, h('div', { class: 'going' }, fill), h('div', { class: 'line' }, pct, done)));
   document.body.append(el); history.pushState({ wash: 1 }, '');
   const onBack = () => leave(null, true), onKey = (e) => { if (e.key === 'Escape') leave(null); }; window.addEventListener('popstate', onBack); window.addEventListener('keydown', onKey);
 
   function begin() {
-    cancelAnimationFrame(raf); if (snd) snd.stop(); snd = new LiveSound(E.reel.tool, P.muted); over = false; down = null; cur = null; pts = []; touched = false; was = 0;
+    cancelAnimationFrame(raf); if (snd) snd.stop(); snd = new LiveSound(tool, P.muted); over = false; down = null; cur = null; pts = []; touched = false; was = 0;
     const box = stage.getBoundingClientRect(), w = Math.min(box.width, box.height * asp), hh = w / asp; pad.style.width = w + 'px'; pad.style.height = hh + 'px';
     const q = Math.sqrt(520000 * (P.q > 0.9 ? 1 : 0.6) / (w * hh)); E.size(Math.round(w * q / 2) * 2, Math.round(hh * q / 2) * 2); W = E.hand(i); hint.hidden = false; show(0); done.disabled = true; t0 = performance.now(); raf = requestAnimationFrame(tick);
   }

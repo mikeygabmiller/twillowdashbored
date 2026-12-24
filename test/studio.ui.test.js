@@ -38,7 +38,7 @@ const open = async (o = {}) => {
   return { c, p };
 };
 const go = (p, h) => p.evaluate((x) => { location.hash = '#' + x; }, h);
-const jobNow = (p) => p.evaluate(async () => { const S = await import('/studio/js/store.js'), j = await S.getJob(location.hash.split('/')[2]); return { title: j.title, kind: j.kind, reel: j.reel, spots: j.spots.map((s) => ({ name: s.name, on: s.on, ok: !!(s.fit && s.fit.ok), n: s.fit && s.fit.n, hand: s.hand ? s.hand.length : 0, before: s.before, after: s.after })) }; });
+const jobNow = (p) => p.evaluate(async () => { const S = await import('/studio/js/store.js'), j = await S.getJob(location.hash.split('/')[2]); return { title: j.title, kind: j.kind, reel: j.reel, recap: j.recap, spots: j.spots.map((s) => ({ name: s.name, tool: s.tool, on: s.on, ok: !!(s.fit && s.fit.ok), n: s.fit && s.fit.n, hand: s.hand ? s.hand.length : 0, before: s.before, after: s.after })) }; });
 // how much is going on in the picture: a blank or wiped canvas scores near zero
 const busy = (p) => p.evaluate(() => { const c = document.querySelector('.reel canvas'), x = document.createElement('canvas'); x.width = x.height = 40; const g = x.getContext('2d'); g.drawImage(c, 0, 0, 40, 40); const d = g.getImageData(0, 0, 40, 40).data; let m = 0, v = 0; for (let i = 0; i < d.length; i += 4) m += d[i + 1]; m /= 1600; for (let i = 0; i < d.length; i += 4) v += (d[i + 1] - m) ** 2; return Math.sqrt(v / 1600); });
 const tidy = (p) => p.evaluate(() => {
@@ -101,6 +101,23 @@ try {
   section('Showing the customer');
   await go(p, '/show/s-rav4'); await p.waitForSelector('.big .split'); await p.waitForTimeout(300); await chk('customer view');
   ok('full screen, with his logo', await p.locator('.sig').isVisible());
+
+  section('A recap of several jobs');
+  await go(p, '/'); await p.waitForSelector('.tile'); await p.click('text=Make a recap'); await p.waitForSelector('.picks'); await p.waitForTimeout(500); await chk('recap');
+  ok('it picks the jobs for him', /from 5 jobs/.test(await p.textContent('.foot .btn')), await p.textContent('.foot .btn'));
+  await p.click('.foot .btn'); await p.waitForURL(/#\/job\/(?!s-)/); await p.waitForSelector('.tool'); await p.waitForTimeout(700); const rec = await jobNow(p);
+  ok('one spot from each, every one washed a different way', rec.spots.length === 5 && new Set(rec.spots.map((s) => s.tool)).size === 5 && rec.spots.every((s) => s.ok), rec.spots.map((s) => [s.name, s.tool]));
+  ok("it doesn't name a month the photos can't prove", rec.recap.of === '' && rec.reel.hook === 'A few of my favorites.', [rec.recap, rec.reel.hook]);
+  await p.click('.chips [role=radio] >> nth=2'); await p.waitForTimeout(200); await p.click('[data-tool=slide]'); await p.waitForTimeout(600); const rec2 = await jobNow(p);
+  ok('he can change one spot and leave the rest', rec2.spots[1].tool === 'slide' && rec2.spots.every((s, i) => i === 1 || s.tool === rec.spots[i].tool), rec2.spots.map((s) => s.tool)); await chk('recap, wash');
+  await p.click('#tab-spots'); await p.waitForTimeout(200); await chk('recap, photos'); await p.click('.spot .nm >> nth=1'); await p.waitForSelector('#sp-n'); await p.waitForTimeout(300); await chk('one spot'); await p.fill('#sp-n', 'Kid row'); await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+  ok('and name it', (await jobNow(p)).spots[1].name === 'Kid row' && /Kid row/.test(await p.locator('.spot').nth(1).textContent()));
+  const kept = await p.evaluate(async () => {
+    const S = await import('/studio/js/store.js'), all = await S.listJobs(), r = all.find((j) => j.recap), mine = all.find((j) => !j.sample && !j.recap), id = mine.spots[0].before, has = async (x) => !!(await S.getPhoto(x)), o = { shared: r.spots.some((s) => s.before === id) };
+    const twin = await S.saveJob(S.newJob({ title: 'twin', spots: [S.newSpot({ before: id, after: mine.spots[0].after })] })); await S.removeJob(twin); o.afterTwin = await has(id); await S.removeJob(r); o.afterRecap = await has(id);
+    const lone = await S.addPhoto(new Blob(['x'], { type: 'image/jpeg' }), { w: 1, h: 1, taken: 0 }), solo = await S.saveJob(S.newJob({ title: 'solo', spots: [S.newSpot({ before: lone.id })] })); await S.removeJob(solo); o.goneWhenUnused = !(await has(lone.id)); return o;
+  });
+  ok('deleting a job never takes a photo another one still uses', kept.shared && kept.afterTwin && kept.afterRecap && kept.goneWhenUnused, kept);
 
   section('No camera');
   await go(p, '/shoot'); await p.waitForSelector('.nocam'); ok('it says so and offers another way', /camera/i.test(await p.locator('.nocam').textContent()) && await p.locator('.nocam button, .nocam a').count() > 0); await chk('no camera');

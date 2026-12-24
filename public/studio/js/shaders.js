@@ -125,6 +125,31 @@ vec2 lather(vec2 s,float round_){
   float lit=.55+(h-up)*4.6+(dome-.66)*mix(.35,1.1,edge)+(bub-.5)*mix(.14,.42,edge);
   return vec2(cov,clamp(lit,0.,1.));
 }
+// Shampoo worked in with a brush: thin enough to see the seat through, white where the
+// bristles left lines, and only a few real heaps. x = how much covers, y = how lit it is.
+vec2 scrubH(vec2 s){
+  float top=0.,sum=0.;
+  for(int i=0;i<6;i++){
+    float fi=float(i); vec2 g=s*1.62+vec2(fi*.371,fi*.637),c=floor(g),o=g-c-.5;
+    vec3 h=fract(sin(vec3(dot(c+fi*17.,vec2(12.98,78.23)),dot(c+fi*9.,vec2(39.35,11.13)),dot(c+fi*5.,vec2(73.16,52.23))))*437.585);
+    o+=(h.xy-.5)*.26; float r=length(o),R=.17+.13*h.z,w=.082+.034*h.x;
+    if(abs(r-R)>w)continue;
+    float a=fract(atan(o.y,h.y>.5?o.x:-o.x)/6.2832+h.x),band=smoothstep(w,w*.62,abs(r-R)),sweep=smoothstep(0.,.05,a)*(1.-smoothstep(.30,.88,a));   // on hard, then running out
+    sweep*=smoothstep(0.,.07,clamp(uFoam*1.5-h.z*.5,0.,1.)-a);                       // brushed on, one stroke after another
+    float bris=texture(uNA,vec2(r*3.4+h.x*3.,a*.55+h.y)).r*.40+texture(uNA,vec2(r*11.+h.y*5.,a*.7+h.z)).r*.60;
+    float v=band*sweep*(.10+.90*smoothstep(.30,.62,bris+.10*sweep)); top=max(top,v); sum+=v;
+  }
+  return vec2(top,sum);
+}
+vec3 scrubbed(vec2 s){
+  vec2 h=scrubH(s),up=scrubH(s+vec2(-.0030,-.0042)),g=texture(uNB,s*4.9+.1).ba-.5;
+  float big=texture(uNA,s*4.9+.1).g,small=texture(uNA,s*6.7+.6).b,tiny=texture(uNA,s*11.3+.3).b,mid=texture(uNA,s*2.6+.37).r*.6+texture(uNA,s*7.1+.2).r*.4,bub=max(big*.95,small*.80);
+  float thin=smoothstep(.10,.74,h.x+(tiny-.5)*.20*smoothstep(0.,.25,h.x));
+  float e=(h.y-1.10)*.26+(mid-.53)*1.05+(h.x-.5)*.16+(bub-.52)*.09,heap=smoothstep(-.014,.030,e),edge=1.-smoothstep(.0,.11,e);
+  float dome=clamp(dot(normalize(vec3(-g*1.8,1.)),normalize(L)),0.,1.);
+  float lit=mix(.66+(h.x-up.x)*.95+(tiny-.5)*.14,.57+(h.x-up.x)*1.4+(mid-.53)*1.5+(dome-.66)*mix(.26,.90,edge)+(bub-.5)*mix(.16,.36,edge),heap);
+  return vec3(thin,heap,clamp(lit,0.,1.));
+}
 // Hands and water never leave a ruler-straight edge, so the map is read slightly off.
 vec2 wander(vec2 p,vec2 s,float k){
   vec2 w=(texture(uNB,s*2.1).rg-.5)*.052+(texture(uNB,s*6.1+.3).rg-.5)*.012;
@@ -284,14 +309,12 @@ vec3 fabric(vec2 p){
   float soap=smoothstep(0.,1.,uFoam);
   vec3 b=B(p);
   if(m<1.&&soap>0.){
-  vec2 sd=lather(s,1.);
+  vec3 sd=scrubbed(s);
   b=mix(b,wetDirt(b),soap*.75);
-  vec3 fm=mix(vec3(.66,.685,.70),vec3(1.),smoothstep(.22,.78,sd.y));
-  fm=mix(fm,uDirt*1.1+.30,.13);
-  float film=texture(uNA,s*vec2(3.1,2.2)+.4).r;
-  b=mix(b,vec3(.86,.865,.87),soap*(.10+.20*smoothstep(.35,.75,film)));   // wet, soapy, see-through
-  b*=1.-.22*soap*lather(s+vec2(-.006,-.010),1.).x*(1.-sd.x);              // the foam's own shade
-  b=mix(b,fm,sd.x*soap*.93);
+  vec3 fm=mix(vec3(.70,.72,.735),vec3(1.),smoothstep(.20,.80,sd.z));
+  fm=mix(fm,uDirt*1.1+.30,.12);
+  b=mix(b,vec3(.88,.885,.89),soap*.09);                                   // wet and soapy all over
+  b=mix(b,fm,soap*max(sd.x*.70,sd.y*.90));
   }
   vec3 c=A(p);
   // damp behind the head, then the nap lies one way, then the other: fresh vacuum lines

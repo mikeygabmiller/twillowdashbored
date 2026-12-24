@@ -19,6 +19,8 @@ export const DEFAULT_REEL = {
   labels: true, end: true, sound: true, beat: 'none', gleam: true, tint: false, seed: 7, hand: null,
 };
 
+// A reel of several spots moves quicker the more there are, so six still fit in about 25 seconds.
+const PACE = [1, 1.25, 1.38, 1.5, 1.62, 1.72];
 const TILT = 0.011;                                       // nobody lays tape dead straight
 
 export class Engine {
@@ -119,24 +121,24 @@ export class Engine {
   /* ---- timeline -------------------------------------------------------- */
   build() {
     const gl = this.gl, R = this.reel, ao = this.W / this.H;
-    let t = 0;
+    let t = 0; const N = this.pairs.length, quick = PACE[Math.min(N, PACE.length) - 1] || 1;
     this.segs = this.pairs.map((rt, i) => {
       const S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
       const sw = S.x1 - S.x0, sh = S.y1 - S.y0;
       const vh = sw / sh > ao ? sh : sw / ao, vw = vh * ao;
       const fx = clamp(rt.focus.x * rt.asp, S.x0 + vw / 2, S.x1 - vw / 2), fy = clamp(rt.focus.y, S.y0 + vh / 2, S.y1 - vh / 2);
-      const pl = plan(R.tool, { asp: rt.asp, S, vw, vh, seed: R.seed + i * 31, speed: R.speed * (this.pairs.length > 1 ? 1.25 : 1), hand: i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, cx: fx });
+      const tool = rt.src.tool || R.tool, pl = plan(tool, { asp: rt.asp, S, vw, vh, seed: R.seed + i * 31, speed: R.speed * quick, hand: i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, cx: fx });
       if (rt.mapTex) gl.deleteTexture(rt.mapTex);
       rt.mapTex = texture(gl, { data: pl.map.data, times: true, w: pl.map.w, h: pl.map.h });
       const first = i === 0, last = i === this.pairs.length - 1;
-      const lead = first ? (R.hook ? 1.55 : 1.0) : 0.55;
-      const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : 0.95);
-      const seg = { i, rt, S, vw, vh, fx, fy, pl, t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
+      const lead = first ? (R.hook ? 1.55 : 1.0) : N > 3 ? 0.46 : 0.55;
+      const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : N > 3 ? 0.78 : 0.95);
+      const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, name: rt.src.name || '', t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
       t = t1; return seg;
     });
-    this.wall = R.end && this.segs.length ? { t0: t, t1: t + 2.9 } : null;
+    this.wall = R.end && this.segs.length ? { t0: t, t1: t + (N > 4 ? 3.3 : 2.9) } : null;
     if (this.wall) t = this.wall.t1;
-    this.duration = t; this.dirty = false;
+    this.duration = t; this.dirty = false; this.grid = null;
     return this.segs;
   }
   // The moment that makes the best cover: words on, everything dirty.
@@ -192,13 +194,13 @@ export class Engine {
   }
 
   scene(sg, t) {
-    const { gl, ctx, W, H, k, reel: R } = this, { rt, pl } = sg, now = t - sg.r0;
-    if (R.tool === 'snap') return this.snap(sg, t);
+    const { gl, ctx, W, H, k, reel: R } = this, { rt, pl, tool } = sg, now = t - sg.r0;
+    if (tool === 'snap') return this.snap(sg, t);
     const cam = this.cam(sg, t), P = H / cam.h;           // px per photo height
     const px = (x, y) => [(x - cam.x) * P + W / 2, (y - cam.y) * P + H / 2];
-    const id = { tape: 'plain', slide: 'plain' }[R.tool] || R.tool;
+    const id = { tape: 'plain', slide: 'plain' }[tool] || tool;
     const pr = this.prog(id), pose = poseAt(pl.path, clamp(now, 0, pl.dur));
-    const lay = sg.lay, foamT = R.tool === 'foam' ? (t - lay) / 1.28 * R.speed : (t - lay) / 0.55;
+    const lay = sg.lay, foamT = tool === 'foam' ? (t - lay) / 1.28 * R.speed : (t - lay) / 0.55;
     const u = {
       uFlip: 1, uB: 0, uA: 1, uT: 2, uNA: 3, uNB: 4, uTs: [pl.map.w, pl.map.h],
       uCam: [cam.w / rt.asp, 0, (cam.x - cam.w / 2) / rt.asp, 0, cam.h, cam.y - cam.h / 2, 0, 0, 1],
@@ -209,23 +211,23 @@ export class Engine {
     gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
     [rt.b.t, rt.a.t, rt.mapTex, this.noise.a, this.noise.b].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
     const on = now > -0.05 && now < pl.dur + 0.04 && pose.on ? 1 : 0;
-    if (R.tool === 'spray' || R.tool === 'foam') {
+    if (tool === 'spray' || tool === 'foam') {
       const C = px(pose.x, pose.y), w = this.wandAt(C, now, pl.dur), tg = pl.hand ? [w.d[1], -w.d[0]] : [Math.cos(pose.ang), Math.sin(pose.ang)];
       u.uTool2 = [tg[0], tg[1], pl.brush.hw, on * smooth(inv(-0.05, 0.05, now)) * (1 - smooth(inv(pl.dur - 0.03, pl.dur + 0.04, now)))];
     }
-    if (R.tool === 'extract') { const h = this.headAt(pl, pose, now, cam); u.uTool[2] = pose.ang; u.uHead = [h.hw, h.off, h.flow, h.on ? 1 : 0]; }
-    if (R.tool === 'steam') {
+    if (tool === 'extract') { const h = this.headAt(pl, pose, now, cam); u.uTool[2] = pose.ang; u.uHead = [h.hw, h.off, h.flow, h.on ? 1 : 0]; }
+    if (tool === 'steam') {
       const was = (d) => { const q = poseAt(pl.path, clamp(now - d, 0, pl.dur)), v = now - d; return [q, (q.on ? 1 : 0) * smooth(inv(-0.02, 0.14, v)) * (1 - smooth(inv(pl.dur - 0.02, pl.dur + 0.14, v)))]; };
       const [, w0] = was(0), [q1, w1] = was(0.20), [q2, w2] = was(0.48);
       u.uHead = [q1.x, q1.y, q2.x, q2.y]; u.uTool2 = [pl.brush.r, w1, w2, w0];
     }
-    if (R.tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
-    if (R.tool === 'slide') u.uNow = 0;
+    if (tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
+    if (tool === 'slide') u.uNow = 0;
     gl.useProgram(pr.p); setU(gl, pr, u); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const st = { sg, t, now, cam, P, px, pose, pl, rt, on };
     this.bitN = 0;
-    const T = this['fx_' + R.tool]; if (T) T.call(this, st);
+    const T = this['fx_' + tool]; if (T) T.call(this, st);
     if (this.bitN) this.flushBits();
     ctx.drawImage(this.glc, 0, 0);
     if (st.over) st.over();
@@ -236,13 +238,13 @@ export class Engine {
    * The same drawing as the reel, except the path is still being made while it plays.
    * The canvas shows everything both photos share, so there's nothing he can't reach. */
   hand(i = 0) {
-    const gl = this.gl, rt = this.pairs[i], id = this.reel.tool, S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
+    const gl = this.gl, rt = this.pairs[i], id = rt.src.tool || this.reel.tool, S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
     const w = S.x1 - S.x0, h = S.y1 - S.y0, fixed = { x: (S.x0 + S.x1) / 2, y: (S.y0 + S.y1) / 2, w, h, z: 1 }, r = REACH[id] * Math.min(1, h), map = newMap(rt.asp);
     soften(map, id);
     const pre = id === 'foam' ? 1.45 : id === 'squeegee' || id === 'extract' ? 0.5 : 0.1, home = { t: -9, x: S.x1 - w * 0.1, y: S.y1 + h * 0.6, ang: 0, on: 0, lift: 1 };
     if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: map.data, times: true, w: map.w, h: map.h });
     const pl = { id, hand: true, pre, dur: 1e6, path: [home], brush: { kind: 'disc', r, hw: r }, map, wide: false, follow: () => [fixed.x, fixed.y] };
-    const sg = { i, rt, S, vw: w, vh: h, fx: fixed.x, fy: fixed.y, pl, t0: 0, lay: 0.05, r0: pre, r1: 1e6, t1: 1e6, first: true, last: true, live: true, fixed };
+    const sg = { i, rt, S, vw: w, vh: h, fx: fixed.x, fy: fixed.y, pl, t0: 0, lay: 0.05, r0: pre, r1: 1e6, t1: 1e6, first: true, last: true, live: true, fixed, tool: id, name: '' };
     const cells = []; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { const c = Math.floor((rt.safe.x0 + (x + 0.5) / 40 * (rt.safe.x1 - rt.safe.x0)) * map.w), q = Math.floor((rt.safe.y0 + (y + 0.5) / 40 * (rt.safe.y1 - rt.safe.y0)) * map.h); cells.push(q * map.w + c); }
     let ang = 0;
     const send = (y0, y1) => { const a = Math.max(0, Math.floor(y0 * map.h)), b = Math.min(map.h, Math.ceil(y1 * map.h)); if (b <= a) return; gl.bindTexture(gl.TEXTURE_2D, rt.mapTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, map.w, b - a, gl.RED, gl.FLOAT, map.data, a * map.w); };
@@ -539,7 +541,7 @@ export class Engine {
   words(sg, t, k) {
     const { ctx, W, H, reel: R } = this, u = t - sg.t0;
     if (sg.first && R.hook) {
-      const size = R.hook.length > 44 ? 82 : R.hook.length > 26 ? 96 : 112, end = sg.lay - sg.t0 + (R.tool === 'foam' ? 0.10 : R.tool === 'tape' ? -0.55 : -0.05);
+      const size = R.hook.length > 44 ? 82 : R.hook.length > 26 ? 96 : 112, end = sg.lay - sg.t0 + (sg.tool === 'foam' ? 0.10 : sg.tool === 'tape' ? -0.55 : -0.05);
       const lines = art.tapeLines(ctx, R.hook, W * 0.80, size * k), rr = rng(hash(R.hook)), top = H * (H / W > 1.5 ? 0.175 : 0.10);
       lines.forEach((ln, i) => {
         const c = art.tapeLabel(ln, size, { seed: i, k, color: R.tape }), rot = (rr() - 0.5) * 0.045 + (i % 2 ? 0.012 : -0.016), dx = (rr() - 0.5) * 60 * k;
@@ -548,12 +550,12 @@ export class Engine {
         if (go >= 1) return;
         art.put(ctx, c, W / 2 + dx + go * W * 0.55, y - go * H * 0.16, { rot: rot - go * 0.42, s: lerp(1.07, 1, set) * (1 + go * 0.22), a: 1 - smooth((go - 0.55) / 0.45) });
       });
-    } else if (R.labels && !/snap|tape|slide/.test(R.tool) && t < sg.r0) { // those three carry their own
+    } else if (R.labels && (sg.name || !/snap|tape|slide/.test(sg.tool)) && t < sg.r0) { // those three carry their own Before
       const inn = outBack(inv(0.02, 0.24, u), 1.3), go = inCubic(inv(sg.lay - sg.t0 - 0.05, sg.lay - sg.t0 + 0.25, u));
-      art.put(ctx, art.tapeLabel('Before', 84, { seed: 2, k, color: R.tape }), W * 0.5 + go * W * 0.4, H * 0.19 - go * H * 0.1, { rot: -0.035 - go * 0.4, s: lerp(1.3, 1, inn), a: smooth(inv(0, 0.08, u)) * (1 - go) });
+      art.put(ctx, art.tapeLabel(sg.name || 'Before', sg.name.length > 16 ? 72 : 84, { seed: 2 + sg.i * 3, k, color: R.tape }), W * 0.5 + go * W * 0.4, H * 0.19 - go * H * 0.1, { rot: -0.035 - go * 0.4, s: lerp(1.3, 1, inn), a: smooth(inv(0, 0.08, u)) * (1 - go) });
     }
     const v = t - sg.r1;
-    if (R.labels && v > 0.06 && R.tool !== 'snap') {
+    if (R.labels && v > 0.06 && sg.tool !== 'snap') {
       const a = inv(0.06, 0.28, v), out = sg.last && this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
       art.put(ctx, art.tapeLabel('After', 92, { seed: 3, k, color: R.tape }), W * 0.5, H * (H / W > 1.5 ? 0.19 : 0.13), { rot: 0.03, s: lerp(1.35, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
     }
@@ -570,14 +572,9 @@ export class Engine {
   drawWall(t) {
     const { ctx, W, H, k, reel: R } = this, u = t - this.wall.t0, segs = this.segs, sg = segs[segs.length - 1];
     ctx.drawImage(art.wallPaint(W, H), 0, 0);
+    if (segs.length > 4) { this.gallery(u); return this.signOff(u, H / W > 1.5); }
     const tall = H / W > 1.5, n = Math.min(segs.length, 4), spots = this.wallSpots(n, tall);
     const e = inOutCubic(u / 0.72);
-    const crop = (rt, asp) => { // the biggest piece of the shared area with that shape
-      const S = rt.safe, sw = (S.x1 - S.x0) * rt.asp, sh = S.y1 - S.y0, w = Math.min(sw, sh * asp), h = w / asp;
-      const cx = clamp(rt.focus.x * rt.asp, S.x0 * rt.asp + w / 2, S.x1 * rt.asp - w / 2), cy = clamp(rt.focus.y, S.y0 + h / 2, S.y1 - h / 2);
-      return { x: cx, y: cy, w, h };
-    };
-    const toSrc = (rt, c) => ({ x: (c.x - c.w / 2) / rt.asp * rt.w, y: (c.y - c.h / 2) * rt.h, w: c.w / rt.asp * rt.w, h: c.h * rt.h });
     const shown = segs.slice(-n), tapeOn = (key, x, y, rot, text, a) => {
       if (a <= 0) return;
       const c = art.tapeLabel(text, n > 1 ? 44 : 60, { seed: hash(key) % 50, k, color: R.tape });
@@ -599,13 +596,44 @@ export class Engine {
         tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(wait + 0.40, wait + 0.62, u));
       }
     });
-    const i = shown.length - 1, sp = spots[i], rt = sg.rt, c1 = crop(rt, sp.asp);
-    const dw = lerp(W, sp.w, e), dh = lerp(H, sp.w / sp.asp, e), asp = dw / dh;
+    const i = shown.length - 1, sp = spots[i];
+    this.shrink(sg, cam, e, sp.a, sp.w, sp.asp, sp.ar);
+    tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(0.74, 0.96, u));
+    this.signOff(u, tall);
+  }
+  // The last frame of the reel, getting smaller until it's a print like the others.
+  shrink(sg, cam, e, at, w, asp1, rot) {
+    const { ctx, W, H } = this, rt = sg.rt, c1 = crop(rt, asp1), dw = lerp(W, w, e), dh = lerp(H, w / asp1, e), asp = dw / dh;
     let sh = lerp(cam.h, c1.h, e), sw = sh * asp; const S = rt.safe, mw = (S.x1 - S.x0) * rt.asp, mh = S.y1 - S.y0, fit = Math.min(1, mw / sw, mh / sh); sw *= fit; sh *= fit;
     const cx = clamp(lerp(cam.x, c1.x, e), S.x0 * rt.asp + sw / 2, S.x1 * rt.asp - sw / 2), cy = clamp(lerp(cam.y, c1.y, e), S.y0 + sh / 2, S.y1 - sh / 2);
-    art.drawPrint(ctx, rt.a.c, lerp(W / 2, sp.a[0], e), lerp(H / 2, sp.a[1], e), dw, { rot: sp.ar * e, asp, border: 0.028 * smooth(e * 2), lift: Math.sin(Math.PI * clamp(e)) * 0.9, src: toSrc(rt, { x: cx, y: cy, w: sw, h: sh }) });
-    tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(0.74, 0.96, u));
-    // his name, under the prints with room to breathe
+    art.drawPrint(ctx, rt.a.c, lerp(W / 2, at[0], e), lerp(H / 2, at[1], e), dw, { rot: rot * e, asp, border: 0.028 * smooth(e * 2), lift: Math.sin(Math.PI * clamp(e)) * 0.9, src: toSrc(rt, { x: cx, y: cy, w: sw, h: sh }) });
+  }
+  // Five or six jobs: one print each, half before and half after with the tape down the middle.
+  gallery(u) {
+    const { ctx, W, H } = this, segs = this.segs, n = segs.length, sg = segs[n - 1], tall = H / W > 1.5, G = this.grid || (this.grid = this.gridFor(n, tall)), e = inOutCubic(u / 0.72);
+    segs.slice(0, -1).forEach((s, i) => {
+      const [x, y, rot] = G.at[i], d = outQuint(inv(0.24 + i * 0.09, 0.74 + i * 0.09, u)); if (d <= 0) return;
+      art.drawPrint(ctx, this.fifty(s, G), lerp(x + (x < W / 2 ? -1 : 1) * W * 0.3, x, d), lerp(y - H * 0.42, y, d), G.w * lerp(1.14, 1, d), { rot: lerp(rot + (i % 2 ? 0.34 : -0.34), rot, d), asp: G.asp, lift: 1 - d });
+    });
+    const [x, y, rot] = G.at[n - 1], half = smooth(inv(0.70, 0.82, u)), set = outBack(inv(0.70, 0.92, u), 1.4);
+    this.shrink(sg, this.cam(sg, this.wall.t0 - 1e-4), e, [x, y], G.w, G.asp, rot);
+    if (half > 0) { ctx.globalAlpha = half; art.drawPrint(ctx, this.fifty(sg, G), x, y, G.w * lerp(1.06, 1, set), { rot, asp: G.asp }); ctx.globalAlpha = 1; }
+  }
+  gridFor(n, tall) { // as big as they'll go in whatever shape the frame is
+    const { W, H, k } = this, asp = 4 / 3, top = H * (tall ? 0.108 : 0.045), room = (this.logo ? this.wallFoot(tall).y - H * 0.046 : H * 0.95) - top, gap = 44 * k; let best = null;
+    for (let cols = 2; cols <= 3; cols++) { const rows = Math.ceil(n / cols), w = Math.min((W * 0.90 - gap * (cols - 1)) / cols, (room - gap * (rows - 1)) / rows * asp); if (!best || w > best.w) best = { cols, rows, w }; }
+    const { cols, rows, w } = best, h = w / asp, y0 = top + (room - rows * h - (rows - 1) * gap) / 2, r = rng(this.reel.seed + 5);
+    const at = Array.from({ length: n }, (_, i) => { const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), c = i % cols; return [W / 2 + (c - (inRow - 1) / 2) * (w + gap) + (r() - 0.5) * 12 * k, y0 + h / 2 + row * (h + gap) + (r() - 0.5) * 12 * k, (r() - 0.5) * 0.055]; });
+    return { asp, w, at };
+  }
+  fifty(s, G) {
+    if (s.half) return s.half; const { k, reel: R } = this, w = Math.round(G.w), h = Math.round(w / G.asp), c = s.half = makeCanvas(w, h), g = c.getContext('2d'), q = toSrc(s.rt, crop(s.rt, G.asp)), tp = 21 * k;
+    g.imageSmoothingQuality = 'high'; g.drawImage(s.rt.b.c, q.x, q.y, q.w / 2, q.h, 0, 0, w / 2, h); g.drawImage(s.rt.a.c, q.x + q.w / 2, q.y, q.w / 2, q.h, w / 2, 0, w / 2, h);
+    g.translate(w / 2, h / 2); g.rotate(Math.PI / 2 + TILT * (s.i % 2 ? 1.6 : -1.6)); const t = art.tapeBlank(h * 1.12, tp, { color: R.tape, seed: 11 + s.i }); g.drawImage(t, -t.width / 2, -t.height / 2); return c;
+  }
+  // his name, under the prints with room to breathe
+  signOff(u, tall) {
+    const { ctx, W, k, reel: R } = this;
     if (this.logo) {
       const a = outCubic(inv(0.80, 1.25, u)), box = this.wallFoot(tall), lh = box.h * (tall ? 0.70 : 0.70), lw = lh * this.logo.width / this.logo.height;
       ctx.globalAlpha = a; ctx.drawImage(this.logo, W / 2 - lw / 2, box.y + (1 - a) * 26 * k, lw, lh);
@@ -642,6 +670,13 @@ export class Engine {
   /* A single still, for a cover or a Google photo. */
   still(t) { this.draw(t); return this.out; }
 }
+
+// The biggest piece of what both photos share, in a given shape, around the part that changed most.
+const crop = (rt, asp) => {
+  const S = rt.safe, sw = (S.x1 - S.x0) * rt.asp, sh = S.y1 - S.y0, w = Math.min(sw, sh * asp), h = w / asp;
+  return { x: clamp(rt.focus.x * rt.asp, S.x0 * rt.asp + w / 2, S.x1 * rt.asp - w / 2), y: clamp(rt.focus.y, S.y0 + h / 2, S.y1 - h / 2), w, h };
+};
+const toSrc = (rt, c) => ({ x: (c.x - c.w / 2) / rt.asp * rt.w, y: (c.y - c.h / 2) * rt.h, w: c.w / rt.asp * rt.w, h: c.h * rt.h });
 
 /* Looks at the two shots once they line up: where did the most change (that's what the
  * camera should linger on), which few spots tell the story, and what colour the dirt is. */

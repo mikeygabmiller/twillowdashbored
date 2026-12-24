@@ -5,7 +5,8 @@
 //   node scripts/studio-render.mjs --pair b.jpg,a.jpg --tool foam --stills 0.6,2.1,3.0 --out look.jpg
 //
 //   --pair B,A      two photos, in order. Repeat for more spots. One photo alone is taken as a
-//                   side-by-side (before on the left) and cut in two.
+//                   side-by-side (before on the left) and cut in two. Add tool=foam and
+//                   name=Back seat after the photos to give that spot its own.
 //   --kind mat      what it is (see KINDS in words.js): picks the tool, the tip and the caption
 //   --tool spray    or choose the tool yourself (see TOOLS in tools.js)
 //   --hook --note --town --format 9:16|4:5|1:1 --tape blue --beat none --speed 1 --seed 7
@@ -28,7 +29,7 @@ for (let i = 0; i < av.length; i++) {
   const v = av[++i]; if (k === 'pair') arg.pair.push(v.split(',')); else arg[k] = v;
 }
 if (!arg.pair.length || !arg.out) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n')); process.exit(1); }
-const PUB = fileURLToPath(new URL('../public/', import.meta.url)), work = mkdtempSync(join(tmpdir(), 'fifty-')), out = resolve(arg.out), files = arg.pair.map((p) => p.map((f) => resolve(f)));
+const PUB = fileURLToPath(new URL('../public/', import.meta.url)), work = mkdtempSync(join(tmpdir(), 'fifty-')), out = resolve(arg.out), files = arg.pair.map((p) => p.filter((f) => !/^\w+=/.test(f)).map((f) => resolve(f))), own = arg.pair.map((p) => Object.fromEntries(p.filter((f) => /^\w+=/.test(f)).map((f) => [f.slice(0, f.indexOf('=')), f.slice(f.indexOf('=') + 1)])));
 const TYPE = { html: 'text/html', js: 'text/javascript', woff2: 'font/woff2', css: 'text/css', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' };
 const server = createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
@@ -45,17 +46,17 @@ const hands = await Promise.all(Array.from({ length: N }, async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage(); p.on('pageerror', (e) => { console.error('page error: ' + e.message); process.exitCode = 1; }); await p.goto(url); return { b, p };
 }));
-const setup = async ({ n, reel, kind, scale }) => {
+const setup = async ({ n, own, reel, kind, scale }) => {
   const [P, H, W, T, E0] = await Promise.all(['player', 'photos', 'words', 'tools', 'engine'].map((m) => import(`/studio/js/${m}.js`))), k = W.kindOf(kind), said = [];
   const c = document.createElement('canvas'), f = E0.FORMATS[reel.format]; c.width = Math.round(f.w * scale / 2) * 2; c.height = Math.round(f.h * scale / 2) * 2; const E = await P.makeEngine(c);
   const get = async (i, j) => { const r = await fetch(`/in/${i}/${j}`); return H.readFile(new File([await r.blob()], `${i}-${j}.jpg`, { type: r.headers.get('content-type') })); }; let ok = true;
   for (let i = 0; i < n.length; i++) {
     let two; if (n[i] === 1) { two = await H.splitPicture(await get(i, 0)); if (!two) throw new Error(`photo ${i + 1} doesn't look like a side-by-side`); } else two = [await get(i, 0), await get(i, 1)];
-    const fit = await H.lineUp(two[0].c, two[1].c); ok = ok && fit.ok; said.push(fit.ok ? `lined up (${fit.n} matching points, confidence ${fit.conf.toFixed(2)})` : "didn't line up"); E.addPair({ before: two[0].c, after: two[1].c, fit: fit.ok ? fit : {}, spot: 'p' + i }, n.length > 2 ? 1600 : n.length > 1 ? 1900 : 2200);
+    const fit = await H.lineUp(two[0].c, two[1].c); ok = ok && fit.ok; said.push(fit.ok ? `lined up (${fit.n} matching points, confidence ${fit.conf.toFixed(2)})` : "didn't line up"); E.addPair({ before: two[0].c, after: two[1].c, fit: fit.ok ? fit : {}, spot: 'p' + i, name: own[i].name || '', tool: own[i].tool || null }, n.length > 2 ? 1600 : n.length > 1 ? 1900 : 2200);
   }
-  E.set({ ...reel, tool: reel.tool || (!ok ? 'snap' : k ? k.tool : 'tape') }); E.build(); window.E = E; return { said, d: E.duration, w: E.W, h: E.H, tool: E.reel.tool, segs: E.segs.map((s) => [s.lay, s.r0, s.r1].map((x) => +x.toFixed(2))) };
+  E.set({ ...reel, tool: reel.tool || (!ok ? 'snap' : k ? k.tool : 'tape') }); E.build(); window.E = E; return { said, d: E.duration, w: E.W, h: E.H, tool: E.segs.map((s) => s.tool).join(', '), segs: E.segs.map((s) => [s.lay, s.r0, s.r1].map((x) => +x.toFixed(2))) };
 };
-const info = (await Promise.all(hands.map(({ p }) => p.evaluate(setup, { n: files.map((f) => f.length), reel, kind: arg.kind || '', scale: +arg.at || 1 }))))[0];
+const info = (await Promise.all(hands.map(({ p }) => p.evaluate(setup, { n: files.map((f) => f.length), own, reel, kind: arg.kind || '', scale: +arg.at || 1 }))))[0];
 info.said.forEach((s, i) => console.log(`pair ${i + 1}: ${s}`)); console.log(`${info.tool}, ${info.d.toFixed(1)} s, ${info.w}x${info.h}, washes at ${info.segs.map((s) => s[1] + ' to ' + s[2]).join(' and ')}`);
 mkdirSync(dirname(out), { recursive: true }); const t0 = Date.now();
 if (stills) {

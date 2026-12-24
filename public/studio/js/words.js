@@ -4,34 +4,38 @@
 
 export const TOWNS = ['Snohomish', 'Lake Stevens', 'Everett', 'Monroe', 'Mill Creek', 'Marysville', 'Bothell', 'Duvall', 'Mukilteo', 'Woodinville', 'Granite Falls', 'Arlington'];
 
-// `tool` is what a new reel of that kind starts with.
+// `tool` is what a new reel of that kind starts with, `also` what a recap reaches for when
+// that one's already been used.
 export const KINDS = [
-  { id: 'mat', name: 'Floor mat', it: 'floor mat', tool: 'spray', hooks: ['Same floor mat.', "Yes, it's the same mat", "Let's find this floor mat"],
+  { id: 'mat', name: 'Floor mat', it: 'floor mat', tool: 'spray', also: ['foam', 'peel'], hooks: ['Same floor mat.', "Yes, it's the same mat", "Let's find this floor mat"],
     tip: 'If yours looks like the first one: pull it out, shake it off outside, then car wash soap and a stiff brush along the grooves. Dry both sides before it goes back in, or it traps water against the carpet.', ask: "What's the strangest thing you've found under a floor mat?" },
-  { id: 'cargo', name: 'Cargo area', it: 'cargo area', tool: 'spray', hooks: ['Same cargo area.', 'The back gets the worst of it', 'When I opened the hatch'],
+  { id: 'cargo', name: 'Cargo area', it: 'cargo area', tool: 'spray', also: ['peel', 'extract'], hooks: ['Same cargo area.', 'The back gets the worst of it', 'When I opened the hatch'],
     tip: 'Cargo areas take a beating: groceries, sports gear, dogs, wet boots. If you have a rubber mat back there, scrub along the grooves. Scrubbing across them skips right over the dirt at the bottom.', ask: "What's in the back of yours right now?" },
-  { id: 'seat', name: 'Seats', it: 'back seat', tool: 'steam', hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
+  { id: 'seat', name: 'Seats', it: 'back seat', tool: 'steam', also: ['extract', 'peel'], hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
     tip: 'Doing yours at home? Take everything loose out first, then vacuum before any cleaner touches it. Wet crumbs turn into paste in the seams.', ask: 'What did you find the last time you looked under the seats?' },
-  { id: 'footwell', name: 'Footwell', it: 'footwell', tool: 'extract', hooks: ['Same footwell.', 'Where your feet live', "No judgment, I've seen it all"],
+  { id: 'footwell', name: 'Footwell', it: 'footwell', tool: 'extract', also: ['steam', 'peel'], hooks: ['Same footwell.', 'Where your feet live', "No judgment, I've seen it all"],
     tip: 'Slide the seat all the way forward and vacuum, then all the way back and vacuum again. A lot of what is under there hides in the seat tracks.', ask: 'When did you last slide yours all the way back?' },
-  { id: 'dash', name: 'Dash', it: 'dash', tool: 'steam', hooks: ['Same dash.', 'The dust you stopped noticing'],
+  { id: 'dash', name: 'Dash', it: 'dash', tool: 'steam', also: ['peel', 'slide'], hooks: ['Same dash.', 'The dust you stopped noticing'],
     tip: 'A soft dry brush first, for the vents and the seams, then a barely damp microfiber. Wiping dry dust with a wet towel just moves it around.', ask: 'How long since yours got more than a sleeve?' },
-  { id: 'steering', name: 'Steering wheel', it: 'steering wheel', tool: 'steam', hooks: ['Same steering wheel.', 'You touch this every day'],
+  { id: 'steering', name: 'Steering wheel', it: 'steering wheel', tool: 'steam', also: ['peel', 'tape'], hooks: ['Same steering wheel.', 'You touch this every day'],
     tip: 'Put interior cleaner on a microfiber, not straight on the wheel, and fold to a clean side every pass.', ask: 'When did yours last get cleaned?' },
-  { id: 'paint', name: 'Paint', it: 'paint', tool: 'foam', hooks: ['Same car.', "There's a color under there"],
+  { id: 'paint', name: 'Paint', it: 'paint', tool: 'foam', also: ['squeegee', 'spray'], hooks: ['Same car.', "There's a color under there"],
     tip: 'Rinse the whole car before you touch it, and use two buckets: one for soap, one to rinse the mitt. A lot of the fine scratches you see in the sun come from washing.', ask: 'What color is yours supposed to be?' },
-  { id: 'wheels', name: 'Wheels', it: 'wheel', tool: 'foam', hooks: ['Same wheel.', "That's brake dust"],
+  { id: 'wheels', name: 'Wheels', it: 'wheel', tool: 'foam', also: ['spray', 'peel'], hooks: ['Same wheel.', "That's brake dust"],
     tip: 'Wheels get their own brush and their own mitt, so that grit never ends up on your paint.', ask: 'What color are yours under there?' },
-  { id: 'headlight', name: 'Headlight', it: 'headlight', tool: 'polish', hooks: ['Same headlight.', "It's not your bulbs", 'Yours might look like this'],
+  { id: 'headlight', name: 'Headlight', it: 'headlight', tool: 'polish', also: ['peel', 'tape'], hooks: ['Same headlight.', "It's not your bulbs", 'Yours might look like this'],
     tip: "That haze is on the outside of the plastic. It's sun damage, so a brighter bulb won't fix it.", ask: 'Go look at yours in the daylight. Clear or cloudy?' },
-  { id: 'glass', name: 'Glass', it: 'window', tool: 'squeegee', hooks: ['Same window.', "You've been looking through this"],
+  { id: 'glass', name: 'Glass', it: 'window', tool: 'squeegee', also: ['slide', 'tape'], hooks: ['Same window.', "You've been looking through this"],
     tip: 'Do the inside too. One damp towel to clean, one dry towel to finish, and wipe one direction inside and the other direction outside so you can tell which side a streak is on.', ask: 'Which side are your streaks on?' },
-  { id: 'whole', name: 'Whole car', it: 'car', tool: 'slide', hooks: ['Same car.', "No judgment, I've seen it all"],
+  { id: 'whole', name: 'Whole car', it: 'car', tool: 'slide', also: ['peel', 'snap'], hooks: ['Same car.', "No judgment, I've seen it all"],
     tip: '', ask: 'Which photo looks more like yours?' },
 ];
 export const kindOf = (id) => KINDS.find((k) => k.id === id) || null;
+// The spots on the camera's list, and which kind each one is.
+export const SPOTS = [['Driver footwell', 'footwell'], ['Back seat', 'seat'], ['Cargo area', 'cargo'], ['Outside front corner', 'paint'], ['Dash', 'dash'], ['Wheel', 'wheels'], ['Headlight', 'headlight'], ['Floor mat', 'mat']];
+export const kindNamed = (name) => { const s = SPOTS.find((x) => x[0] === name) || KINDS.map((k) => [k.name, k.id]).find((x) => x[0] === name); return s ? s[1] : ''; };
 export const EVERY_HOOK = ['Same car.', "No judgment, I've seen it all", 'This is one car'];
-export const hooksFor = (kind) => { const k = kindOf(kind); return [...new Set([...(k ? k.hooks : []), ...EVERY_HOOK])].slice(0, 6); };
+export const hooksFor = (kind, recap) => { if (recap) return [recap.of ? `A few from ${recap.of}.` : 'A few of my favorites.', 'Which one is yours?', "No judgment, I've seen it all"]; const k = kindOf(kind); return [...new Set([...(k ? k.hooks : []), ...EVERY_HOOK])].slice(0, 6); };
 export const NOTES = ['Yours next?', 'Which half is yours?', 'I come to you'];
 
 // True or not at all: only said when both photos carry a time and it's the same day.
@@ -46,21 +50,30 @@ export const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'num
 
 const LINK = 'https://mikeysdetailing.com';
 const tag = (t) => '#' + t.toLowerCase().replace(/[^a-z]/g, '') + 'wa';
+// Two of his towns sit in King County.
+const county = (towns) => (towns.length && towns.every((t) => /Duvall|Woodinville/.test(t)) ? '#kingcountywa' : '#snohomishcounty');
 // One caption for each place, because they work differently: Instagram can't link, a
 // Google post with a phone number in it can get turned down.
 export function captions(job, { ask = false } = {}) {
+  if (job.recap) return recapWords(job.recap, ask);
   const k = kindOf(job.kind), n = job.spots.filter((s) => s.on).length, it = n > 1 && !(k && k.id === 'whole') ? 'car' : k ? k.it : 'car';
   const top = `Same ${it}, before and after.${job.town ? ` This one was in ${job.town}.` : ''}`;
   const tip = k && k.tip && !(n > 1) ? k.tip : '', q = k ? k.ask : 'Which side looks more like yours?';
   const outside = k && /paint|wheels|headlight|glass|whole/.test(k.id);
-  const county = /Duvall|Woodinville/.test(job.town || '') ? '#kingcountywa' : '#snohomishcounty'; // the two of his towns that sit in King County
-  const tags = [county, '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
+  const tags = [county(job.town ? [job.town] : []), '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
   const join = (...a) => a.filter(Boolean).join('\n\n');
   return {
     Instagram: join(top, tip, ask ? 'Want yours done? Exact price in 60 seconds, link in bio.' : q, tags.join(' ')),
     Facebook: join(top, tip, ask ? `Want yours done? Exact price in 60 seconds: ${LINK}` : q),
     Google: join(top, tip, job.town ? `I come to your driveway in ${job.town}.` : 'I come to you, in Snohomish and the towns around it.'),
   };
+}
+
+function recapWords({ of, towns = [] }, ask) {
+  const where = towns.length > 1 ? `${towns.slice(0, -1).join(', ')} and ${towns[towns.length - 1]}` : towns[0] || '', join = (...a) => a.filter(Boolean).join('\n\n');
+  const top = `${of ? `A few from ${of}` : 'A few of my favorites'}, before and after.${where ? ` These were in ${where}.` : ''}`, q = 'Which one looks the most like yours?';
+  const tags = [county(towns), '#mobiledetailing', '#cardetailing', '#beforeandafter', towns.length ? tag(towns[0]) : '#pnw'];
+  return { Instagram: join(top, ask ? 'Want yours done? Exact price in 60 seconds, link in bio.' : q, tags.join(' ')), Facebook: join(top, ask ? `Want yours done? Exact price in 60 seconds: ${LINK}` : q), Google: join(top, 'I come to you, in Snohomish and the towns around it.') };
 }
 
 // Straight off his Google profile, word for word. Never shorten one, never fix one.
