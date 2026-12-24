@@ -7,7 +7,8 @@ import { TOOLS, toolById } from './tools.js';
 import { FORMATS } from './engine.js';
 import { TAPES } from './art.js';
 import { BEATS } from './audio.js';
-import { hooksFor, tipFor, NOTES, REVIEWS, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
+import { IDEAS } from './ideas.js';
+import { hooksFor, tipFor, teach, NOTES, REVIEWS, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
 import { jobThumb } from './thumb.js';
 import { photoMeta } from './photos.js';
 import { wakeAudio } from './player.js';
@@ -92,7 +93,7 @@ export default async function studio(page, id) {
       // the tool you'd really use: nobody pressure-washes a leather seat.
       const many = live(); if (scope && !spotOf()) scope = null;
       const which_ = many.length > 1 && h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Which spot to change' }, [null, ...many].map((s) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(scope === (s && s.id)), onclick: () => { scope = s && s.id; buzz(6); draw(); if (s) change({}, 'reveal', s.id); } }, s ? s.name || `Spot ${job.spots.indexOf(s) + 1}` : 'Every spot')));
-      const ask = !job.kind && h('div', { class: 'ask' }, h('span', { class: 'lab' }, 'What is it?'), h('div', { class: 'chips' }, KINDS.map((x) => h('button', { type: 'button', onclick: () => { job.kind = x.id; keep(); buzz(8); if (!R.hookOwn) R.hook = x.hooks[0]; P.t = 0; job.spots.forEach((s) => { s.tool = null; }); P.retool(job); change({ tool: x.tool }, 'reveal'); draw(); toast(`${toolById(x.tool).name}, and a caption tip for ${x.name.toLowerCase()}`); } }, x.name))));
+      const idea = IDEAS.find((x) => x.id === pref('idea', '')), ask = !job.kind && h('div', { class: 'ask' }, h('span', { class: 'lab' }, 'What is it?'), h('div', { class: 'chips' }, [...KINDS, ...(idea ? [idea] : [])].map((x) => h('button', { type: 'button', onclick: () => { job.kind = x.id; keep(); buzz(8); if (!R.hookOwn) R.hook = x.hooks[0]; if (job.spots.length < 2) teach(R, x); P.t = 0; job.spots.forEach((s) => { s.tool = null; }); P.retool(job); change({ tool: x.tool }, 'reveal'); draw(); toast(`${toolById(x.tool).name}, and a caption tip for ${x.name.toLowerCase()}`); } }, x.name))));
       return [ask, which_, tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
     },
     words() {
@@ -187,9 +188,9 @@ export default async function studio(page, id) {
   async function blur(s) { P.pause(); const m = await import('./fix.js'); m.blurSheet(s, async () => { s.ver = (s.ver || 0) + 1; await reload(); }); }
   function details() {
     const t = h('input', { type: 'text', id: 'd-t', value: job.title, maxlength: '40', placeholder: 'RAV4 cargo mat', autocomplete: 'off' }), pick = (label, list, key, get) => { const g = h('div', { class: 'chips wrap', role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(job[key] === get(x)), onclick: (e) => { const v = job[key] === get(x) ? '' : get(x); job[key] = v; [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget && !!v))); if (key === 'kind' && v) fromKind(); keep(); } }, x.name || x))); return g; };
-    sheet({ title: 'Job details', onclose: () => { job.title = t.value.trim() || job.title; name.textContent = job.title || 'Untitled job'; keep(); if (tab === 'words') draw(); }, body: h('div', { class: 'form' }, h('label', { for: 'd-t' }, 'Name'), t, h('span', { class: 'lab' }, 'What is it?'), pick('What is it?', KINDS, 'kind', (k) => k.id), h('span', { class: 'lab' }, 'Town, for the caption'), pick('Town', TOWNS, 'town', (x) => x)) });
+    sheet({ title: 'Job details', onclose: () => { job.title = t.value.trim() || job.title; name.textContent = job.title || 'Untitled job'; keep(); if (tab === 'words') draw(); }, body: h('div', { class: 'form' }, h('label', { for: 'd-t' }, 'Name'), t, h('span', { class: 'lab' }, 'What is it?'), pick('What is it?', [...KINDS, ...IDEAS.filter((k) => k.id === job.kind || k.id === pref('idea', ''))], 'kind', (k) => k.id), h('span', { class: 'lab' }, 'Town, for the caption'), pick('Town', TOWNS, 'town', (x) => x)) });
   }
-  function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (!R.toolOwn && !job.sample && !job.spots.some((s) => s.tool)) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
+  function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (job.spots.length < 2) teach(R, k); if (!R.toolOwn && !job.sample && !job.spots.some((s) => s.tool)) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
 
   // Keyboard up: the tray takes the room that's left and the picture shrinks above it.
   const unkey = keyboard(page), vv = window.visualViewport, fit = () => { page.style.setProperty('--h', (vv ? vv.height : innerHeight) + 'px'); if (vv) window.scrollTo(0, 0); };

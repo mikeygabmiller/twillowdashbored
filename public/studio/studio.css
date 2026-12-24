@@ -66,6 +66,7 @@ input::placeholder{color:#7a868e;font-weight:500}
 .start{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:18px 16px 0}.start .btn{padding:0 8px;min-height:56px}
 .blank{border:2px dashed #b9c3ca;padding:40px 24px;border-radius:4px;text-align:center;color:var(--soft);font-size:17px}
 .jobs,.waiting{padding:30px 16px 0}.jobs h2,.waiting h2{padding-bottom:12px}
+.next{padding:34px 16px 0}.next h2{padding-bottom:20px}.idea{background:var(--paper);box-shadow:0 1px 3px rgba(12,24,34,.28);padding:0 16px 10px;display:grid;gap:8px;justify-items:start}.idea .tag{height:28px;margin-left:-2px;display:flex;align-items:center}.idea small{font-size:15px;line-height:1.35}.idea .pair{width:100%;padding-top:6px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;min-height:42px}.jobs .head h2{padding:0}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}
 .tile{position:relative}.tile .open{display:block;width:100%;text-align:left}
@@ -162,7 +163,7 @@ input::placeholder{color:#7a868e;font-weight:500}
 .dots{display:flex}.dots button{width:32px;height:44px;position:relative}.dots button::after{content:"";position:absolute;left:10px;top:16px;width:12px;height:12px;border-radius:50%;background:#fff;opacity:.6;box-shadow:0 1px 4px rgba(0,0,0,.5)}.dots [aria-current=true]::after{opacity:1;background:var(--tape)}
 
 @media (min-width:900px){
-  .cols{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.jobs{padding-top:14px}
+  .cols{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.col-b>:first-child{padding-top:14px}
   .p-job{grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr)}.p-job .bar{grid-column:1/-1}.desk{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}.panel{height:auto;flex:1}.tray{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 9px;overflow:visible}.tray .tool{width:auto}
   .sheet-wrap{align-items:center}.sheet{border-radius:14px;max-height:calc(100dvh - 60px)}
 }

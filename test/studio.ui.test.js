@@ -60,6 +60,9 @@ try {
   ok('his four sample jobs are there on the first open', await p.locator('.tile').count() === 4);
   ok('the two ways to start are on the first screen', await p.locator('text=Shoot a job').isVisible() && await p.locator('text=Use photos').isVisible());
   const off = []; const chk = async (n) => (await tidy(p)).forEach((x) => off.push(n + ': ' + x)); await p.waitForTimeout(500); await chk('home');
+  const says = () => p.locator('.idea canvas').getAttribute('aria-label'), one1 = await says(); await p.click('.idea >> text=Another idea'); const two2 = await says(), three3 = (await p.click('.idea >> text=Another idea'), await says());
+  ok('it offers one thing to shoot next, and another when he asks', !!one1 && new Set([one1, two2, three3]).size === 3, [one1, two2, three3]); await chk('ideas');
+  const again = await c.newPage(); await again.goto(url); const later1 = await again.locator('.idea canvas').getAttribute('aria-label'); await again.close(); ok("and it's still the one he left it on the next time", later1 === three3, [later1, three3]);
 
   section('Two photos, wrong order, nothing else touched');
   const t0 = Date.now(), [pick] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Use photos')]);
@@ -168,7 +171,12 @@ try {
     setInterval(() => { if (!im.naturalWidth) return; g.filter = window.__after || sessionStorage.after ? 'brightness(1.12)' : 'none'; const s = Math.max(1280 / im.naturalWidth, 960 / im.naturalHeight); g.drawImage(im, (1280 - im.naturalWidth * s) / 2, (960 - im.naturalHeight * s) / 2, im.naturalWidth * s, im.naturalHeight * s); }, 90);
     navigator.mediaDevices.getUserMedia = async () => cv.captureStream(12);
   });
-  await q.goto(url); await q.waitForSelector('.tile'); await q.click('text=Shoot a job'); await q.waitForFunction(() => { const b = document.querySelector('.shutter'); return b && !b.disabled; }); await q.waitForTimeout(300);
+  await q.goto(url); await q.waitForSelector('.tile'); const next = () => q.locator('.idea canvas').getAttribute('aria-label'), was = await next(); await q.click('.idea >> text=Shoot this'); await q.waitForFunction(() => { const b = document.querySelector('.shutter'); return b && !b.disabled; });
+  ok('"Shoot this" opens the camera on that spot', await q.locator('.spotrow [aria-pressed=true]').textContent() === was); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting');
+  ok('and home moves on to the next one', await next() !== was, [was, await next()]);
+  await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const told = await jobNow(q), its = await q.evaluate(async (n) => (await import('/studio/js/ideas.js')).IDEAS.find((x) => x.name === n), was);
+  ok('its reel comes out with the words already on it', told.kind === its.id && told.reel.hook === its.hooks[0] && told.reel.say === its.say, [told.kind, told.reel.hook, told.reel.say]);
+  await q.evaluate(() => { sessionStorage.removeItem('after'); }); await go(q, '/'); await q.waitForSelector('.idea'); await q.click('text=Shoot a job'); await q.waitForFunction(() => { const b = document.querySelector('.shutter'); return b && !b.disabled; }); await q.waitForTimeout(300);
   await q.click('.spotrow >> text=Cargo area'); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting'); ok('the before is saved and waiting for its after', true);
   await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForSelector('.ghost:not([hidden])'); ok('the before shows through for the second visit', true);
   await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const shot = await jobNow(q); ok('it took the after by itself once it lined up, and the reel was ready', shot.spots[0].ok && !!shot.spots[0].after, shot.spots[0]); await cam.c.close();

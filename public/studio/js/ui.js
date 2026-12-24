@@ -15,7 +15,10 @@ export function h(tag, attrs, ...kids) {
   }
   add(el, kids); return el;
 }
-function add(el, kids) { kids.flat(9).forEach((c) => { if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : String(c)); }); }
+// Apostrophes get set the way a printer would. Not in a box he types in (it's his text), and not
+// in a customer's review (it's theirs).
+const typeset = (t) => t.replace(/(\w)'(\w)/g, '$1\u2019$2');
+function add(el, kids) { const own = /^(TEXTAREA|BLOCKQUOTE|OPTION)$/.test(el.tagName); kids.flat(9).forEach((c) => { if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : own ? String(c) : typeset(String(c))); }); }
 
 const P = {
   back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', play: 'M8 5.2v13.6L19 12z', pause: 'M8 5.5v13M16 5.5v13',

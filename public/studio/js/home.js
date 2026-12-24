@@ -1,12 +1,14 @@
 // Home: his latest job as a live 50/50, two ways to start a new one, and every job so far.
 import { h, icon, btn, iconBtn, tape, sheet, toast, calm } from './ui.js';
-import { listJobs, deleteJob, sweep, saveJob, getFile } from './store.js';
+import { listJobs, deleteJob, sweep, saveJob, getFile, pref, setPref } from './store.js';
 import { seed } from './samples.js';
 import { getPlayer, go, route, install, shared } from './app.js';
 import { splitView, frame, cut } from './split.js';
 import { jobThumb } from './thumb.js';
 import { usePhotos } from './importer.js';
 import { canRecap, recapSheet } from './recap.js';
+import { ideaQueue, lastMonth } from './ideas.js';
+import { kindNamed } from './words.js';
 import { wait } from './util.js';
 
 const full = (j) => j.spots.filter((s) => s.before && s.after);
@@ -21,7 +23,7 @@ export default async function home(page) {
   const start = h('div', { class: 'start' }, btn('Shoot a job', () => go('/shoot'), { ic: 'camera', kind: 'red' }), btn('Use photos', () => usePhotos(), { ic: 'photos', kind: 'white' }));
   const box = h('section', { class: 'hero', 'aria-label': 'Latest job' }), half = jobs.filter((j) => j.spots.some((s) => s.before && !s.after));
   const list = h('section', { class: 'jobs' }, h('div', { class: 'head' }, h('h2', null, 'Your jobs'), canRecap(jobs) ? btn('Make a recap', recapSheet, { ic: 'film', kind: 'white', cls: 'sm' }) : null), h('div', { class: 'grid' }, jobs.filter((j) => !half.includes(j)).map(tile)));
-  page.append(bar, h('div', { class: 'cols' }, h('div', { class: 'col-a' }, box, start), h('div', { class: 'col-b' }, half.length ? h('section', { class: 'waiting' }, h('h2', null, 'Waiting on the after'), half.map(waitRow)) : null, jobs.length ? list : null)));
+  page.append(bar, h('div', { class: 'cols' }, h('div', { class: 'col-a' }, box, start), h('div', { class: 'col-b' }, half.length ? h('section', { class: 'waiting' }, h('h2', null, 'Waiting on the after'), half.map(waitRow)) : null, next(jobs), jobs.length ? list : null)));
   if (top) showHero(top).catch((e) => { console.error(e); box.remove(); }); else box.append(h('div', { class: 'blank' }, h('p', null, 'Two photos of the same spot, one before and one after. That makes a video.')));
 
   async function showHero(job) {
@@ -46,6 +48,18 @@ export default async function home(page) {
     await wait(250); if (!gone && !done) P.play();
   }
 
+  // One spot worth stopping for, with the words already written. It stays the same one until he
+  // shoots it or asks for another. Anything he's shot since last winter isn't offered again.
+  function next(all) {
+    const month = new Date().getMonth() + 1, shot = all.filter((j) => !j.sample && Date.now() - j.created < 2.6e10).flatMap((j) => [j.kind, ...j.spots.map((s) => kindNamed(s.name))]), list = ideaQueue(month, shot); if (!list.length) return null;
+    let i = Math.max(0, list.findIndex((x) => x.id === pref('idea', ''))); const card = h('div', { class: 'idea' });
+    const show = () => {
+      const x = list[i], m = lastMonth(x, month), says = x.hooks[0]; setPref('idea', x.id);
+      card.replaceChildren(h('div', { class: 'tag' }, tape(x.name, 30, { seed: x.id.length + 2, rot: -0.02 })), h('p', null, x.how), h('small', null, 'The words are ready. It opens with ', h('q', null, /[?!]$/.test(says) ? says : says.replace(/\.$/, '') + (m ? ',' : '.')), m ? ` and it's good through ${new Date(2026, m - 1, 1).toLocaleDateString('en-US', { month: 'long' })}.` : ''),
+        h('div', { class: 'pair' }, btn('Shoot this', () => { shared.idea = x.id; go('/shoot'); }, { ic: 'camera', kind: 'white' }), list.length > 1 ? btn('Another idea', () => { i = (i + 1) % list.length; show(); }, { kind: 'quiet' }) : null));
+    };
+    show(); return h('section', { class: 'next' }, h('h2', null, 'One to shoot next'), card);
+  }
   function tile(j) {
     const n = full(j).length, img = h('span', { class: 'mini', style: j.thumb ? { backgroundImage: `url(${j.thumb})` } : {} });
     if (!j.thumb) jobThumb(j).then((u) => { if (u) img.style.backgroundImage = `url(${u})`; }).catch(() => {});

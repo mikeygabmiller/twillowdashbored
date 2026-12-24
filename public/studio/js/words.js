@@ -1,6 +1,7 @@
 // The words on the tape and under the post. His voice: short, first person, nothing the
 // photo doesn't show. Everything here is a starting point he can type over.
 // No em dashes, no invented stories, no prices, nothing about being licensed or insured.
+import { IDEAS } from './ideas.js';
 
 export const TOWNS = ['Snohomish', 'Lake Stevens', 'Everett', 'Monroe', 'Mill Creek', 'Marysville', 'Bothell', 'Duvall', 'Mukilteo', 'Woodinville', 'Granite Falls', 'Arlington'];
 
@@ -41,15 +42,17 @@ export const KINDS = [
   { id: 'whole', name: 'Whole car', it: 'car', tool: 'slide', also: ['peel', 'snap'], hooks: ['Same car.', "No judgment, I've seen it all"],
     tip: '', ask: 'Which photo looks more like yours?' },
 ];
-export const kindOf = (id) => KINDS.find((k) => k.id === id) || null;
+export const kindOf = (id) => KINDS.find((k) => k.id === id) || IDEAS.find((k) => k.id === id) || null;
 // The tip again, short enough to read off the screen or say out loud while the reel plays. A
 // car with several spots gets the one for the first spot that has one.
 export const tipFor = (job) => (job.recap ? { of: '', say: 'A few of my favorites. Which one looks the most like yours?' }
   : [job.kind, ...(job.spots || []).filter((x) => x.on !== false).map((x) => kindNamed(x.name || ''))].map(kindOf).find((k) => k && k.say) || null);
 export const sayFor = (job) => (tipFor(job) || { say: '' }).say;
+// An idea is a post about its tip, so the tip comes with it. Never over words he typed himself.
+export function teach(R, k) { const auto = !R.say || IDEAS.some((x) => x.say === R.say); if (!k || !auto) return; if (k.how) { R.say = k.say; R.sayOn = true; } else R.say = ''; }
 // The spots on the camera's list, and which kind each one is.
 export const SPOTS = [['Driver footwell', 'footwell'], ['Back seat', 'seat'], ['Cargo area', 'cargo'], ['Outside front corner', 'paint'], ['Dash', 'dash'], ['Wheel', 'wheels'], ['Headlight', 'headlight'], ['Floor mat', 'mat']];
-export const kindNamed = (name) => { const s = SPOTS.find((x) => x[0] === name) || KINDS.map((k) => [k.name, k.id]).find((x) => x[0] === name); return s ? s[1] : ''; };
+export const kindNamed = (name) => { const s = SPOTS.find((x) => x[0] === name) || [...KINDS, ...IDEAS].map((k) => [k.name, k.id]).find((x) => x[0] === name); return s ? s[1] : ''; };
 export const EVERY_HOOK = ['Same car.', "No judgment, I've seen it all", 'This is one car'];
 export const hooksFor = (kind, recap) => { if (recap) return [recap.of ? `A few from ${recap.of}.` : 'A few of my favorites.', 'Which one is yours?', "No judgment, I've seen it all"]; const k = kindOf(kind); return [...new Set([...(k ? k.hooks : []), ...EVERY_HOOK])].slice(0, 6); };
 export const NOTES = ['Yours next?', 'Which half is yours?', 'I come to you'];
@@ -75,7 +78,7 @@ export function captions(job, { ask = false } = {}) {
   const k = kindOf(job.kind), n = job.spots.filter((s) => s.on).length, it = n > 1 && !(k && k.id === 'whole') ? 'car' : k ? k.it : 'car';
   const top = `Same ${it}, before and after.${job.town ? ` This one was in ${job.town}.` : ''}`;
   const tip = k && k.tip && !(n > 1) ? k.tip : '', q = k ? k.ask : 'Which side looks more like yours?';
-  const outside = k && /paint|wheels|headlight|glass|whole/.test(k.id);
+  const outside = k && (k.out || /^(paint|wheels|headlight|glass|whole)$/.test(k.id));
   const tags = [county(job.town ? [job.town] : []), '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
   const join = (...a) => a.filter(Boolean).join('\n\n');
   return {

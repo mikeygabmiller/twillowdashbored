@@ -29,6 +29,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
 | `audio.js` `export.js` `player.js` | sound made in code, the MP4, playing on screen |
 | `words.js` | every hook, tip, caption, town and review. His rules are in the comments |
+| `ideas.js` | "One to shoot next" on the home screen: 29 spots, how to shoot each, and its words |
 | `store.js` | jobs and photos, kept in the browser on that phone (IndexedDB) |
 
 - **Photos never leave the phone.** That also means a phone reset loses the jobs, and the
@@ -43,14 +44,28 @@ on an open web address and this repo is public:** nothing private goes in it.
   also the limit: the words on screen are the ones he read or typed, timed to his breaths
   (`speakTimes`), not a transcript. Tested on 30 spoken clips: nine phrases in ten within
   0.2 seconds, the worst half a second off.
-- **Words off by default.** A new reel has no tip on it until he taps for one. Every `say` in
-  `KINDS` is his own posted advice cut short; change one and it must still be true.
+- **Words off by default.** A new reel has no tip on it until he taps for one. The exception is
+  an idea from "One to shoot next": that post *is* the tip, so `teach()` puts it on. Every
+  `say` in `KINDS` and `IDEAS` is his own posted advice cut short (`GBP-POSTS.md` and
+  `posts.cjs` in mikeysite; only moss was written here). Change one and it must still be true.
+- **An idea is a kind** (`kindOf` finds both), so naming a spot after one sets its tool, hook,
+  tip and caption. `when` is the months it fits. It isn't offered again for about ten months
+  after he shoots it. A new idea is one entry in `ideas.js`; the tests hold it to the rules.
 - A reel lasts as long as its words. A tip slows the wash a little; his voice never changes
-  the picture's speed, because he timed himself to it.
+  the picture's speed, because he timed himself to it. When the words run past the wash, the
+  tape slides back in for a second look at the before (`looksBack` in `say.js`), so the
+  picture never just sits there.
+- **The last screen** (`drawWall`) is the prints, his name, and a Google review if he adds one
+  (`reel.review`). The screen lasts long enough to read it.
 - **Don't trust focus for the keyboard.** Android's Back closes it and leaves the box
   focused; `keyboard()` in `ui.js` watches the space left instead.
 - A reel's tool is `reel.tool`; a spot can have its own (`spot.tool`), which wins.
-- Reviews in `words.js` are word for word off his reviews page. Never shorten one.
+- Reviews in `words.js` are whole and word for word off his reviews page, typos included.
+  Never shorten one. The test holds a fingerprint of them, so an edit fails it on purpose.
+- **Deleting has an Undo**, so `deleteJob` hides the job first and `sweep` clears it out later.
+  "Save photos to phone" is in the job's menu, for when a phone is about to be replaced.
+- `samples/print-*.jpg` are the four samples' pictures, drawn by `thumb.js` once and kept, so
+  the first open has no grey squares. If a sample changes, make them again.
 - `KINDS` in `words.js` decides which tool and tip a kind of spot starts with.
 
 ## Design
@@ -71,7 +86,8 @@ on an open web address and this repo is public:** nothing private goes in it.
    shoots with a pretend camera, talks into a pretend microphone and opens it with no
    signal, in about two minutes.
 3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
-   from the command line. A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
+   from the command line (`--say tip`, `--voice a.wav`, `--review "Name"`, `--recap`; one time in
+   `--stills` gives one full-size frame, good for a cover). A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
 4. A phone gets the new version the next time it opens the app on the jobs screen. It never
    swaps while he has a job open.
 

@@ -14,7 +14,7 @@ export async function seed() {
   const fits = await (await fetch(new URL('../samples/fits.json', import.meta.url))).json();
   for (let i = 0; i < LIST.length; i++) {
     const s = LIST[i], t = Date.now() - i * 1000;
-    await saveJob(newJob({ id: s.id, title: s.title, kind: s.kind, sample: true, created: t, updated: t, reel: { ...DEFAULT_REEL, ...s.reel },
+    await saveJob(newJob({ id: s.id, title: s.title, kind: s.kind, sample: true, thumb: new URL(`../samples/print-${s.id.slice(2)}.jpg`, import.meta.url).href, created: t, updated: t, reel: { ...DEFAULT_REEL, ...s.reel },
       spots: s.spots.map(([n, name, tool = null]) => newSpot({ id: s.id + n, name, tool, before: `sample:${n}-before`, after: `sample:${n}-after`, fit: fits[n] })) }), false);
   }
   setPref('seeded', 1); return true;

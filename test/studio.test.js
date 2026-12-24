@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { isCurrent, swPath } from '../scripts/studio-sw.mjs';
 import { TOOLS, plan, NEVER } from '../public/studio/js/tools.js';
 import { phrases, readTimes, speakTimes, syllables, talking, readsLike, clean, READ, looksBack } from '../public/studio/js/say.js';
-import { sayFor, KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
+import { sayFor, KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, kindOf, teach, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
+import { IDEAS, ideaQueue, lastMonth } from '../public/studio/js/ideas.js';
 
 const ROOT = fileURLToPath(new URL('../public/studio/', import.meta.url));
 let pass = 0, fail = 0;
@@ -49,12 +50,12 @@ for (const t of TOOLS.filter((x) => x.hand)) {
   ok(`${t.name}: nothing left dirty, wide or tall`, r.every((x) => x.miss === 0 && x.late === 0), r);
   ok(`${t.name}: short enough to post`, r.every((x) => x.dur > 1 && x.dur < 9), r.map((x) => x.dur));
 }
-ok('every kind of job starts with a tool that exists, and so does what a recap swaps in', KINDS.every((k) => [k.tool, ...k.also].every((x) => TOOLS.some((t) => t.id === x)) && !k.also.includes(k.tool)));
+ok('every kind of job starts with a tool that exists, and so does what a recap swaps in', [...KINDS, ...IDEAS].every((k) => [k.tool, ...k.also].every((x) => TOOLS.some((t) => t.id === x)) && !k.also.includes(k.tool)));
 ok('every spot on the camera list is a kind it knows', SPOTS.every(([n, k]) => KINDS.some((x) => x.id === k) && kindNamed(n) === k));
 
 section('His words');
 const spots = (n) => Array.from({ length: n }, (_, i) => ({ id: 's' + i, on: true })), all = [];
-for (const k of [...KINDS, { id: '' }]) for (const town of ['', ...TOWNS]) for (const n of [1, 3]) for (const ask of [false, true]) all.push({ k: k.id, town, n, ask, c: captions({ kind: k.id, town, spots: spots(n) }, { ask }) });
+for (const k of [...KINDS, ...IDEAS, { id: '' }]) for (const town of ['', ...TOWNS]) for (const n of [1, 3]) for (const ask of [false, true]) all.push({ k: k.id, town, n, ask, c: captions({ kind: k.id, town, spots: spots(n) }, { ask }) });
 for (const of of ['', 'December', 'this year']) for (const towns of [[], ['Duvall'], ['Everett', 'Monroe', 'Snohomish']]) for (const ask of [false, true]) all.push({ k: 'recap', town: towns[0] || '', n: 4, ask, recap: true, c: captions({ kind: 'whole', recap: { of, towns }, spots: spots(4) }, { ask }) });
 const each = (f) => all.filter((x) => !f(x)).slice(0, 2);
 ok('no phone number in a Google post', !each((x) => !/\d{3}[-. )]*\d{3}[-. ]*\d{4}/.test(x.c.Google)).length);
@@ -66,7 +67,7 @@ ok("a recap of different cars never says it's the same car", all.filter((x) => x
 ok('and names the towns the way he would', captions({ recap: { of: 'December', towns: ['Everett', 'Monroe', 'Snohomish'] }, spots: spots(4) }).Instagram.startsWith('A few from December, before and after. These were in Everett, Monroe and Snohomish.'));
 ok('Duvall and Woodinville are in King County', captions({ kind: 'mat', town: 'Duvall', spots: spots(1) }).Instagram.includes('#kingcountywa') && !captions({ recap: { of: '', towns: ['Duvall'] }, spots: spots(4) }).Instagram.includes('#snohomishcounty') && captions({ kind: 'mat', town: 'Everett', spots: spots(1) }).Instagram.includes('#snohomishcounty'));
 ok('exactly his twelve towns', TOWNS.length === 12 && !TOWNS.some((t) => /Lynnwood|Edmonds/.test(t)));
-const said = [...all.flatMap((x) => Object.values(x.c)), ...KINDS.flatMap((k) => [...k.hooks, k.say, k.tip, k.ask, ...hooksFor(k.id)]), sayFor({ recap: {} }), ...NOTES, ...EVERY_HOOK].join('\n');
+const said = [...all.flatMap((x) => Object.values(x.c)), ...[...KINDS, ...IDEAS].flatMap((k) => [...k.hooks, k.say, k.tip, k.ask, k.how, ...hooksFor(k.id)]), sayFor({ recap: {} }), ...NOTES, ...EVERY_HOOK].join('\n');
 ok('speaks as one person, never a team', !/\b(we|our|us|we're|we'll)\b/i.test(said), said.match(/.{0,30}\b(we|our|us|we're|we'll)\b.{0,30}/i));
 ok('never claims to be licensed or insured, never names a price or his own car', !/licen[sc]ed|insured|\$\d|\bAccord\b/i.test(said));
 const T = (d, h, m) => new Date(2026, 9, d, h, m).getTime();
@@ -78,14 +79,26 @@ const sum = createHash('sha256').update(REVIEWS.map((r) => [r.by, r.when, r.text
 ok("nobody has changed a customer's words", sum === '02b9159faf614c8f', sum);
 
 section('Words on the screen');
-const tips = KINDS.filter((k) => k.say).map((k) => [k.id, k.say, phrases(k.say)]);
-ok('there is a tip for everything but a whole car', tips.length === KINDS.length - 1);
+const tips = [...KINDS, ...IDEAS].filter((k) => k.say).map((k) => [k.id, k.say, phrases(k.say)]);
+ok('there is a tip for everything but a whole car', tips.length === KINDS.length + IDEAS.length - 1);
 ok('a tip loses no words when it is cut up', tips.every(([, t, p]) => p.join(' ') === clean(t)));
 const cutOff = tips.flatMap(([, , p]) => p).filter((x) => x.length > 48 || /\b(a|an|the|to|of|in|and|or|but|your|with|for|before|is|are)$/i.test(x));
 ok('no phrase is too long to read at a glance or stops on a word that leads into the next', !cutOff.length, cutOff);
 const read = tips.map(([id, , p]) => [id, p, readTimes(p, 1.7)]);
 ok('each one stays up long enough to read, one at a time', read.every(([, p, t]) => t.every((x, i) => x.t1 - x.t0 >= 1.1 && x.text.length / (x.t1 - x.t0) <= READ && (!i || Math.abs(x.t0 - t[i - 1].t1) < 0.001))));
 ok('and a whole tip is done in under eleven seconds', read.every(([, , t]) => t[t.length - 1].t1 < 12.7), read.map(([id, , t]) => [id, t[t.length - 1].t1]));
+
+section('One to shoot next');
+const names = [...SPOTS.map((s) => s[0]), ...KINDS.map((k) => k.name), ...IDEAS.map((x) => x.name)], ids = [...KINDS, ...IDEAS].map((x) => x.id);
+ok('every idea has its own name and says how to shoot it', new Set(ids).size === ids.length && IDEAS.every((x) => names.filter((n) => n === x.name).length === 1 && kindNamed(x.name) === x.id && x.how.length > 40 && x.how.length < 190), IDEAS.filter((x) => x.how.length >= 190).map((x) => x.id));
+ok('the name and the opening line fit on a strip of tape', IDEAS.every((x) => x.name.length <= 28 && x.hooks.every((k) => k.length <= 34)), IDEAS.filter((x) => x.name.length > 28 || x.hooks.some((k) => k.length > 34)).map((x) => x.id));
+const months = Array.from({ length: 12 }, (_, i) => i + 1);
+ok('nothing out of season, and never fewer than fifteen to pick from', months.every((m) => { const q = ideaQueue(m); return q.length >= 15 && q.every((x) => !x.when || x.when.includes(m)); }));
+ok("a season's idea comes up second at the latest, the one that runs out soonest first", months.every((m) => { const q = ideaQueue(m).filter((x) => x.when), left = q.map((x) => (lastMonth(x, m) - m + 12) % 12); return !q.length || (ideaQueue(m).indexOf(q[0]) < 2 && left.every((n, i) => !i || n >= left[i - 1])); }));
+ok('"good through" counts past New Year', lastMonth(IDEAS.find((x) => x.id === 'cowl'), 10) === 1 && lastMonth(IDEAS.find((x) => x.id === 'cowl'), 1) === 1 && lastMonth(IDEAS[0], 5) === 0);
+ok("what he's already shot isn't offered again", !ideaQueue(12, ['belt', 'cowl']).some((x) => x.id === 'belt' || x.id === 'cowl') && ideaQueue(12, IDEAS.map((x) => x.id)).length === 0);
+const typed = { say: 'My own words' }, fresh = {}, mind = {}; teach(typed, IDEAS[0]); teach(fresh, IDEAS[0]); teach(mind, IDEAS[0]); teach(mind, kindOf('seat'));
+ok('the tip comes with the idea, never over his own words, and leaves when the idea does', typed.say === 'My own words' && fresh.say === IDEAS[0].say && !mind.say);
 
 section('Lining the words up with his voice');
 // a pretend talker: each phrase takes as long as its syllables do, a real breath after a full stop, hardly any inside a sentence
