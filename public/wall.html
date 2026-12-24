@@ -65,7 +65,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .main>.c+.c{margin-top:1rem}
 .side{width:24.5rem;margin-left:1rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
 .side>.c{-webkit-flex:none;flex:none}
-.side>.c+.c{margin-top:.8rem}
+.side>.c+.c{margin-top:.6rem}
+/* A little tighter than the big cards, so two events and a text still fit above the page buttons. */
+.side>.c:not(.artc):not(.nightart){padding-top:.8rem;padding-bottom:.8rem}
+.side>.c .lab{margin-bottom:.45rem}
 .side>.c.grow{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
 .tiles{-webkit-flex:1 1 0;flex:1 1 0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-.5rem;-webkit-align-content:stretch;align-content:stretch}
 .tiles>.c{margin:.5rem;-webkit-flex:1 1 22rem;flex:1 1 22rem}
