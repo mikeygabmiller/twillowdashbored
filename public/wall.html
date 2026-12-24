@@ -47,27 +47,28 @@ html{font-size:1.25vw}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 .serif{font-family:Cormorant,Georgia,"Noto Serif","Times New Roman",serif}
-.track{height:100%;white-space:nowrap;-webkit-transition:-webkit-transform .7s cubic-bezier(.22,.8,.2,1);transition:transform .7s cubic-bezier(.22,.8,.2,1)}
+.track{height:100%;white-space:nowrap;-webkit-transition:-webkit-transform .35s cubic-bezier(.22,.8,.2,1);transition:transform .35s cubic-bezier(.22,.8,.2,1)}
 .pg{display:inline-block;vertical-align:top;white-space:normal;width:100vw;height:100%;color:var(--ink);position:relative;overflow:hidden;background:var(--bg)}
 /* The tint of the day: a soft glow of the liturgical colour from the top left. */
 .pg:before{content:"";position:absolute;left:-20%;top:-40%;width:90%;height:110%;background:radial-gradient(ellipse at center,var(--accA) 0,rgba(0,0,0,0) 62%);pointer-events:none}
 .pg.lt:before{opacity:.5}
 /* Top bar: what page this is, small; the time, quiet. */
-.top{position:relative;height:4.6rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 2.2rem}
+.top{position:relative;height:3.6rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 2.2rem}
 .eyebrow{font-weight:600;font-size:.95rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
 .top .eyebrow i{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:var(--acc);margin-right:.7rem;vertical-align:.08rem;box-shadow:0 0 .8rem var(--accB)}
 .top .r{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
 .top .date{font-weight:400;font-size:1.15rem;color:var(--dim);margin-right:1.1rem}
 .top .ck{font-weight:600;font-size:1.9rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.gear{margin-left:.8rem;background:transparent;border:0;color:var(--dim);font-size:1.35rem;width:2.8rem;height:2.8rem;line-height:2.8rem;text-align:center;opacity:.7}
-.gn{margin-left:1.1rem;background:var(--card);border:1px solid var(--line);border-radius:2rem;color:var(--ink);font-weight:600;font-size:1.05rem;padding:.6rem 1.25rem}
-.body{position:absolute;top:4.6rem;left:0;right:0;bottom:0;padding:.4rem 1.6rem 2.1rem 1.8rem;display:-webkit-flex;display:flex}
+.body{position:absolute;top:3.6rem;left:0;right:0;bottom:5rem;padding:.2rem 1.6rem .8rem 1.8rem;display:-webkit-flex;display:flex}
 .main{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
 .main>.c{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
 .main>.c+.c{margin-top:1rem}
 .side{width:24.5rem;margin-left:1rem;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden}
 .side>.c{-webkit-flex:none;flex:none}
-.side>.c+.c{margin-top:.8rem}
+.side>.c+.c{margin-top:.6rem}
+/* A little tighter than the big cards, so two events and a text still fit above the page buttons. */
+.side>.c:not(.artc):not(.nightart){padding-top:.8rem;padding-bottom:.8rem}
+.side>.c .lab{margin-bottom:.45rem}
 .side>.c.grow{-webkit-flex:1 1 0;flex:1 1 0;min-height:0}
 .tiles{-webkit-flex:1 1 0;flex:1 1 0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:-.5rem;-webkit-align-content:stretch;align-content:stretch}
 .tiles>.c{margin:.5rem;-webkit-flex:1 1 22rem;flex:1 1 22rem}
@@ -173,10 +174,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .nightart{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;background:radial-gradient(ellipse at 50% 75%,rgba(255,140,60,.22) 0,rgba(0,0,0,0) 62%),var(--card)}
 .nightart svg{height:13rem;width:auto}
 
-.dots{position:fixed;left:0;right:0;bottom:.7rem;text-align:center;pointer-events:none;z-index:3}
-.dots i{display:inline-block;width:.45rem;height:.45rem;border-radius:.3rem;background:#fff;opacity:.28;margin:0 .28rem;-webkit-transition:all .4s;transition:all .4s}
-.dots i.on{opacity:.9;width:1.6rem}
-.toast{position:fixed;left:50%;bottom:2.4rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:600;font-size:1.15rem;padding:.75rem 1.4rem;border-radius:2rem;z-index:30;display:none;white-space:nowrap;box-shadow:0 1rem 2rem rgba(0,0,0,.4)}
+/* The page buttons (Mikey, 2026-12-24: hard to get between screens, the
+   frame's touchscreen isn't very responsive). Every page by name, a finger and
+   a half tall, always in the same place. It sits outside the pages, so the
+   two-minute refresh never swaps a button out from under his finger. */
+.nav{position:fixed;left:0;right:0;bottom:0;height:5rem;z-index:3;display:-webkit-flex;display:flex;padding:0 1.4rem .6rem;background:var(--bg)}
+.nav button{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;margin:0 .35rem;border:1px solid var(--line);border-radius:1.2rem;background:var(--card);color:var(--dim);font-weight:600;font-size:1.3rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nav button.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.nav button.gear{-webkit-flex:0 0 5rem;flex:0 0 5rem;font-size:1.7rem}
+/* A ring where the frame felt his finger, so he can tell a missed touch from a
+   slow page, and the button he's on dims while it's held. */
+#felt{position:fixed;left:0;top:0;width:5rem;height:5rem;margin:-2.5rem 0 0 -2.5rem;border-radius:50%;border:.2rem solid rgba(255,255,255,.55);background:rgba(255,255,255,.14);z-index:40;pointer-events:none;opacity:0;-webkit-transition:opacity .35s;transition:opacity .35s}
+#felt.on{opacity:1;-webkit-transition:none;transition:none}
+.hit{opacity:.55}
+.toast{position:fixed;left:50%;bottom:6rem;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:#fff;color:#000;font-weight:600;font-size:1.15rem;padding:.75rem 1.4rem;border-radius:2rem;z-index:30;display:none;white-space:nowrap;box-shadow:0 1rem 2rem rgba(0,0,0,.4)}
 .ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;display:none}
 /* The painting card: the work fills it, the caption sits on a shade at the foot. */
 .artc{padding:0;position:relative;overflow:hidden;background:#0b0a0d center 22%/cover no-repeat;min-height:14rem}
@@ -227,7 +238,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #chat .m.me{-webkit-align-self:flex-end;align-self:flex-end;background:#2f5bd6}
 #chat form{display:-webkit-flex;display:flex}
 #chat input{-webkit-flex:1;flex:1;min-width:0;background:#141318;border:1px solid #2c2a33;border-radius:2rem;font-size:1.3rem;padding:.8rem 1.2rem;color:#fff}
-#chat .x{background:#1f1e25;border:0;border-radius:2rem;color:#fff;font-size:1.1rem;font-weight:600;padding:.55rem 1.2rem}
+#chat .x{background:#1f1e25;border:0;border-radius:2rem;color:#fff;font-size:1.3rem;font-weight:600;padding:.9rem 1.9rem}
 #chat .send{background:#2f5bd6;border:0;border-radius:2rem;color:#fff;font-weight:600;font-size:1.2rem;padding:.75rem 1.5rem;margin-left:.6rem}
 
 /* The home screen (2026-12-03): a museum wall, not an app. The day's painting
@@ -294,7 +305,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #steps .tint{position:absolute;left:0;right:0;bottom:0;height:45%;opacity:.5;background:-webkit-linear-gradient(bottom,var(--accS),rgba(0,0,0,0));background:linear-gradient(to top,var(--accS),rgba(0,0,0,0))}
 #steps .sh{position:relative;-webkit-flex:none;flex:none;height:5.2rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 4rem}
 #steps .sh .eyebrow{color:var(--acc)}
-#steps .sh button{background:transparent;border:0;color:rgba(246,241,233,.6);font-weight:600;font-size:1.2rem;padding:.7rem 0 .7rem 1.2rem}
+#steps .sh button{background:transparent;border:0;color:rgba(246,241,233,.6);font-weight:600;font-size:1.3rem;padding:1.2rem 1.6rem;margin-right:-1.6rem}
 #steps .sb{position:relative;-webkit-flex:1 1 0;flex:1 1 0;min-height:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:.6rem 9rem 0}
 #steps .sb h1{-webkit-flex:none;flex:none;font-family:Cormorant,Georgia,serif;font-weight:600;font-size:4rem;line-height:1}
 #steps .sb .orn{-webkit-flex:none;flex:none;margin:1rem 0 1.4rem}
@@ -315,7 +326,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 </head>
 <body>
 <div class="track" id="track"></div>
-<div class="dots" id="dots"></div>
+<div class="nav" id="nav"></div>
+<div id="felt"></div>
 <div class="toast" id="toast"></div>
 <div class="ov" id="home"></div>
 <div class="ov" id="steps"></div>
@@ -521,6 +533,16 @@ function sunArc(){
    (up?'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="11" fill="#ffcf6a" opacity=".22"/><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="6" fill="#ffcf6a"/>':'<circle cx="'+(t<0?10:190)+'" cy="58" r="4.5" fill="#c9d3e6"/>')+
    '</svg><div class="sunl"><span>☀ '+esc(hm(sn.rise))+'</span><span>'+esc(hm(sn.set))+'</span></div>';
 }
+// The day he's about to wake up to. Until the screen comes on in the morning
+// that is today once midnight has passed (Mikey, 2026-12-24: he's often up past
+// 12, and it had moved on to the day after). W can be two minutes old at
+// midnight, and then its tomorrow is already the right day.
+function ahead(){
+  var late=nowMin()<hmMin(SET.night.to)&&nowMin()<720,wx=W.weather||{};
+  if(!late||W.today!==ymdNow())return{date:W.tomorrow,feast:W.feastTomorrow,w:wx.tomorrow,ev:eventsOn(W.tomorrow),late:late,name:late?'Today':'Tomorrow'};
+  // What's already over (a midnight Mass) is left out.
+  return{date:W.today,feast:W.feast,w:wx.today,ev:eventsOn(W.today).filter(function(e){return e.allDay||hmMin(e.end||e.start)>nowMin()}),late:true,name:'Today'};
+}
 function eventsOn(date){return(W.events&&W.events[date])||[]}
 function evList(list){
   if(!list.length)return '<div class="none">Nothing on the calendar</div>';
@@ -550,7 +572,10 @@ var R={
   var t=w.today;
   return '<div class="c wx rise rise2">'+wxIcon(w.nowCode!=null?w.nowCode:t.code)+'<div><div class="t">'+(w.now!=null?w.now:Math.round(t.hi))+'°<small>'+esc(cap(t.desc))+'</small></div><div class="d">High <b>'+Math.round(t.hi)+'°</b> · Low <b>'+Math.round(t.lo)+'°</b>'+(t.pop?' · <b>'+t.pop+'%</b> rain':'')+'</div>'+sunArc()+'</div></div>';
  },
- events:function(){return '<div class="c grow rise rise3"><div class="lab">Today</div>'+(W.events?evList(eventsOn(W.today)):'<div class="none">Calendar not connected</div>')+'</div>'},
+ // On a full day, what's already over makes room for what's left.
+ events:function(){
+  var L=eventsOn(W.today),left=L.filter(function(e){return e.allDay||hmMin(e.end||e.start)>nowMin()});if(L.length>2&&left.length)L=left;
+  return '<div class="c grow rise rise3"><div class="lab">Today</div>'+(W.events?evList(L):'<div class="none">Calendar not connected</div>')+'</div>'},
  countdowns:function(){
   var list=(SET.countdowns||[]).map(function(c){return{name:c.name,n:daysTo(c.date)}}).filter(function(c){return c.n>=0}).sort(function(a,b){return a.n-b.n});
   if(!list.length)return '<div class="c rise rise3"><div class="lab">Countdowns</div><div class="none">Add one in setup (gear)</div></div>';
@@ -582,12 +607,12 @@ var R={
 nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
  candle:function(){return '<div class="c nightart grow">'+candleArt()+'</div>'},
  tomorrow:function(){
-  var f=W.feastTomorrow,w=W.weather&&W.weather.tomorrow;
-  return '<div class="c"><div class="lab">Tomorrow · '+esc(shortDate(W.tomorrow))+'</div>'+
+  var A=ahead(),f=A.feast,w=A.w;
+  return '<div class="c"><div class="lab">'+A.name+' · '+esc(shortDate(A.date))+'</div>'+
    (f&&f.title&&!/^Feria/i.test(f.title)?'<div class="serif" style="font-size:1.75rem;font-weight:600;line-height:1.1;margin-bottom:.6rem">'+esc(f.title)+'</div>':'')+
-   (W.events?evList(eventsOn(W.tomorrow)):'')+
+   (W.events?evList(A.ev):'')+
    (w?'<div class="sub" style="margin-top:.7rem">'+Math.round(w.hi)+'°, '+esc(w.desc)+(w.pop?', '+w.pop+'% rain':'')+'</div>':'')+
-   '<div class="sub" style="margin-top:.5rem">'+(nextAlarmText()||'No alarm set for tomorrow')+'</div>'+
+   '<div class="sub" style="margin-top:.5rem">'+(nextAlarmText()||'No alarm set for '+A.name.toLowerCase())+'</div>'+
    '<div class="sub">Screen comes on at '+esc(t12(SET.night.to))+'</div></div>';
  },
  upcoming:function(){
@@ -605,19 +630,20 @@ nightprayer:function(){return '<div class="c np" style="background:var(--cardSol
 };
 
 function pageAcc(p){var t=THEMES[p.theme]||THEMES.church;return t.acc||LIT[(W&&W.feast&&W.feast.color)||'violet']||LIT.violet}
-function pageHtml(p,i){
+function pageVars(p){
   var t=THEMES[p.theme]||THEMES.church,acc=pageAcc(p),dayc=DAYC[(W&&W.feast&&W.feast.color)||'violet']||acc;
-  var vars='--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--cardSolid:'+t.cardSolid+';--line:'+t.line+';--hi:'+t.hi+';--acc:'+acc+';--onacc:'+t.onacc+';--r:'+t.r+
+  return '--bg:'+t.bg+';--ink:'+t.ink+';--dim:'+t.dim+';--card:'+t.card+';--cardSolid:'+t.cardSolid+';--line:'+t.line+';--hi:'+t.hi+';--acc:'+acc+';--onacc:'+t.onacc+';--r:'+t.r+
    ';--accA:'+rgba(acc,t.lt?.10:.13)+';--accB:'+rgba(acc,.3)+';--dayc:'+dayc;
+}
+function pageHtml(p,i){
+  var t=THEMES[p.theme]||THEMES.church,vars=pageVars(p);
   var wide=[],small=[];secs(p).forEach(function(k){if(!SECTIONS[k])return;(SECTIONS[k][1]?wide:small).push(k)});
   var body,html=function(k){return R[k](p)};
   if(!W)body='<div class="body"><div class="c" style="flex:1"><div class="big">Loading...</div></div></div>';
   else if(!wide.length&&!small.length)body='<div class="body"><div class="c" style="flex:1"><div class="big">Empty page. Tap the gear to add sections.</div></div></div>';
   else if(wide.length)body='<div class="body"><div class="main">'+wide.map(html).join('')+'</div>'+(small.length?'<div class="side">'+small.map(html).join('')+'</div>':'')+'</div>';
   else body='<div class="body"><div class="tiles">'+small.map(html).join('')+'</div></div>';
-  var night=p.s.indexOf('nightprayer')>=0||p.theme==='night';
-  return '<section class="pg'+(t.lt?' lt':'')+'" style="'+vars+'"><div class="top"><div class="eyebrow"><i></i>'+esc(p.name)+'</div><div class="r"><span class="date">'+esc(longDate())+'</span><span class="ck">'+clock()+'</span>'+
-   (night?'<button class="gn" type="button" data-goodnight>Goodnight</button>':'')+'<button class="gear" type="button" data-setup aria-label="Set up">⚙</button></div></div>'+body+'</section>';
+  return '<section class="pg'+(t.lt?' lt':'')+'" style="'+vars+'"><div class="top"><div class="eyebrow"><i></i>'+esc(p.name)+'</div><div class="r"><span class="date">'+esc(longDate())+'</span><span class="ck">'+clock()+'</span></div></div>'+body+'</section>';
 }
 
 function draw(){
@@ -633,26 +659,100 @@ function draw(){
   if(W)firstDraw=0;
   scrolls=document.querySelectorAll('.med .scroll');for(i=0;i<scrolls.length;i++)if(keep[i])scrolls[i].scrollTop=keep[i];
   fitPages();
-  $('dots').innerHTML=SET.pages.map(function(_,i){return '<i class="'+(i===cur?'on':'')+'"></i>'}).join('');
   move(false);
+}
+// The bar takes the look of the page he's on. Redrawn only when it changes.
+var navWas='';
+function drawNav(){
+  var p=SET.pages[cur],h=(FL().glance?'<button type="button" data-home>Home</button>':'')+
+    SET.pages.map(function(x,i){return '<button type="button" data-go="'+i+'"'+(i===cur?' class="on"':'')+'>'+esc(x.name)+'</button>'}).join('')+
+    (p&&(p.s.indexOf('nightprayer')>=0||p.theme==='night')?'<button type="button" data-goodnight>Goodnight</button>':'')+
+    '<button type="button" class="gear" data-setup aria-label="Set up">⚙</button>',css=p?pageVars(p):'';
+  if(navWas===css+h)return;navWas=css+h;$('nav').style.cssText=css;$('nav').innerHTML=h;
 }
 function move(anim){
   var tr=$('track');if(!anim){tr.style.transition='none';tr.style.webkitTransition='none'}
   var x='translateX('+(-cur*100)+'vw)';tr.style.transform=x;tr.style.webkitTransform=x;
   if(!anim)setTimeout(function(){tr.style.transition='';tr.style.webkitTransition=''},30);
-  var ds=$('dots').children;for(var i=0;i<ds.length;i++)ds[i].className=i===cur?'on':'';
+  drawNav();
   try{localStorage.setItem('wall-page',String(cur))}catch(e){}
 }
 function go(i){if(!SET)return;cur=Math.max(0,Math.min(SET.pages.length-1,i));move(true)}
 
-// Swipe: a sideways drag of a fifth of the screen turns the page. Done by
-// hand, not with CSS scroll-snap, which an old WebView may not have.
-var sx=0,sy=0,st=0;
-document.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now()},{passive:true});
-document.addEventListener('touchend',function(e){
-  if(editing||chat||home||steps)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
-  if(Math.abs(dx)>window.innerWidth/5&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-st<800)go(cur+(dx<0?1:-1));
+// Touch, made forgiving (Mikey, 2026-12-24: the frame's touchscreen isn't very
+// responsive). The browser drops a tap whose finger slid a little or rested too
+// long, and the old swipe needed a fifth of the screen in under 0.8 s. Here:
+// under 50 px of movement is a tap however long it took, 50 px sideways is a
+// swipe at any speed, and a tap that lands just beside a button counts for it.
+// Typing boxes, and anything that scrolled, are left to the browser.
+var T=null,actAt=0,SLIP=50,NEAR=36;
+function tapOf(el){
+  for(;el&&el.getAttribute;el=el.parentNode)if(el.tagName==='BUTTON'||el.getAttribute('data-td')!=null||el.getAttribute('data-next')!=null)return el;
+  return null;
+}
+function isField(el){for(;el&&el.tagName;el=el.parentNode)if(/^(INPUT|SELECT|TEXTAREA|LABEL)$/.test(el.tagName))return true;return false}
+// Never in a chat or in setup: a near miss there could send a text or delete a page.
+function nearTap(x,y){
+  if(chat||editing)return null;
+  var L=document.querySelectorAll('button,[data-td]'),best=null,bd=NEAR+1;
+  for(var i=0;i<L.length;i++){
+    var r=L[i].getBoundingClientRect();if(!r.width)continue;
+    var d=Math.max(r.left-x,x-r.right,r.top-y,y-r.bottom,0);
+    // Only one he can see: not a button on a page or screen underneath.
+    if(d<bd&&tapOf(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))===L[i]){best=L[i];bd=d}
+  }
+  return best;
+}
+function unhit(){if(T&&T.hit)T.hit.className=T.hit.className.replace(/ ?\bhit\b/,'');$('felt').className=''}
+// A finger is down: hold the refresh, which would replace what he's touching.
+// Not for longer than 5 s, in case the frame never reports it lifting.
+function touching(){return !!T&&Date.now()-T.at<5000}
+document.addEventListener('touchstart',function(e){
+  if(e.touches.length>1&&T)return;
+  unhit();var t=e.touches[0],f=$('felt');
+  T={x:t.clientX,y:t.clientY,lx:t.clientX,ly:t.clientY,far:0,at:Date.now(),el:e.target,scr:0,hit:null};
+  if(!isField(e.target)){T.hit=tapOf(e.target)||nearTap(T.x,T.y);if(T.hit)T.hit.className+=' hit'}
+  // Not on the black screen at night.
+  if($('dark').className!=='ov on'){f.style.left=T.x+'px';f.style.top=T.y+'px';f.className='on'}
 },{passive:true});
+document.addEventListener('touchmove',function(e){
+  if(!T)return;var t=e.touches[0];T.lx=t.clientX;T.ly=t.clientY;
+  T.far=Math.max(T.far,Math.abs(T.lx-T.x),Math.abs(T.ly-T.y));
+},{passive:true});
+document.addEventListener('scroll',function(){if(T)T.scr=1},true);
+function touchDone(e,lost){
+  if(!T||(e.touches&&e.touches.length))return;
+  var g=T,dx,dy,c=e.changedTouches&&e.changedTouches[0];unhit();T=null;
+  if(c&&!lost){g.lx=c.clientX;g.ly=c.clientY;g.far=Math.max(g.far,Math.abs(g.lx-g.x),Math.abs(g.ly-g.y))}
+  dx=g.lx-g.x;dy=g.ly-g.y;
+  if(isField(g.el)&&g.far<SLIP)return;
+  // One press can reach the page as two on a worn or cheap screen.
+  var again=Date.now()-actAt<300;
+  if(g.far>=SLIP){
+    if(g.scr||again||Math.abs(dx)<SLIP||Math.abs(dx)<Math.abs(dy)*1.2)return;
+    if(e.cancelable)e.preventDefault();
+    if(swipe(dx<0?1:-1))actAt=Date.now();
+    return;
+  }
+  if(lost||g.scr)return;
+  if(e.cancelable)e.preventDefault();
+  if(again)return;actAt=Date.now();
+  var a=document.activeElement;if(a&&isField(a)&&a.blur)a.blur();
+  (g.hit||g.el).dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window,clientX:g.x,clientY:g.y}));
+}
+// Sideways: the next page, the next prayer, or off the home screen.
+function swipe(by){
+  if(editing||chat||ring||$('dark').className==='ov on'||$('login').className==='ov on'||!SET)return false;
+  if(steps){
+    // Never past the last step: finishing is a tap on its button.
+    var n=steps.i+by;if(n<0||n>=steps.pages.length)return false;steps.i=n;drawSteps();return true;
+  }
+  if(home==='night'){rotate(by);return true}
+  if(home){hideHome();return true}
+  go(cur+by);return true;
+}
+document.addEventListener('touchend',function(e){touchDone(e,false)},{passive:false});
+document.addEventListener('touchcancel',function(e){touchDone(e,true)},{passive:false});
 document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT'||steps)return;if(home){hideHome();return}if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
 // Any touch counts as him being here: the home screen waits until he stops.
 function here(){idleAt=Date.now()}
@@ -662,6 +762,8 @@ document.addEventListener('click',function(e){
   var el=e.target;
   while(el&&el!==document.body){
     if(el.hasAttribute&&el.hasAttribute('data-setup')){openSetup();return}
+    if(el.hasAttribute&&el.hasAttribute('data-home')){showHome();return}
+    if(el.getAttribute&&el.getAttribute('data-go')!=null){go(+el.getAttribute('data-go'));return}
     if(el.hasAttribute&&el.hasAttribute('data-goodnight')){goodnight();return}
     if(el.getAttribute&&el.getAttribute('data-th')){openThread(el.getAttribute('data-th'));return}
     if(el.getAttribute&&el.getAttribute('data-td')!=null&&el.tagName==='LI'){var k=+el.getAttribute('data-td');SET.todo[k].done=!SET.todo[k].done;saveSet({todo:SET.todo});return}
@@ -701,7 +803,9 @@ $('chat').addEventListener('submit',function(e){
 
 function load(){
   api('/api/wall').then(function(r){
-    if(!r.ok)return;W=r;if(!editing)SET=r.setup;
+    if(!r.ok)return;
+    if(touching()){setTimeout(load,1500);return}
+    W=r;if(!editing)SET=r.setup;
     if(cur>=SET.pages.length)cur=0;
     draw();
     // The frame starts on the home screen; after that each refresh redraws it.
@@ -839,7 +943,7 @@ function alarmTick(){
 // From 9 PM it is the night version (candle, night prayers in turn, tomorrow).
 // When the alarm is stopped the morning prayers come one step at a time, and
 // finishing them is kept for the count of days running. A tap anywhere opens
-// the old pages (swipe and dots still work), and a few idle minutes bring the
+// the old pages (swipe or use the page buttons), and a few idle minutes bring the
 // home screen back. All of it can be turned off in setup.
 function FL(){var f=(SET&&SET.flow)||{};return{glance:f.glance!==false,idle:[1,3,5,10].indexOf(+f.idle)>=0?+f.idle:3,steps:f.steps!==false}}
 function DN(){var d=(SET&&SET.done)||{};return{am:d.am||[],pm:d.pm||[]}}
@@ -904,12 +1008,12 @@ function drawHome(){
   var el=$('home');if(!W||!SET){el.innerHTML='';return}
   setAcc(el,home==='night');
   if(home==='night'){
-    var ft=feastName(W.feastTomorrow),w=W.weather&&W.weather.tomorrow,T=eventsOn(W.tomorrow),L=[];
-    if(T.length)L.push({main:(T[0].allDay?'All day':t12(T[0].start))+' · '+T[0].title,sub:'Tomorrow'+(T.length>1?', and '+(T.length-1)+' more':'')});
+    var A=ahead(),ft=feastName(A.feast),w=A.w,E=A.ev,L=[];
+    if(E.length)L.push({main:(E[0].allDay?'All day':t12(E[0].start))+' · '+E[0].title,sub:A.name+(E.length>1?', and '+(E.length-1)+' more':'')});
     if(w)L.push({main:Math.round(w.hi)+'°, '+w.desc,sub:w.pop?w.pop+'% chance of rain':''});
     var al=nextAlarmText();L.push({main:al?al.replace('⏰ ',''):'No alarm set',sub:'Screen comes on at '+t12(SET.night.to)});
     el.innerHTML='<div class="ncand">'+candleArt()+'</div><div class="npr" data-next></div>'+
-      '<div class="bl"><div class="gd">Tonight</div><div class="gc ck">'+clock()+'</div>'+(ft?'<div class="gf">Tomorrow · '+esc(ft)+'</div>':'')+'</div>'+
+      '<div class="bl"><div class="gd">'+(A.late?esc(longDate(A.date)):'Tonight')+'</div><div class="gc ck">'+clock()+'</div>'+(ft?'<div class="gf">'+A.name+' · '+esc(ft)+'</div>':'')+'</div>'+
       '<div class="br">'+L.map(factHtml).join('')+'<div class="gb"><button type="button" class="go" data-goodnight>Goodnight</button></div></div>';
     homeArt='';drawPrayer();return;
   }
@@ -1034,8 +1138,20 @@ function fitIn(box,el,min){
 function fitPages(){
   var pr=document.querySelectorAll('.pg .prayer');
   for(var i=0;i<pr.length;i++){var el=pr[i],box=window.getComputedStyle(el).overflowY==='auto'?el:el.parentNode;fitIn(box,el,.6)}
+  // A side column too full for its page gives up texts first, down to one (the
+  // count stays in the heading), then lists too long for their card end in "and N more".
+  var sd=document.querySelectorAll('.pg .side');
+  for(i=0;i<sd.length;i++){var tx=sd[i].querySelectorAll('.tx1'),k=tx.length,gr=sd[i].querySelector('.grow')||sd[i];while(k>1&&(sd[i].scrollHeight>sd[i].clientHeight+2||gr.scrollHeight>gr.clientHeight+2))tx[--k].parentNode.removeChild(tx[k])}
+  var cs=document.querySelectorAll('.pg .c');
+  for(i=0;i<cs.length;i++){
+    var up=cs[i].querySelectorAll('.upd'),rows=up.length?up:cs[i].querySelectorAll('.ev'),n=rows.length,m=null;
+    while(n>1&&cs[i].scrollHeight>cs[i].clientHeight+2){
+      if(!m){m=document.createElement('div');m.className='none';m.style.paddingTop='.5rem';rows[0].parentNode.appendChild(m)}
+      n--;rows[n].parentNode.removeChild(rows[n]);m.textContent='and '+(rows.length-n)+' more'+(up.length?' days':'');
+    }
+  }
 }
-try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fitPages();if(home==='night')drawPrayer()})}catch(e){}
+try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){if(SET)draw();if(home==='night')drawPrayer()})}catch(e){}
 
 // The screen's brightness at night, if Fully Kiosk lets the page set it (its
 // JavaScript interface has to be on). It remembers his daytime level and puts
