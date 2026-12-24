@@ -1,11 +1,12 @@
 // Turns a job (pairs of photos plus a few choices) into a reel. Nothing here keeps
 // state between frames: draw(t) always gives the same picture for the same t. That's
 // what lets the phone preview small and fast, then export full size and identical.
-import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas, I3 } from './util.js';
+import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas } from './util.js';
 import { compile, setU, texture, makeNoise } from './gl.js';
-import { VS_FULL, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
+import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
 import { plan, poseAt } from './tools.js';
 import * as art from './art.js';
+import { where, matchLight } from './align.js';
 
 export const FORMATS = {
   '9:16': { w: 1080, h: 1920, name: 'Reel' },
@@ -28,7 +29,7 @@ export class Engine {
     this.vao0 = gl.createVertexArray();
     this.progs = {}; this.pairs = []; this.reel = { ...DEFAULT_REEL };
     this.noise = makeNoise(gl);
-    this.bake = compile(gl, VS_FULL, FS_BAKE);
+    this.bake = compile(gl, VS_MESH, FS_BAKE); this.initMesh();
     this.jet = compile(gl, VS_BOX, FS_JET);
     this.bits = compile(gl, VS_BIT, FS_BIT);
     this.initBits();
@@ -54,23 +55,49 @@ export class Engine {
     gl.bindVertexArray(null);
   }
 
+  initMesh() {
+    const gl = this.gl, n = this.meshN = 56, ix = new Uint16Array(n * n * 6); let k = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.set([a, c, b, b, c, d], k); k += 6; }
+    this.meshV = new Float32Array((n + 1) * (n + 1) * 4); this.vaoM = gl.createVertexArray(); this.meshB = gl.createBuffer(); const ib = gl.createBuffer();
+    gl.bindVertexArray(this.vaoM); gl.bindBuffer(gl.ARRAY_BUFFER, this.meshB); gl.bufferData(gl.ARRAY_BUFFER, this.meshV.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); gl.bindVertexArray(null);
+  }
+  bakeOne(tex, map, gain, sat, w, h) {
+    const gl = this.gl, n = this.meshN, v = this.meshV;
+    for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = i / n, y = j / n, [a, b] = map(x, y); v[k++] = x; v[k++] = y; v[k++] = a; v[k++] = b; }
+    this.glc.width = w; this.glc.height = h; gl.viewport(0, 0, w, h); gl.disable(gl.BLEND);
+    gl.useProgram(this.bake.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.bindVertexArray(this.vaoM); gl.bindBuffer(gl.ARRAY_BUFFER, this.meshB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, v);
+    setU(gl, this.bake, { uSrc: 0, uGain: gain, uSat: sat });
+    gl.drawElements(gl.TRIANGLES, n * n * 6, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
+    const c = makeCanvas(w, h); c.getContext('2d', { willReadFrequently: w < 200 }).drawImage(this.glc, 0, 0); return c;
+  }
+
   /* ---- photos ---------------------------------------------------------- */
-  // p: { before, after, HA, HB, lightA, lightB, safe, focus }. `max` caps the working size.
+  // p: { before, after, fit: {H, net, safe} from align.js, light: 0-1, focus }.
+  // `max` caps the working size: small for the phone's preview, full for the video.
   addPair(p, max = 1600) {
     const gl = this.gl, sw = p.before.width || p.before.videoWidth, sh = p.before.height || p.before.videoHeight;
-    const s = Math.min(1, max / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s);
-    const rt = { w, h, asp: w / h, safe: p.safe || { x0: 0, y0: 0, x1: 1, y1: 1 }, src: p };
-    this.glc.width = w; this.glc.height = h; gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
-    const one = (img, H, li) => {
-      const t = texture(gl, img, { mip: true });
-      gl.useProgram(this.bake.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
-      setU(gl, this.bake, { uSrc: 0, uFlip: 1, uH: H || I3(), uGain: (li && li.gain) || [1, 1, 1], uGamma: (li && li.gamma) || [1, 1, 1], uSat: (li && li.sat) || 1 });
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const c = makeCanvas(w, h); c.getContext('2d').drawImage(this.glc, 0, 0);
-      gl.deleteTexture(t);
-      return { c, t: texture(gl, c, { mip: true }) };
-    };
-    rt.b = one(p.before, p.HB, p.lightB); rt.a = one(p.after, p.HA, p.lightA);
+    const s = Math.min(1, max / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s), fit = p.fit || {};
+    const rt = { w, h, asp: w / h, safe: fit.safe || { x0: 0, y0: 0, x1: 1, y1: 1 }, src: p };
+    const same = (x, y) => [x, y], aw = p.after.width / p.after.height, k = aw / rt.asp;
+    // no fit worked out: centre it, cropped rather than squashed
+    const cover = (x, y) => k > 1 ? [(x - 0.5) / k + 0.5, y] : [x, (y - 0.5) * k + 0.5];
+    const mapA = fit.H ? (x, y) => where(fit.H, fit.net, x, y) : cover;
+    const tb = texture(gl, p.before, { mip: true }), ta = texture(gl, p.after, { mip: true }), one = [1, 1, 1];
+    let gb = one, ga = one;
+    const light = p.light === undefined ? 1 : p.light;
+    if (light > 0 && fit.H) {
+      const q = 96, lw = rt.asp >= 1 ? q : Math.round(q * rt.asp), lh = rt.asp >= 1 ? Math.round(q / rt.asp) : q, S = rt.safe;
+      const cut = (c) => { const x = Math.ceil(S.x0 * lw), y = Math.ceil(S.y0 * lh); return c.getContext('2d').getImageData(x, y, Math.max(1, Math.floor(S.x1 * lw) - x), Math.max(1, Math.floor(S.y1 * lh) - y)).data; };
+      const L = matchLight(cut(this.bakeOne(tb, same, one, 1, lw, lh)), cut(this.bakeOne(ta, mapA, one, 1, lw, lh)));
+      gb = L.b.gain.map((v) => lerp(1, v, light)); ga = L.a.gain.map((v) => lerp(1, v, light));
+    }
+    const cb = this.bakeOne(tb, same, gb, 1, w, h), ca = this.bakeOne(ta, mapA, ga, 1, w, h);
+    gl.deleteTexture(tb); gl.deleteTexture(ta);
+    rt.gains = [gb, ga];
+    rt.b = { c: cb, t: texture(gl, cb, { mip: true }) }; rt.a = { c: ca, t: texture(gl, ca, { mip: true }) };
     this.glc.width = this.W; this.glc.height = this.H;
     Object.assign(rt, readPair(rt));
     if (p.focus) rt.focus = p.focus;
@@ -170,11 +197,16 @@ export class Engine {
     };
     gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
     [rt.b.t, rt.a.t, rt.mapTex, this.noise.a, this.noise.b].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
+    const on = now > -0.05 && now < pl.dur + 0.04 && pose.on ? 1 : 0;
+    if (R.tool === 'spray' || R.tool === 'foam') {
+      const C = px(pose.x, pose.y), w = this.wandAt(C, now, pl.dur), tg = pl.hand ? [w.d[1], -w.d[0]] : [Math.cos(pose.ang), Math.sin(pose.ang)];
+      u.uTool2 = [tg[0], tg[1], pl.brush.hw, on * smooth(inv(-0.05, 0.05, now)) * (1 - smooth(inv(pl.dur - 0.03, pl.dur + 0.04, now)))];
+    }
     if (R.tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
     if (R.tool === 'slide') u.uNow = 0;
     gl.useProgram(pr.p); setU(gl, pr, u); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const st = { sg, t, now, cam, P, px, pose, pl, rt, on: now > -0.05 && now < pl.dur + 0.04 && pose.on ? 1 : 0 };
+    const st = { sg, t, now, cam, P, px, pose, pl, rt, on };
     this.bitN = 0;
     const T = this['fx_' + R.tool]; if (T) T.call(this, st);
     if (this.bitN) this.flushBits();
@@ -241,8 +273,8 @@ export class Engine {
       const c = px(p.x, p.y), a = p.ang, q = r() * 2 - 1, life = 0.26 + r() * 0.32, u = age / life; if (u >= 1) return;
       const th = a + Math.PI / 2 + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 1.5, sp = (420 + r() * 1150) * k, vx = Math.cos(th) * sp, vy = Math.sin(th) * sp - 190 * k, g = 1900 * k;
       const x = c[0] + Math.cos(a) * q * hw + vx * age, y = c[1] + Math.sin(a) * q * hw + vy * age + 0.5 * g * age * age, wy = vy + g * age;
-      const s = (1.6 + r() * r() * 5.6) * k, L = 1 + Math.hypot(vx, wy) / (900 * k);
-      this.bit(x, y, s * L, s, Math.atan2(wy, vx), 0.85 * (1 - u * u), 1, r(), white);
+      const s = (1.5 + r() * r() * 3.6) * k, L = 1.4 + Math.hypot(vx, wy) / (330 * k);
+      this.bit(x, y, s * L, s, Math.atan2(wy, vx), 0.95 * (1 - u * u), 1, r(), white);
     });
     if (!foamy) this.each(now, 46, 0.55, 29, (b, age, r) => {
       if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return;

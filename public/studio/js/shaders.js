@@ -13,22 +13,25 @@ void main(){
   gl_Position=vec4(p.x*2.-1.,(1.-p.y*2.)*uFlip,0.,1.);
 }`;
 
-/* Bakes a photo into the shared frame: straightened onto the other photo and with its
- * light evened out. Runs once per photo, so nothing below has to think about either. */
+/* Bakes a photo into the shared frame: bent onto the other photo (the mesh carries where
+ * each spot comes from) and with its light evened out. Runs once per photo, so nothing
+ * below has to think about either. */
+export const VS_MESH = `#version 300 es
+layout(location=0) in vec2 aP; layout(location=1) in vec2 aU;
+out vec2 vU;
+void main(){ vU=aU; gl_Position=vec4(aP.x*2.-1.,1.-aP.y*2.,0.,1.); }`;
 export const FS_BAKE = `#version 300 es
 precision highp float;
-in vec2 vP; out vec4 o;
+in vec2 vU; out vec4 o;
 uniform sampler2D uSrc;
-uniform mat3 uH;
-uniform vec3 uGain, uGamma;
+uniform vec3 uGain;
 uniform float uSat;
 void main(){
-  vec3 q=uH*vec3(vP,1.); vec2 uv=q.xy/q.z;
-  vec3 c=texture(uSrc,uv).rgb;
-  c=pow(clamp(c*uGain,0.,1.),uGamma);
+  vec3 c=texture(uSrc,clamp(vU,.0005,.9995)).rgb*uGain;
+  // roll the brightest off instead of clipping, so a lifted photo keeps its window
+  c=mix(c,1.-exp(-(c-.8)*5.)*.2,step(.8,c)*step(1.0005,max(uGain.r,max(uGain.g,uGain.b))));
   float l=dot(c,vec3(.299,.587,.114));
-  c=mix(vec3(l),c,uSat);
-  o=vec4(clamp(c,0.,1.),1.);
+  o=vec4(clamp(mix(vec3(l),c,uSat),0.,1.),1.);
 }`;
 
 const HEAD = `#version 300 es
@@ -77,45 +80,74 @@ const WATER = `
 vec2 sheet(vec2 s,float spd){
   vec2 a=texture(uNB,s*vec2(2.3,.9)+vec2(.07*sin(uNow*.7),-uNow*.42*spd)).rg-.5;
   vec2 b=texture(uNB,s*vec2(5.6,2.0)+vec2(.41,-uNow*.95*spd)).rg-.5;
-  return a*1.15+b*.75;
+  vec2 c=texture(uNB,s*vec2(11.,3.4)+vec2(.17,-uNow*1.7*spd)).rg-.5;
+  return a*1.0+b*.75+c*.45;
 }
 float glint(vec2 n,float k){return pow(max(dot(normalize(vec3(n*2.3,1.)),normalize(L)),0.),k);}
+// Hands and water never leave a ruler-straight edge, so the map is read slightly off.
+vec2 wander(vec2 p,vec2 s,float k){
+  vec2 w=(texture(uNB,s*2.1).rg-.5)*.052+(texture(uNB,s*6.1+.3).rg-.5)*.012;
+  return p+w*k*vec2(1./uAsp,1.);
+}
+// How clean a spot is, feathered the way spray feathers it instead of cut with a knife.
+float cleaned(vec2 pj,float a){
+  float m=smoothstep(-.014,.030,a)*2.;
+  const vec2 k[4]=vec2[4](vec2(.0052,.0021),vec2(-.0024,.0049),vec2(-.0050,-.0026),vec2(.0022,-.0053));
+  for(int i=0;i<4;i++)m+=smoothstep(-.02,.03,a+T(pj)-T(pj+k[i]*vec2(1./uAsp,1.)));
+  return m/6.;
+}
+// White water where the fan lands: thrown both ways off the line it hits, past the ends too.
+// uTool.xy = middle of that line, uTool2 = its direction, half length, and on or off.
+float splash(vec2 s){
+  if(uTool2.w<=0.)return 0.;
+  vec2 d=s-uTool.xy; float u=dot(d,uTool2.xy)/uTool2.z,v=dot(d,vec2(-uTool2.y,uTool2.x)),av=abs(v);
+  float w0=texture(uNA,s*2.1+vec2(uNow*.5,-uNow*.9)).r-.5;
+  float ends=1.-smoothstep(.62,1.42,abs(u)+w0*.55);
+  if(ends<=0.)return 0.;
+  float sd=v>0.?.0:.37;
+  float s1=texture(uNA,vec2(u*.42+sd,av*1.7-uNow*1.45)).r,s2=texture(uNA,vec2(u*1.35+sd,av*3.4-uNow*2.6)).r;
+  float th=av*(1.+.5*u*u)*(1.+w0*1.1);
+  float core=exp(-th*th*1100.)*(.72+.5*s2);
+  float skirt=exp(-th*12.)*smoothstep(.40,.80,s1*.62+s2*.46);
+  float haze=exp(-th*8.)*.20;
+  return uTool2.w*ends*clamp(core+skirt+haze,0.,1.);
+}
 `;
 
 export const SURF = {
   // Pressure washer: wets ahead, white water where it hits, dirty runoff below, a sheet that dries.
   spray: HEAD + WATER + `
 vec3 surf(vec2 p){
-  vec2 s=sq(p);
-  vec4 n0=texture(uNA,s*1.55), n1=texture(uNA,s*4.7+.21);
-  float a=uNow-T(p)-(n0.r-.5)*.085-(n1.a-.5)*.05;
+  vec2 s=sq(p),pj=wander(p,s,1.);
+  vec4 n0=texture(uNA,s*1.55);
+  float a=uNow-T(pj)-(n0.r-.5)*.07;
   float run=0.;
   vec4 st=texture(uNA,vec2(s.x*7.,s.y*.55-uNow*.30));
   for(int i=1;i<6;i++){
     float k=float(i);
-    vec2 up=p-vec2((n0.r-.5)*.016,k*.030*(.55+st.r));
+    vec2 up=pj-vec2((n0.r-.5)*.016,k*.030*(.55+st.r));
     float au=uNow-Tn(up);
     run=max(run,step(0.,au)*(1.05-k*.17)*exp(-max(au,0.)*1.5));
   }
   run*=1.-smoothstep(-.04,.03,a);
-  float wet=smoothstep(-.20,0.,a)*exp(-max(a,0.)*1.15);
+  float wet=smoothstep(-.12,0.,a)*exp(-max(a,0.)*.95);
   wet=max(wet,run);
   vec2 n=sheet(s,1.);
-  vec2 r=n*vec2(.030/uAsp,.030)*wet;
-  vec3 b=B(p+r), c=A(p+r*.8);
+  vec2 r=n*vec2(.0105/uAsp,.0105)*wet;
+  vec3 b=B(p+r), c=A(p+r);
   b=mix(b,wetDirt(b),clamp(wet*1.1,0.,1.));
   b=mix(b,uDirt*(.30+.55*st.r),run*smoothstep(.42,.74,st.r)*.55);
-  float m=smoothstep(-.012,.026,a);
+  float m=cleaned(pj,a);
   vec3 col=mix(b,c,m);
-  col*=1.-.13*wet*m;
-  col+=glint(n,30.)*wet*vec3(.62,.67,.72)*.9;
+  // wet paint is darker and picks up the sky in patches that slide down with the water
+  col*=1.-.17*wet*m;
+  float sky=texture(uNA,s*vec2(1.7,.62)+vec2(.2,-uNow*.33)).r+n.x*.35;
+  col+=smoothstep(.50,.86,sky)*wet*m*vec3(.115,.13,.145);
+  col+=glint(n,26.)*wet*vec3(.60,.65,.70)*.75;
   // drips left behind, sliding down and gone in a second or two
-  float dr=smoothstep(.62,.70,texture(uNA,vec2(s.x*11.,s.y*1.15-uNow*.42)).r)*m*exp(-max(a,0.)*1.3);
-  col+=dr*.10*vec3(.9,.96,1.);
-  float fr=smoothstep(-.085,-.004,a)*(1.-smoothstep(.015,.17,a));
-  float ch=texture(uNA,s*6.+vec2(uNow*.6,-uNow*1.7)).r*.62+texture(uNA,s*12.+vec2(-uNow*1.1,uNow*.8)).a*.5;
-  col=mix(col,vec3(.94,.965,.98),fr*smoothstep(.34,.86,ch)*.92);
-  return col;
+  float dr=smoothstep(.62,.72,texture(uNA,vec2(s.x*11.,s.y*1.15-uNow*.42)).r)*m*exp(-max(a,0.)*1.1);
+  col+=dr*.13*vec3(.9,.96,1.);
+  return mix(col,vec3(.945,.968,.982),splash(s)*.95);
 }` + TAIL,
 
   // Snow foam laid on thick, left to dwell, then rinsed. uFoam is the laying-on clock.
@@ -127,7 +159,7 @@ vec3 surf(vec2 p){
   float tf=p.y*.80+.05-(drip-.42)*.62-(lump-.5)*.16;
   float cov=smoothstep(0.,.20,uFoam-tf);
   vec4 n0=texture(uNA,s*1.9), n1=texture(uNA,s*5.1+.21);
-  float a=uNow-T(p)-(n0.r-.5)*.16-(n1.g-.4)*.07;
+  float a=uNow-T(wander(p,s,1.4))-(n0.r-.5)*.14-(n1.g-.4)*.06;
   float gone=smoothstep(-.03,.05,a);
   float slip=uClock*.010+smoothstep(-.55,0.,a)*.05;
   vec2 f=s-vec2(0.,slip);
@@ -149,9 +181,9 @@ vec3 surf(vec2 p){
   }
   float wet=max(cov*.8*(1.-gone),smoothstep(-.05,.02,a)*exp(-max(a,0.)*1.1));
   vec2 n=sheet(s,1.1);
-  vec2 r=n*vec2(.028/uAsp,.028)*wet;
+  vec2 r=n*vec2(.013/uAsp,.013)*wet;
   vec3 b=B(p+r); b=mix(b,wetDirt(b),wet);
-  vec3 c=A(p+r*.8);
+  vec3 c=A(p+r);
   vec3 col=mix(b,c,smoothstep(-.02,.03,a));
   col+=glint(n,30.)*wet*gone*vec3(.6,.65,.7)*.9;
   // suds left on the clean side, sliding off
@@ -161,10 +193,7 @@ vec3 surf(vec2 p){
   float sh=smoothstep(.10,.55,al)*(1.-smoothstep(.55,.95,al));
   col*=1.-sh*.22;
   col=mix(col,fm,al);
-  float fr=smoothstep(-.10,-.01,a)*(1.-smoothstep(.01,.13,a));
-  float ch=texture(uNA,s*6.+vec2(uNow*.6,-uNow*1.7)).r*.62+texture(uNA,s*12.+vec2(-uNow*1.1,uNow*.8)).a*.5;
-  col=mix(col,vec3(.96,.98,.99),fr*smoothstep(.36,.84,ch)*.8);
-  return col;
+  return mix(col,vec3(.96,.98,.99),splash(s)*.92);
 }` + TAIL,
 
   // Soap film with scrub swirls, then a rubber blade that leaves it bone clear.
@@ -374,10 +403,8 @@ void main(){
   float al=0.; vec3 c=vC;
   if(vD.z<.5){            // mist
     float n=texture(uNA,vQ*.13+vD.w).r; float f=1.-r; al=f*f*(3.-2.*f)*smoothstep(.18,.85,n+f*.25);
-  } else if(vD.z<1.5){    // a drop: bright rim, clear middle, one hot spot
-    float rim=smoothstep(.45,.95,r)*(1.-smoothstep(.92,1.,r));
-    float hot=1.-smoothstep(.10,.42,length(vQ-vec2(-.32,-.36)));
-    al=(.26+rim*.55+hot)*(1.-smoothstep(.93,1.,r)); c=mix(vC,vec3(1.),hot*.8+rim*.4);
+  } else if(vD.z<1.5){    // a drop in flight: a short bright streak, brightest up front
+    float f=1.-r; al=smoothstep(0.,.55,f)*(.55+.45*smoothstep(-1.,.8,vQ.x)); c=mix(vC,vec3(1.),smoothstep(.5,.95,f));
   } else if(vD.z<2.5){    // suds
     float n=texture(uNA,vQ*.10+vD.w).b; al=(1.-smoothstep(.62+.3*n,.98,r)); c=mix(vC*.80,vec3(1.),n*.7+.3*(1.-vQ.y)*.5);
   } else {                // grit

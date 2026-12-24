@@ -34,9 +34,11 @@ const EDGE = 0.07, CLIMB = 4;
 
 export function sweepBar(map, a, b, hw) {
   const { w, h, asp, data } = map;
-  const tx = Math.cos(a.ang), ty = Math.sin(a.ang), nx = -ty, ny = tx, out = hw * (1 + EDGE);
-  const x0 = Math.min(a.x, b.x) - Math.abs(tx) * out, x1 = Math.max(a.x, b.x) + Math.abs(tx) * out;
-  const y0 = Math.min(a.y, b.y) - Math.abs(ty) * out, y1 = Math.max(a.y, b.y) + Math.abs(ty) * out;
+  // Each end measures with its own angle. Use one angle for both and a turning bar
+  // leaves pinholes, because this step's end line isn't the next step's start line.
+  const tx = Math.cos(a.ang), ty = Math.sin(a.ang), ux = Math.cos(b.ang), uy = Math.sin(b.ang), out = hw * (1 + EDGE);
+  const x0 = Math.min(a.x - Math.abs(tx) * out, b.x - Math.abs(ux) * out), x1 = Math.max(a.x + Math.abs(tx) * out, b.x + Math.abs(ux) * out);
+  const y0 = Math.min(a.y - Math.abs(ty) * out, b.y - Math.abs(uy) * out), y1 = Math.max(a.y + Math.abs(ty) * out, b.y + Math.abs(uy) * out);
   const px = 1.5 / h;
   const c0 = Math.max(0, Math.floor(((x0 - px) / asp) * w)), c1 = Math.min(w - 1, Math.ceil(((x1 + px) / asp) * w));
   const r0 = Math.max(0, Math.floor((y0 - px) * h)), r1 = Math.min(h - 1, Math.ceil((y1 + px) * h));
@@ -44,10 +46,10 @@ export function sweepBar(map, a, b, hw) {
     const qy = (r + 0.5) / h;
     for (let c = c0; c <= c1; c++) {
       const qx = ((c + 0.5) / w) * asp;
-      const d0 = (qx - a.x) * nx + (qy - a.y) * ny, d1 = (qx - b.x) * nx + (qy - b.y) * ny, den = d0 - d1;
-      if (d0 * d1 > 0 || Math.abs(den) < 1e-7) continue;
+      const d0 = (qy - a.y) * tx - (qx - a.x) * ty, d1 = (qy - b.y) * ux - (qx - b.x) * uy, den = d0 - d1;
+      if (d0 * d1 > 0 || Math.abs(den) < 1e-9) continue;
       const s = d0 / den, cx = a.x + (b.x - a.x) * s, cy = a.y + (b.y - a.y) * s;
-      const u = Math.abs((qx - cx) * tx + (qy - cy) * ty);
+      const u = Math.abs((qx - cx) * (tx + (ux - tx) * s) + (qy - cy) * (ty + (uy - ty) * s));
       if (u > out) continue;
       const t = a.t + (b.t - a.t) * s + CLIMB * smooth((u / hw - (1 - EDGE)) / (2 * EDGE));
       const k = r * w + c;
