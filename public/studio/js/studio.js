@@ -72,12 +72,15 @@ export default async function studio(page, id) {
   const PANELS = {
     wash() {
       const tray = h('div', { class: 'tray', role: 'radiogroup', 'aria-label': 'How it gets clean' }, TOOLS.map((t) => {
-        const hold = h('span', { class: 'shot' }), b = h('button', { type: 'button', role: 'radio', class: 'tool', 'data-tool': t.id, 'aria-checked': String(t.id === R.tool), onclick: () => { if (R.tool === t.id) { P.t = 0; P.pause(); P.play(); return; } buzz(8); [...tray.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); change({ tool: t.id }, 'reveal'); warn(); own.hidden = !t.hand; undo.hidden = !mine(); } }, hold, h('span', null, t.name)); return b;
+        const hold = h('span', { class: 'shot' }), b = h('button', { type: 'button', role: 'radio', class: 'tool', 'data-tool': t.id, 'aria-checked': String(t.id === R.tool), onclick: () => { if (R.tool === t.id) { P.t = 0; P.pause(); P.play(); return; } buzz(8); [...tray.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); change({ tool: t.id }, 'reveal'); warn(); own.hidden = !t.hand; undo.hidden = !mine(); } }, hold, h('span', null, t.short), h('span', { class: 'sr' }, t.name === t.short ? '' : `, ${t.name.toLowerCase()}`)); return b;
       }));
       const mine = () => job.spots.some((s) => s.hand) && toolById(R.tool).hand;
       const own = h('button', { type: 'button', class: 'btn white', hidden: !toolById(R.tool).hand, onclick: byHand }, icon('hand'), h('span', null, 'Wash it yourself')), undo = h('button', { type: 'button', class: 'btn quiet', hidden: !mine(), onclick: async () => { job.spots.forEach((s) => { s.hand = null; }); undo.hidden = true; await reload({ thumbs: false }); P.t = 0; P.play(); } }, 'Use the automatic wash');
       fillTray(tray); requestAnimationFrame(() => { const on = tray.querySelector('[aria-checked=true]'); if (on) tray.scrollLeft = on.offsetLeft - tray.clientWidth / 2 + on.clientWidth / 2; });
-      return [tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
+      // Pulling tape is right for anything. Once it knows what the photo is of, it can use
+      // the tool you'd really use: nobody pressure-washes a leather seat.
+      const ask = !job.kind && h('div', { class: 'ask' }, h('span', { class: 'lab' }, 'What is it?'), h('div', { class: 'chips' }, KINDS.map((x) => h('button', { type: 'button', onclick: () => { job.kind = x.id; keep(); buzz(8); if (!R.hookOwn) R.hook = x.hooks[0]; P.t = 0; change({ tool: x.tool }, 'reveal'); draw(); toast(`${toolById(x.tool).name}, and a caption tip for ${x.name.toLowerCase()}`); } }, x.name))));
+      return [ask, tray, h('div', { class: 'line' }, own, undo, seg('Speed', [[0.75, 'Slow'], [1, 'Normal'], [1.35, 'Fast']], R.speed, (v) => change({ speed: v }, 'reveal')))];
     },
     words() {
       const field = (label, key, sugg, at_) => {
@@ -125,7 +128,8 @@ export default async function studio(page, id) {
 
   /* ---- other screens ---- */
   async function save() { P.pause(); const m = await import('./save.js'); m.saveSheet(job); }
-  async function byHand() { P.pause(); const s = job.spots.filter((x) => x.on && x.before && x.after)[0]; const m = await import('./wash.js'); m.washIt(job, s, P, async (pts) => { page.isConnected && reattach(); if (pts) { s.hand = pts; await reload({ thumbs: false }); P.t = 0; P.play(); } else { P.reel(R); setMarks(); } }); }
+  function byHand() { const on = job.spots.filter((x) => x.on && x.before && x.after); if (on.length < 2) return wash(on[0]); which('Wash which spot?', on, wash); }
+  async function wash(s) { P.pause(); const m = await import('./wash.js'); m.washIt(job, s, P, async (pts) => { page.isConnected && reattach(); if (pts) { s.hand = pts; await reload({ thumbs: false }); P.t = 0; P.play(); } else { P.reel(R); setMarks(); } }); }
   const reattach = () => { reelBox.prepend(E.out); };
   async function lineUp(s) { P.pause(); const m = await import('./fix.js'); m.lineUpSheet(s, async (fit) => { s.fit = fit; s.hand = null; s.ver = (s.ver || 0) + 1; await reload(); P.t = 0; P.play(); }); }
   async function blur(s) { P.pause(); const m = await import('./fix.js'); m.blurSheet(s, async () => { s.ver = (s.ver || 0) + 1; await reload(); }); }

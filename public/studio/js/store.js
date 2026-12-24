@@ -36,7 +36,7 @@ export const reviveFit = (f) => (f && f.net && f.net.f32 ? { ...f, net: Float32A
 export async function removeJob(j) { await del('jobs', j.id); await del('files', j.id); for (const s of j.spots) for (const p of [s.before, s.after]) if (p && !String(p).startsWith('sample:')) await del('photos', p); }
 
 export const addPhoto = (blob, meta) => put('photos', { id: uid(), blob, ...meta });
-export const getPhoto = async (id) => (String(id).startsWith('sample:') ? sample(String(id).slice(7)) : get('photos', id));
+export const getPhoto = async (id) => (await get('photos', id)) || (String(id).startsWith('sample:') ? sample(String(id).slice(7)) : undefined);
 export const savePhoto = (p) => put('photos', p);
 export const removePhoto = (id) => del('photos', id);
 async function sample(name) { const r = await fetch(new URL(`../samples/${name}.jpg`, import.meta.url)); if (!r.ok) throw new Error('sample ' + name); return { id: 'sample:' + name, blob: await r.blob() }; }

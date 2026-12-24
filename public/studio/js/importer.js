@@ -58,7 +58,7 @@ const inOrderOrTap = (a, b) => (a.taken && b.taken ? inOrder(a, b) : { before: a
 export async function fitSpot(s) { const [b, a] = await Promise.all([picture(s.before), picture(s.after)]); s.fit = await lineUp(b, a); return s.fit; }
 
 async function done(pairs, s, job, bad = []) {
-  const j = job || newJob({ reel: { ...DEFAULT_REEL, seed: 1 + Math.floor(Math.random() * 900), hook: 'Same car.' } });
+  const j = job || newJob({ reel: { ...DEFAULT_REEL, tool: 'tape', seed: 1 + Math.floor(Math.random() * 900), hook: 'Same car.' } });
   if (!job) { const d = pairs[0].before.taken || Date.now(); j.title = new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); const l = later(pairs[0].before.taken, pairs[0].after.taken); if (l) j.reel.note = l; }
   for (const p of pairs.slice(0, 12)) {
     const [b, a] = await Promise.all([keepShot(p.before), keepShot(p.after)]), sp = newSpot({ before: b.id, after: a.id }); sp.fit = await lineUp(p.before.c, p.after.c); sp.on = j.spots.filter((x) => x.on && x.after).length < 6; j.spots.push(sp);

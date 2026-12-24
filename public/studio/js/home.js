@@ -48,7 +48,7 @@ export default async function home(page) {
   function tile(j) {
     const n = full(j).length, img = h('span', { class: 'mini', style: j.thumb ? { backgroundImage: `url(${j.thumb})` } : {} });
     if (!j.thumb) jobThumb(j).then((u) => { if (u) img.style.backgroundImage = `url(${u})`; }).catch(() => {});
-    const el = h('div', { class: 'tile' }, h('button', { type: 'button', class: 'open', onclick: () => go('/job/' + j.id) }, img, h('strong', null, j.title || 'Untitled job'), h('small', null, j.sample ? 'Sample from your photos' : `${n > 1 ? plural(n, 'spot') + ', ' : ''}${day(j.created)}`)), iconBtn('more', `More for ${j.title || 'this job'}`, () => menu(j, el)));
+    const el = h('div', { class: 'tile' }, h('button', { type: 'button', class: 'open', onclick: () => go('/job/' + j.id) }, img, h('strong', null, j.title || 'Untitled job'), h('small', null, j.sample ? 'Sample' : `${n > 1 ? plural(n, 'spot') + ', ' : ''}${day(j.created)}`)), iconBtn('more', `More for ${j.title || 'this job'}`, () => menu(j, el)));
     return el;
   }
   function waitRow(j) {
@@ -70,7 +70,7 @@ export default async function home(page) {
     const add = install.ev && h('button', { type: 'button', class: 'btn white wide', onclick: async () => { const e = install.ev; install.ev = null; s.close(); e.prompt(); } }, icon('plus'), h('span', null, 'Put 50/50 on your home screen'));
     const s = sheet({ title: 'How this works', body: h('div', { class: 'how' },
       h('p', null, 'Give it two photos of the same spot, one before and one after. It lines them up, washes one into the other, and hands you a finished video with sound.'),
-      h('h3', null, 'The best photos'), h('p', null, 'Hold the phone upright. Take the before before you touch anything, then take the after from the same place at the same zoom. "Shoot a job" shows your before on top of the camera so you can match it.'),
+      h('h3', null, 'The best photos'), h('p', null, 'Hold the phone upright. Shoot the first one before you touch anything, then the second from the same place at the same zoom. "Shoot a job" shows you the first one see-through on the camera, so you can match it.'),
       h('h3', null, 'Your photos stay here'), h('p', null, 'Everything happens on this phone. Nothing is uploaded, and the location is stripped out of every photo and video.'), add) });
   }
   return () => { gone = true; if (hero) hero.destroy(); if (shared.player) { shared.player.muted = false; shared.player.E.out.classList.remove('fade'); shared.player.E.out.remove(); } };

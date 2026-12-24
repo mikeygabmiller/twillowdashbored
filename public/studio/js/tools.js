@@ -86,6 +86,12 @@ function fillMap(map, path, brush) {
   return map;
 }
 
+// Whatever a hand-drawn wash missed lets go right after it, top to bottom.
+export function finishMap(map, dur, S) {
+  const { w, h, data } = map;
+  for (let r = 0, k = 0; r < h; r++) { const t = dur + 0.03 + 0.5 * clamp(((r + 0.5) / h - S.y0) / (S.y1 - S.y0)); for (let c = 0; c < w; c++, k++) if (data[k] > t) data[k] = t; }
+}
+
 /* ---- where the tool is at any moment ------------------------------------- */
 const HZ = 60;
 function track(dur, at) {
@@ -152,14 +158,19 @@ function pulls(S, { n, per, gap, over, seed, reach }) {
   };
 }
 
+// How wide each tool cleans when he's holding it.
+export const REACH = { spray: 0.105, foam: 0.13, squeegee: 0.15, extract: 0.125, polish: 0.12 };
+
 // A path he drew with his finger, squeezed or stretched to fit the reel. Pauses go,
-// speed changes stay.
+// speed changes stay. Between strokes the tool lifts and takes a moment to get there.
 export function retime(pts, target) {
   const out = []; let t = 0;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], q = pts[i - 1];
-    if (q) t += Math.min(p.t - q.t, 0.05);
-    out.push({ x: p.x, y: p.y, on: p.on, t });
+    if (q && !p.on && !q.on) continue;
+    if (q && q.on && p.on) t += Math.min(p.t - q.t, 0.05);
+    else if (q) { const far = Math.hypot(p.x - q.x, p.y - q.y), gap = 0.10 + far * 0.30; if (far > 0.03) out.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, on: 0, lift: 1, t: t + gap / 2 }); t += gap; }
+    out.push({ x: p.x, y: p.y, on: p.on, lift: 0, t });
   }
   const k = target / Math.max(0.2, t);
   out.forEach((p) => { p.t *= k; });
@@ -175,16 +186,15 @@ export function plan(id, ctx) {
   let out = { id, pre: 0, dur: 3, path: [], brush: null, wide };
 
   if (hand && hand.length > 8) {
-    const R = { spray: 0.105, foam: 0.13, squeegee: 0.17, extract: 0.12, polish: 0.12 }[id] || 0.11;
-    const target = clamp(hand[hand.length - 1].t, 3.4, 6.2) * k;
-    const pts = retime(hand, target), rad = R * Math.min(1, vh);
+    const target = clamp(hand[hand.length - 1].t, 3.4, 6.2) * k, pts = retime(hand, target), rad = (REACH[id] || 0.11) * Math.min(1, vh);
     let ang = 0;
     out.path = pts.map((p, i) => {
       const q = pts[Math.max(0, i - 3)], dx = p.x - q.x, dy = p.y - q.y;
       if (Math.hypot(dx, dy) > 0.004) { const want = Math.atan2(dx * 0.35, 1) * -0.5; ang = lerp(ang, want, 0.2); }
-      return { t: p.t, x: p.x, y: p.y, on: p.on, ang };
+      return { t: p.t, x: p.x, y: p.y, on: p.on, lift: p.lift || 0, ang };
     });
     out.brush = { kind: 'disc', r: rad, hw: rad };
+    if (id === 'polish') { map.edge = 0.34; map.climb = 1.5; }
     out.dur = target; out.hand = true;
     out.pre = id === 'foam' ? 1.5 : id === 'squeegee' || id === 'extract' ? 0.55 : 0;
   } else if (id === 'spray') {
@@ -253,6 +263,7 @@ export function plan(id, ctx) {
   }
 
   if (!map.done) fillMap(map, out.path, out.brush);
+  if (out.hand) finishMap(map, out.dur, S);
   out.map = map;
   const cam = drift(out.path, 'x', wide ? 0.55 : 0.8), camY = drift(out.path, 'y', 0.9);
   out.follow = (t) => {

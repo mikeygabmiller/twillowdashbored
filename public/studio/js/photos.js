@@ -72,13 +72,22 @@ export async function lineUp(b, a) {
 // From the hand tool: a plain shift, turn and zoom of the after under the before.
 export function handFit(H) { const safe = safeRect(H, null, 0.004); return safe ? { ok: true, conf: 1, H, net: null, safe, n: 0, byHand: true } : null; }
 
+// Thin borders and blurred margins from whatever app made a side-by-side: find the line
+// within the first few percent where the picture really starts.
+export function trim(c) {
+  const w = 160, hh = Math.max(8, Math.round(160 * c.height / c.width)), m = makeCanvas(w, hh), g = m.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, w, hh); const d = g.getImageData(0, 0, w, hh).data, L = (x, y) => d[(y * w + x) * 4 + 1];
+  const side = (n, across, at) => { let cut = 0; const lim = Math.max(2, Math.round(n * 0.045)); for (let i = 1; i <= lim; i++) { let hit = 0, flat = 0; for (let j = 1; j < across; j++) { if (Math.abs(at(i, j) - at(i - 1, j)) > 26) hit++; if (Math.abs(at(i - 1, j) - at(i - 1, j - 1)) < 9) flat++; } if (hit > across * 0.45 && flat > across * 0.8) cut = i; } return cut ? (cut + 1) / n : 0; };
+  const t = side(hh, w, (i, j) => L(j, i)), b = side(hh, w, (i, j) => L(j, hh - 1 - i)), l = side(w, hh, (i, j) => L(i, j)), r = side(w, hh, (i, j) => L(w - 1 - i, j)); if (!(t || b || l || r)) return c;
+  const o = makeCanvas(c.width * (1 - l - r), c.height * (1 - t - b)); o.getContext('2d').drawImage(c, -c.width * l, -c.height * t); return o;
+}
+
 /* One picture that's already a before-and-after side by side? Cut it in two. */
 export async function splitPicture(p) {
   const { c, w, h } = p, ways = w >= h ? ['x', 'y'] : ['y', 'x'];
   for (const d of ways) {
     const hw = d === 'x' ? Math.floor(w / 2) : w, hh = d === 'x' ? h : Math.floor(h / 2), in_ = Math.round((d === 'x' ? w : h) * 0.004);
     const cut = (k) => { const o = makeCanvas(d === 'x' ? hw - in_ : w, d === 'x' ? h : hh - in_); o.getContext('2d').drawImage(c, d === 'x' && k ? -(w - hw + in_) : 0, d === 'y' && k ? -(h - hh + in_) : 0); return o; };
-    const A = cut(0), B = cut(1), f = await lineUp(A, B);
+    const A = trim(cut(0)), B = trim(cut(1)), f = await lineUp(A, B);
     if (f.ok && f.n > 60) return [A, B].map((x) => ({ c: x, w: x.width, h: x.height, taken: 0, mod: 0, name: p.name }));
   }
   return null;

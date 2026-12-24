@@ -7,7 +7,7 @@ import { poseAt } from './tools.js';
 
 export const RATE = 48000;
 
-function noise(ctx, kind, secs, seed) {
+export function noise(ctx, kind, secs, seed) {
   const n = Math.round(secs * ctx.sampleRate), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), r = rng(seed);
   if (kind === 'white') for (let i = 0; i < n; i++) d[i] = r() * 2 - 1;
   else if (kind === 'pink') { // Paul Kellet's filter: equal energy per octave, the way water sounds

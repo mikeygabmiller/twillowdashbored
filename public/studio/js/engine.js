@@ -4,7 +4,7 @@
 import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas } from './util.js';
 import { compile, setU, texture, makeNoise } from './gl.js';
 import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
-import { plan, poseAt } from './tools.js';
+import { plan, poseAt, newMap, sweepDisc, finishMap, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
 import { where, matchLight } from './align.js';
 
@@ -42,7 +42,7 @@ export class Engine {
   size(w, h) {
     if (this.W === w && this.H === h) return;
     this.W = w; this.H = h; this.out.width = w; this.out.height = h; this.glc.width = w; this.glc.height = h;
-    this.k = Math.sqrt((w * h) / (1080 * 1920));
+    this.k = Math.sqrt((w * h) / (1080 * 1920)); this.ctx.fillStyle = '#dfe4e8'; this.ctx.fillRect(0, 0, w, h);   // never a flash of black
     this.dirty = true;
   }
 
@@ -144,6 +144,7 @@ export class Engine {
 
   /* ---- camera ---------------------------------------------------------- */
   cam(sg, t) {
+    if (sg.fixed) return sg.fixed;
     const { pl, S, vw, vh, fx, fy, r0, r1, t0 } = sg, u = t - r0;
     const f0 = pl.follow(0), f = pl.follow(clamp(u, 0, pl.dur));
     const push = inv(t0, sg.lay, t);                       // drift while the mess sinks in
@@ -218,7 +219,36 @@ export class Engine {
     if (this.bitN) this.flushBits();
     ctx.drawImage(this.glc, 0, 0);
     if (st.over) st.over();
-    this.words(sg, t, k);
+    if (!sg.live) this.words(sg, t, k);
+  }
+
+  /* ---- washing it by hand ------------------------------------------------
+   * The same drawing as the reel, except the path is still being made while it plays.
+   * The canvas shows everything both photos share, so there's nothing he can't reach. */
+  hand(i = 0) {
+    const gl = this.gl, rt = this.pairs[i], id = this.reel.tool, S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
+    const w = S.x1 - S.x0, h = S.y1 - S.y0, fixed = { x: (S.x0 + S.x1) / 2, y: (S.y0 + S.y1) / 2, w, h, z: 1 }, r = REACH[id] * Math.min(1, h), map = newMap(rt.asp);
+    if (id === 'polish') { map.edge = 0.34; map.climb = 1.5; }
+    const pre = id === 'foam' ? 1.45 : id === 'squeegee' || id === 'extract' ? 0.5 : 0.1, home = { t: -9, x: S.x1 - w * 0.1, y: S.y1 + h * 0.6, ang: 0, on: 0, lift: 1 };
+    if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: map.data, times: true, w: map.w, h: map.h });
+    const pl = { id, hand: true, pre, dur: 1e6, path: [home], brush: { kind: 'disc', r, hw: r }, map, wide: false, follow: () => [fixed.x, fixed.y] };
+    const sg = { i, rt, S, vw: w, vh: h, fx: fixed.x, fy: fixed.y, pl, t0: 0, lay: 0.05, r0: pre, r1: 1e6, t1: 1e6, first: true, last: true, live: true, fixed };
+    const cells = []; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { const c = Math.floor((rt.safe.x0 + (x + 0.5) / 40 * (rt.safe.x1 - rt.safe.x0)) * map.w), q = Math.floor((rt.safe.y0 + (y + 0.5) / 40 * (rt.safe.y1 - rt.safe.y0)) * map.h); cells.push(q * map.w + c); }
+    let ang = 0;
+    const send = (y0, y1) => { const a = Math.max(0, Math.floor(y0 * map.h)), b = Math.min(map.h, Math.ceil(y1 * map.h)); if (b <= a) return; gl.bindTexture(gl.TEXTURE_2D, rt.mapTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, map.w, b - a, gl.RED, gl.FLOAT, map.data, a * map.w); };
+    return {
+      sg, S, pre,
+      // x, y in the canvas, 0 to 1. `t` is seconds since it opened.
+      at: (x, y) => [S.x0 + x * w, S.y0 + y * h],
+      move: (x, y, on, t) => {
+        const p = pl.path, q = p[p.length - 1], n = { t: Math.max(q.t + 1e-3, t - pre), x, y, on, lift: on ? 0 : q.lift || 0 }, dx = x - p[Math.max(0, p.length - 4)].x, dy = y - p[Math.max(0, p.length - 4)].y;
+        if (on && q.on && Math.hypot(dx, dy) > 0.004) ang = lerp(ang, Math.atan2(dx * 0.35, 1) * -0.5, 0.2); n.ang = ang; p.push(n);
+        if (on && q.on) { const o = r * (1 + map.edge) + 0.004; sweepDisc(map, q, n, r); send(Math.min(q.y, y) - o, Math.max(q.y, y) + o); }
+      },
+      done: () => { let n = 0; for (const c of cells) if (map.data[c] < NEVER) n++; return n / cells.length; },
+      finish: (t) => { pl.dur = t - pre; sg.r1 = t; finishMap(map, pl.dur, S); send(0, 1); },
+      draw: (t) => { const { ctx } = this; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.imageSmoothingQuality = 'high'; this.scene(sg, t); this.dirty = true; },
+    };
   }
 
   /* ---- mist, drops, suds ------------------------------------------------ */

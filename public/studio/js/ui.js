@@ -26,7 +26,7 @@ const P = {
   plus: 'M12 5v14M5 12h14', trash: 'M5 7h14M9.500 7V4.800h5V7M7 7l.8 12.200h8.400L17 7M10.200 10.500v5.500M13.800 10.500v5.500', swap: 'M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12L6 15.500 9.500 19',
   more: 'M12 5.500v.01M12 12v.01M12 18.500v.01', hand: 'M9 12.500V5.200a1.600 1.600 0 013.200 0v5.300l4.700 1c1.200.3 2 1.400 1.800 2.600l-.7 4c-.2 1.100-1.100 1.900-2.200 1.900h-4.300c-.7 0-1.400-.3-1.800-.9l-4-5.200c-.5-.7-.4-1.600.3-2.100.6-.5 1.500-.4 2 .1z',
   check: 'M5 12.500l4.500 4.500L19 7.500', eye: 'M2.800 12S6 5.800 12 5.800 21.200 12 21.200 12 18 18.200 12 18.200 2.800 12 2.800 12zM12 14.800a2.800 2.800 0 100-5.600 2.800 2.800 0 000 5.600z', copy: 'M9 9h9.500v10.500H9zM5.500 15V4.500H15',
-  tilt: 'M8.500 3.500h7c.8 0 1.500.7 1.500 1.500v14c0 .8-.7 1.500-1.500 1.500h-7c-.8 0-1.500-.7-1.500-1.500V5c0-.8.700-1.500 1.500-1.500zM12 3.500v17', align: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 8.500v7M8.500 12h7', blur: 'M12 3.500s6 6.200 6 10.500a6 6 0 01-12 0c0-4.300 6-10.500 6-10.500z', flash: 'M13 3L6 13.500h5L10.500 21 18 10.500h-5z',
+  tilt: 'M12 3v18M9 5.800H5.500c-.8 0-1.500.7-1.500 1.500v9.400c0 .8.7 1.500 1.500 1.500H9M15 5.800h3.500c.8 0 1.500.7 1.500 1.500v9.400c0 .8-.7 1.500-1.500 1.500H15', align: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 8.500v7M8.500 12h7', blur: 'M12 3.500s6 6.200 6 10.500a6 6 0 01-12 0c0-4.300 6-10.500 6-10.500z', flash: 'M13 3L6 13.500h5L10.500 21 18 10.500h-5z',
   flip: 'M4.500 12a7.500 7.500 0 0112.800-5.300L19.500 9M19.500 4.500V9H15M19.500 12a7.500 7.500 0 01-12.800 5.300L4.500 15M4.500 19.500V15H9', up: 'M7 14l5-5 5 5', down: 'M7 10l5 5 5-5', help: 'M9.300 9.300a2.800 2.800 0 115 1.700c-.9.9-2.300 1.300-2.300 2.900M12 17.200v.01', film: 'M5 5h14v14H5zM9 5v14M15 5v14M5 9.500h4M5 14.500h4M15 9.500h4M15 14.500h4',
 };
 export function icon(name, size = 24) {
@@ -49,7 +49,7 @@ export function tape(text, size = 26, { color = 'blue', seed = 0, rot = 0, label
 }
 
 /* ---- sheets: slide up from the bottom, close with Back ---------------------- */
-const open = [];
+const open = []; let own = 0;                              // `own`: Back presses made by close() itself
 export function sheet({ title, body, cls = '', onclose, locked = false }) {
   const was = document.activeElement;
   const head = h('div', { class: 'sheet-head' }, h('h2', { id: 'st' + open.length }, title), locked ? null : iconBtn('close', 'Close', () => s.close()));
@@ -57,20 +57,27 @@ export function sheet({ title, body, cls = '', onclose, locked = false }) {
   const wrap = h('div', { class: 'sheet-wrap', onclick: (e) => { if (e.target === wrap && !s.locked) s.close(); } }, box);
   const s = {
     el: box, body: box.querySelector('.sheet-body'), locked, title: (t) => { box.querySelector('h2').textContent = t; },
-    close(fromBack) { const i = open.indexOf(s); if (i < 0) return; open.splice(i, 1); wrap.classList.add('gone'); setTimeout(() => wrap.remove(), 220); if (!fromBack && history.state && history.state.sheet) history.back(); if (was && was.focus && was.isConnected) was.focus({ preventScroll: true }); if (onclose) onclose(); },
+    // Resolves once the browser has really stepped back, so going somewhere new right
+    // after a sheet closes can't be undone by that step.
+    close(fromBack) {
+      const i = open.indexOf(s); if (i < 0) return Promise.resolve(); open.splice(i, 1); wrap.classList.add('gone'); setTimeout(() => wrap.remove(), 220);
+      let back = Promise.resolve();
+      if (!fromBack && history.state && history.state.sheet) { own++; back = new Promise((ok) => { const t = setTimeout(() => { own = 0; ok(); }, 600); window.addEventListener('popstate', () => { clearTimeout(t); ok(); }, { once: true }); }); history.back(); }
+      if (was && was.focus && was.isConnected) was.focus({ preventScroll: true }); if (onclose) onclose(); return back;
+    },
   };
   document.body.append(wrap); open.push(s); history.pushState({ sheet: open.length }, ''); box.focus({ preventScroll: true });
   return s;
 }
 // Back closes the top sheet. A locked one (mid-save) stays put.
-window.addEventListener('popstate', () => { const s = open[open.length - 1]; if (!s) return; if (s.locked) history.pushState({ sheet: open.length }, ''); else s.close(true); });
+window.addEventListener('popstate', () => { if (own) { own--; return; } const s = open[open.length - 1]; if (!s) return; if (s.locked) history.pushState({ sheet: open.length }, ''); else s.close(true); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open.length && !open[open.length - 1].locked) open[open.length - 1].close(); });
 export const anySheet = () => open.length > 0;
 
 let toastEl, toastT;
 export function toast(msg, { act, onact, ms = 3800 } = {}) {
   if (toastEl) toastEl.remove(); clearTimeout(toastT);
-  toastEl = h('div', { class: 'toast', role: 'status' }, h('span', null, msg), act ? h('button', { type: 'button', onclick: () => { toastEl.remove(); toastEl = null; onact(); } }, act) : null);
+  toastEl = h('div', { class: 'toast' + (document.querySelector('.washer') ? ' up' : ''), role: 'status' }, h('span', null, msg), act ? h('button', { type: 'button', onclick: () => { toastEl.remove(); toastEl = null; onact(); } }, act) : null);
   document.body.append(toastEl); toastT = setTimeout(() => { if (toastEl) toastEl.remove(); toastEl = null; }, act ? Math.max(ms, 6000) : ms);
 }
 export const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* no motor */ } };

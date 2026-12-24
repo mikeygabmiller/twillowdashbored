@@ -26,7 +26,9 @@ export default async function show(page, id) {
   async function askTilt(tap) { try { const D = window.DeviceOrientationEvent; if (!D) return; if (D.requestPermission) { if (!tap) return; if (await D.requestPermission() !== 'granted') return; } on = true; zero = null; window.addEventListener('deviceorientation', move); tilt.setAttribute('aria-pressed', 'true'); setPref('tilt', true); } catch (e) { /* no sensor */ } }
   function off() { on = false; window.removeEventListener('deviceorientation', move); tilt.setAttribute('aria-pressed', 'false'); setPref('tilt', false); }
   pick(0); const re = () => pick(k); window.addEventListener('resize', re); if (pref('tilt', true)) askTilt(false); if (!('ondeviceorientation' in window) || !matchMedia('(pointer: coarse)').matches) tilt.hidden = true;
+  // The buttons get out of the way; a tap brings them back.
+  let hideT = 0; const awake = () => { page.classList.remove('quiet'); clearTimeout(hideT); hideT = setTimeout(() => page.classList.add('quiet'), 3600); }; page.addEventListener('pointerdown', awake); page.addEventListener('focusin', awake); awake();
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {});
   view.set(0.9); setTimeout(() => { if (!gone) view.to(0.5, 900); }, 250); void btn;
-  return () => { gone = true; document.body.classList.remove('fixed'); window.removeEventListener('resize', re); window.removeEventListener('deviceorientation', move); if (view) view.destroy(); if (lock) lock.release().catch(() => {}); };
+  return () => { gone = true; clearTimeout(hideT); document.body.classList.remove('fixed'); window.removeEventListener('resize', re); window.removeEventListener('deviceorientation', move); if (view) view.destroy(); if (lock) lock.release().catch(() => {}); };
 }
