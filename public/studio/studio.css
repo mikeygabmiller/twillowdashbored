@@ -112,6 +112,7 @@ input::placeholder{color:#7a868e;font-weight:500}
 .tool[aria-checked=true]{color:var(--ink);font-weight:700}.tool[aria-checked=true] .shot{box-shadow:0 0 0 3px var(--tape)}
 .line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}.line .btn{min-height:46px;font-size:16px;padding:0 14px}.line .seg:only-of-type:last-child{margin-left:auto}
 .p-job .line .seg button{padding:0 9px;font-size:15px}.p-job .line>.btn.white{font-size:15.5px;padding:0 11px;gap:6px}
+@media (max-width:379px){.p-job .line{gap:7px}.p-job .line .seg button{padding:0 7px;font-size:14.5px}.p-job .line>.btn.white{font-size:15px;padding:0 9px;gap:5px}}
 .ask{flex:none;display:grid;gap:6px;margin-bottom:2px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}.pair .btn{padding:0 8px;font-size:16px;min-height:48px}
 .field{flex:none;display:grid;gap:7px}.field label{font-weight:600;font-size:15px}.inp{position:relative}.inp .ib{position:absolute;right:2px;top:2px;color:var(--soft)}.inp input,.inp textarea{padding-right:46px}.inp textarea{display:block;resize:none;height:74px;line-height:1.32}

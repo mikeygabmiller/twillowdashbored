@@ -7,7 +7,7 @@ import { TOOLS, toolById } from './tools.js';
 import { FORMATS } from './engine.js';
 import { TAPES } from './art.js';
 import { BEATS } from './audio.js';
-import { hooksFor, sayFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
+import { hooksFor, tipFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
 import { jobThumb } from './thumb.js';
 import { photoMeta } from './photos.js';
 import { wakeAudio } from './player.js';
@@ -124,9 +124,9 @@ export default async function studio(page, id) {
   // A tip to read while it washes. With his voice on it, these are the words he's saying.
   function tip() {
     let wait = 0; const put = (v) => { clearTimeout(wait); wait = 0; R.sayOn = true; change({ say: v }, 'say'); };
-    const box = h('textarea', { id: 'w-say', rows: '2', maxlength: '260', autocapitalize: 'sentences', placeholder: 'Nothing', oninput: () => { clearTimeout(wait); wait = setTimeout(() => put(box.value.trimStart()), 380); }, onfocus: () => change({}, 'say'), onblur: () => { if (wait) put(box.value.trim()); } }, R.sayOn === false ? '' : R.say || ''), s = sayFor(job);
+    const box = h('textarea', { id: 'w-say', rows: '2', maxlength: '260', autocapitalize: 'sentences', placeholder: 'Nothing', oninput: () => { clearTimeout(wait); wait = setTimeout(() => put(box.value.trimStart()), 380); }, onfocus: () => change({}, 'say'), onblur: () => { if (wait) put(box.value.trim()); } }, R.sayOn === false ? '' : R.say || ''), q = tipFor(job);
     return h('div', { class: 'field' }, h('label', { for: 'w-say' }, R.voice ? "What you're saying, on the screen" : 'A tip to read while it washes'), h('div', { class: 'inp' }, box, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { box.value = ''; put(''); } }, icon('close', 18))),
-      s ? h('div', { class: 'chips' }, h('button', { type: 'button', onclick: () => { box.value = s; put(s); buzz(8); } }, job.recap ? 'Ask which one is theirs' : `Use a tip for ${job.kind === 'dash' ? 'a dash' : { mat: 'floor mats', cargo: 'the cargo area', seat: 'seats', footwell: 'the footwell', steering: 'a steering wheel', paint: 'paint', wheels: 'wheels', headlight: 'headlights', glass: 'glass' }[job.kind]}`)) : h('p', { class: 'hint' }, "Say what it is in the job's name at the top and I'll suggest one."));
+      q ? h('div', { class: 'chips' }, h('button', { type: 'button', onclick: () => { box.value = q.say; put(q.say); buzz(8); } }, q.of ? `Use a tip for ${q.of}` : 'Ask which one is theirs')) : h('p', { class: 'hint' }, "Say what it is in the job's name at the top and I'll suggest one."));
   }
   async function talk() {
     P.pause(); const m = await import('./talk.js'); m.talkOver(job, P, async (out) => {

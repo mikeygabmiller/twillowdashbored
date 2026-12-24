@@ -7,7 +7,7 @@ import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from 
 import { plan, poseAt, newMap, sweepDisc, finishMap, soften, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
 import { where, matchLight } from './align.js';
-import { phrases, readTimes, speakTimes } from './say.js';
+import { phrases, readTimes, speakTimes, PEEK, looksBack } from './say.js';
 
 export const FORMATS = {
   '9:16': { w: 1080, h: 1920, name: 'Reel' },
@@ -143,7 +143,7 @@ export class Engine {
       const first = i === 0, last = i === this.pairs.length - 1;
       const lead = first ? (R.hook ? 1.55 : 1.0) : N > 3 ? 0.46 : 0.55;
       const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : N > 3 ? 0.78 : 0.95);
-      const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, pace, name: rt.src.name || '', noteAt: 0.34, hold: 0, t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
+      const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, pace, name: rt.src.name || '', noteAt: 0.34, hold: 0, peeks: [], t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
       t = t1; return seg;
     });
     this.caps = [];
@@ -152,6 +152,7 @@ export class Engine {
       const read = this.caps.length ? this.caps[this.caps.length - 1].t1 : 0, said = Math.max(read, voice ? voice.marks[voice.marks.length - 1][1] + 0.3 : 0);
       z.noteAt = Math.max(0.34, said - z.r1 + 0.05); if (said) z.t1 = Math.max(z.t1, said + (R.note ? 1.3 : 0.2)); if (R.live) z.t1 = z.r1 + 120;
       z.hold = Math.max(0, z.t1 - z.r1 - 1.35); t = z.t1;
+      if (said || R.live) z.peeks = looksBack(z.r1, R.note && said ? said - 0.1 : z.t1 - 0.45);
     }
     this.wall = R.end && this.segs.length ? { t0: t, t1: t + (N > 4 ? 3.3 : 2.9) } : null;
     if (this.wall) t = this.wall.t1;
@@ -176,8 +177,11 @@ export class Engine {
       x = f[0]; y = lerp(lerp(fy, f0[1], 0.35), f[1], 0.35 * k); z = lerp(1.02, 1.0, k);
     }
     if (t > r1) { const e = inOutSine((t - r1) / 1.6); x = lerp(x, fx, e * (pl.wide ? 0.55 : 0.8)); y = lerp(y, fy, e * 0.7); z = lerp(z, 1.075, e); }
-    // Still talking: lean in slowly on the spot that changed the most, so it never just sits there.
-    if (sg.hold > 0.2 && t > r1 + 0.8) { const far = Math.min(1, sg.hold / 4), e = inOutSine((t - r1 - 0.8) / Math.min(16, sg.hold + 1.2)) * far; x = lerp(x, rt.spots[0].x * rt.asp, e); y = lerp(y, rt.spots[0].y, e); z = lerp(z, 1.36, e); }
+    // Still talking: lean in on one dirty spot after another. Each sits left of the middle, which is
+    // the side the tape uncovers.
+    if (sg.peeks && sg.peeks.length) {
+      sg.peeks.forEach((p, i) => { const e = inOutSine((t - p.t0 + 1.15) / 1.45); if (e <= 0) return; const q = rt.spots[i % rt.spots.length], zz = [1.30, 1.42, 1.34][i % 3]; x = lerp(x, q.x * rt.asp + 0.20 * vw / zz, e); y = lerp(y, q.y, e); z = lerp(z, zz * (1 + 0.03 * Math.min(1, Math.max(0, t - p.t0) / 4.9)), e); });
+    } else if (sg.hold > 0.2 && t > r1 + 0.8) { const far = Math.min(1, sg.hold / 4), e = inOutSine((t - r1 - 0.8) / Math.min(16, sg.hold + 1.2)) * far; x = lerp(x, rt.spots[0].x * rt.asp, e); y = lerp(y, rt.spots[0].y, e); z = lerp(z, 1.36, e); }
     const w = vw / z, h = vh / z;
     x = clamp(x, S.x0 + w / 2, S.x1 - w / 2); y = clamp(y, S.y0 + h / 2, S.y1 - h / 2);
     return { x, y, w, h, z };
@@ -259,6 +263,7 @@ export class Engine {
     if (this.bitN) this.flushBits();
     ctx.drawImage(this.glc, 0, 0);
     if (st.over) st.over();
+    this.peek(sg, t, cam);
     if (!sg.live) this.words(sg, t, k);
   }
 
@@ -553,8 +558,10 @@ export class Engine {
     };
     const tag = (txt, a) => art.put(ctx, art.tapeLabel(txt, 84, { seed: 4, k, color: this.reel.tape }), W * 0.5, H * 0.20, { rot: txt === 'After' ? 0.03 : -0.035, s: lerp(1.35, 1, outBack(a, 1.3)), a: smooth(a * 4) });
     if (now < 0 || now >= pl.dur) {
-      const c = this.cam(sg, t); shot(now < 0 ? rt.b.c : rt.a.c, c.x, c.y, vh / c.h);
-      if (now >= pl.dur && this.reel.gleam) { /* the last cut lands on the full view */ }
+      // These two don't line up, so another look at the before is a cut, not a slide.
+      const c = this.cam(sg, t), p = now >= pl.dur && sg.peeks.find((q) => t >= q.t0 && t < q.t1 + 0.12), u = p ? t - p.t0 : 0, before = now < 0 || (p && u > 0.45 && u < PEEK - 0.45), cut = p ? (u > PEEK - 0.45 ? u - PEEK + 0.45 : -1) : -1;
+      shot(before ? rt.b.c : rt.a.c, c.x, c.y, vh / c.h); if (cut >= 0 && cut < 0.2) { ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - cut / 0.2)})`; ctx.fillRect(0, 0, W, H); }
+      if (p && this.reel.labels && u < PEEK + 0.12) tag(before ? 'Before' : 'After', before ? inv(0.45, 0.61, u) : u < 0.45 ? 1 : inv(PEEK - 0.45, PEEK - 0.29, u));
     } else {
       const n = spots.length, beat = pl.dur / n, i = Math.min(n - 1, Math.floor(now / beat)), f = now / beat - i, sp = spots[i];
       const after = f > 0.46, g = after ? (f - 0.46) / 0.54 : f / 0.46, z = sp.z * (after ? lerp(1.10, 1.02, outQuint(g)) : lerp(1.0, 1.07, g));
@@ -563,6 +570,20 @@ export class Engine {
       tag(after ? 'After' : 'Before', inv(0, 0.16, (after ? f - 0.46 : f) * beat));
     }
     this.words(sg, t, k);
+  }
+
+  /* ---- a second look ----------------------------------------------------- */
+  // Where the tape is while it's out for another look at the before, or null. The before is on its left.
+  peekX(sg, t) {
+    const p = sg.peeks && sg.peeks.find((q) => t >= q.t0 && t < q.t1); if (!p) return null; const u = t - p.t0, z = PEEK - 0.6;
+    return this.W * (u < 0.62 ? lerp(-0.10, 0.52, outCubic(u / 0.62)) : u < z ? lerp(0.52, 0.47, inOutSine((u - 0.62) / (z - 0.62))) : lerp(0.47, -0.12, inCubic((u - z) / 0.6)));
+  }
+  peek(sg, t, cam) {
+    const x = this.peekX(sg, t); if (x === null) return; const { ctx, W, H, k } = this, { rt } = sg;
+    const sx = (cam.x - cam.w / 2) / rt.asp * rt.w, sy = (cam.y - cam.h / 2) * rt.h, c = clamp(x, 0, W); if (c > 0) ctx.drawImage(rt.b.c, sx, sy, cam.w / rt.asp * rt.w * c / W, cam.h * rt.h, 0, 0, c, H);
+    const strip = art.tapeBlank(H * 1.12, 96 * k, { color: this.reel.tape, seed: 5, cut: [false, false] });
+    ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2 + TILT); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2); ctx.restore();
+    if (this.reel.labels) art.put(ctx, art.tapeLabel('Before', 92, { seed: 2, k, color: this.reel.tape }), x - 235 * k, H * (H / W > 1.5 ? 0.19 : 0.13), { rot: -0.04 });
   }
 
   /* ---- words on tape ---------------------------------------------------- */
@@ -584,8 +605,8 @@ export class Engine {
     }
     const v = t - sg.r1;
     if (R.labels && v > 0.06 && sg.tool !== 'snap') {
-      const a = inv(0.06, 0.28, v), out = sg.last && this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
-      art.put(ctx, art.tapeLabel('After', 92, { seed: 3, k, color: R.tape }), W * 0.5, H * (H / W > 1.5 ? 0.19 : 0.13), { rot: 0.03, s: lerp(1.35, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
+      const a = inv(0.06, 0.28, v), out = sg.last && this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0, pushed = (this.peekX(sg, t) ?? -9e3) + 215 * k;   // the tape shoves it along
+      art.put(ctx, art.tapeLabel('After', 92, { seed: 3, k, color: R.tape }), Math.max(W * 0.5, pushed), H * (H / W > 1.5 ? 0.19 : 0.13), { rot: 0.03, s: lerp(1.35, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
     }
     if (sg.last && R.note && v > sg.noteAt) {
       const size = R.note.length > 24 ? 70 : 82, lines = art.tapeLines(ctx, R.note, W * 0.78, size * k), out = this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;

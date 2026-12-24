@@ -46,9 +46,9 @@ export function balance(text, width, maxW) {
   const out = []; let l = ''; for (const w of words) { const t = l ? l + ' ' + w : w; if (l && width(t) > maxW) { out.push(l); l = w; } else l = t; } if (l) out.push(l); return out;
 }
 
-// Nobody talking: each phrase stays up as long as it takes to read twice at an easy pace.
-export const READ = 15.5;                                                   // letters a second
-export function readTimes(list, at) { let t = at; return list.map((text) => { const d = clamp(text.length / READ + 0.4, 1.15, 4.2), o = { text, t0: t, t1: t + d }; t += d; return o; }); }
+// Nobody talking: each phrase stays up as long as it takes to read once at an easy pace.
+export const READ = 17;                                                     // letters a second
+export function readTimes(list, at) { let t = at; return list.map((text) => { const d = clamp(text.length / READ + 0.35, 1.15, 4), o = { text, t0: t, t1: t + d }; t += d; return o; }); }
 
 /* ---- lining the words up with his voice -----------------------------------
  * `marks` is when he was talking: [[from, to], ...] in seconds. A phrase gets a share of the
@@ -98,3 +98,9 @@ export function talking(data, rate) {
   }
   return out.map(([a, b]) => [+Math.max(0, a - 0.02).toFixed(3), +(b + 0.04).toFixed(3)]);
 }
+
+// Long after the wash is done he may still be talking, or there's still a line to read. The tape
+// slides back in for another look at the before, every few seconds. The times never depend on where
+// he stops, so what he sees while he records is what he gets.
+export const PEEK = 2.3;
+export function looksBack(done, till) { const o = []; for (let t = done + 1.5; t + PEEK <= till; t += 4.9) o.push({ t0: t, t1: t + PEEK }); return o; }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCurrent, swPath } from '../scripts/studio-sw.mjs';
 import { TOOLS, plan, NEVER } from '../public/studio/js/tools.js';
-import { phrases, readTimes, speakTimes, syllables, talking, readsLike, clean, READ } from '../public/studio/js/say.js';
+import { phrases, readTimes, speakTimes, syllables, talking, readsLike, clean, READ, looksBack } from '../public/studio/js/say.js';
 import { sayFor, KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
 
 const ROOT = fileURLToPath(new URL('../public/studio/', import.meta.url));
@@ -98,6 +98,12 @@ const at = (d) => talking(d, rate).map((m) => m.map((x) => Math.round(x * 10) / 
 ok('it hears when he starts and stops, loud or quiet', [1, 0.08].every((l) => JSON.stringify(at(spoken(l))) === '[[1,2.2],[3,3.5],[4,5.1]]'), [at(spoken(1)), at(spoken(0.08))]);
 ok('silence, a hissing room and a running vacuum are not him talking', !talking(new Float32Array(rate * 3), rate).length && !talking(room(3, 0.01), rate).length && !talking(room(3, 0.4), rate).length);
 ok('it can tell reading the words from saying something else', tips.every(([, t, p]) => readsLike(t, speakIt(p, 5).marks)) && !readsLike(tips[0][1], [[0.5, 1.4]]) && !readsLike('Dry first.', [[0, 20]]));
+
+section('A second look at the before while he is still talking');
+const long = looksBack(5, 25);
+ok('it waits for the clean photo to land, comes back every few seconds, and is gone before the end', long.length === 4 && long[0].t0 >= 6.4 && long.every((x, i) => x.t1 <= 25 && (!i || x.t0 - long[i - 1].t1 > 2)), long);
+ok('a reel with nothing left to say never gets one', !looksBack(5, 6.35).length && !looksBack(5, 8).length);
+ok('talking longer never moves the ones he already saw while recording', JSON.stringify(looksBack(5, 60).slice(0, 4)) === JSON.stringify(long));
 
 section('Safe to have on an open web address');
 const text = files.filter((f) => /\.(js|css|html|webmanifest|json)$/.test(f) && !/\/lib\//.test(f)).map((f) => [rel(f), fs.readFileSync(f, 'utf8')]);

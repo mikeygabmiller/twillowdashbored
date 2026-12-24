@@ -207,6 +207,7 @@ export async function renderTrack(E, { tools = true, beatId = 'none', voice = nu
       (VOICES[g.tool] || VOICES.slide)(K, { ...g, touch }, m);
       if (g.tool !== 'tape') K.shine(g.r1 + 0.16, 0.9);
       if (E.reel.labels && g.tool !== 'snap') K.pat(g.r1 + 0.14, 0.6);
+      for (const p of g.peeks) if (g.tool === 'snap') { K.click(p.t0 + 0.45, 0.6); K.click(p.t1 - 0.45, 0.8); } else { K.swish(p.t0 - 0.02, 0.6, 0.6, -0.5); K.pat(p.t0 + 0.56, 0.4); K.swish(p.t1 - 0.62, 0.6, 0.5, -0.5); }
       if (g.last && E.reel.note) K.pat(g.r1 + g.noteAt + 0.08, 0.5);
       if (!g.last) K.swish(g.t1 - 0.22, 0.46, 1.1, 0, 420, 3000);
       if (g.first && E.reel.hook) K.swish(g.lay - 0.04, 0.34, 0.5, 0.4);
