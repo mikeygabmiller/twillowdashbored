@@ -172,13 +172,13 @@ float deep(vec2 s,float go){
   float drip=texture(uNA,vec2(s.x*1.9+.13,s.y*.34)).r;
   float ord=s.y*.62+(1.-big)*.46-(drip-.5)*.34;
   float c=smoothstep(0.,.17,go*1.32-ord);
-  return c*(.50+.44*texture(uNA,s*1.45).r+.26*texture(uNA,s*3.7+.2).r+.10*texture(uNA,s*9.+.6).r);
+  return c*(.50+.44*texture(uNA,s*1.45).r+.26*texture(uNA,s*3.7+.2).r+.05*texture(uNA,s*7.3+.6).r);
 }
 vec3 surf(vec2 p){
   vec2 s=sq(p);
   vec4 n0=texture(uNA,s*1.9);
-  float a=uNow-T(wander(p,s,1.5))-(n0.r-.5)*.15;
-  float gone=smoothstep(-.03,.05,a);
+  float a=uNow-T(wander(p,s,1.15))-(n0.r-.5)*.09;
+  float gone=smoothstep(-.045,.055,a);
   vec2 f=s-vec2(0.,uClock*.012+smoothstep(-.5,0.,a)*.045);
   float th=deep(f,uFoam),up=deep(f+vec2(-.0052,-.0074),uFoam),up2=deep(f+vec2(-.021,-.030),uFoam);
   float cov=smoothstep(.06,.34,th)*(1.-gone);
@@ -301,8 +301,8 @@ vec3 surf(vec2 p){
 vec3 surf(vec2 p){
   vec2 s=sq(p);
   vec4 n0=texture(uNA,s*2.4);
-  float a=uNow-T(p)-(n0.r-.5)*.05;
-  float m=smoothstep(-.02,.10,a);
+  float a=uNow-T(wander(p,s,.8))-(n0.r-.5)*.16;
+  float m=smoothstep(-.02,.50,a);
   vec3 b=B(p), c=A(p);
   float haze=smoothstep(-.10,.02,a)*exp(-max(a-.04,0.)*3.2);
   float sw=texture(uNA,s*vec2(5.,5.)+vec2(uNow*.15,0.)).a;

@@ -19,6 +19,8 @@ export const DEFAULT_REEL = {
   labels: true, end: true, sound: true, gleam: true, tint: false, seed: 7, hand: null,
 };
 
+const TILT = 0.011;                                       // nobody lays tape dead straight
+
 export class Engine {
   constructor(out) {
     this.out = out; this.ctx = out.getContext('2d', { alpha: false });
@@ -286,7 +288,8 @@ export class Engine {
     });
     st.over = () => {
       if (!w.vis) return;
-      const { ctx } = this, img = art.drawWand(k);
+      const { ctx, W } = this, img = art.drawWand(k), ex = w.tip[0] + Math.cos(w.ang) * 1470 * k, ey = w.tip[1] + Math.sin(w.ang) * 1470 * k;
+      if (ey < H + 60 * k) art.drawHose(ctx, k * 0.62, ex, ey, w.ang, W * 0.90 + (C[0] - W / 2) * 0.2, H * 1.25);
       ctx.save(); ctx.translate(w.tip[0], w.tip[1]); ctx.rotate(w.ang);
       ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 30 * k; ctx.shadowOffsetX = 14 * k; ctx.shadowOffsetY = 34 * k;
       ctx.drawImage(img, -img.ox, -img.oy); ctx.restore();
@@ -365,11 +368,11 @@ export class Engine {
   fx_tape(st) {
     const { ctx, H, k } = this, { pl, px, now } = st, tp = pl.tape;
     st.over = () => {
-      const x = px(tp.x, 0)[0], w = 92 * k, L = H * 1.10, slap = inv(tp.slap - 0.26, tp.slap, now);
+      const x = px(tp.x, 0)[0], w = 122 * k, L = H * 1.12, slap = inv(tp.slap - 0.26, tp.slap, now);
       const off = inv(tp.off0, tp.off1, now);
       if (slap <= 0 || off >= 1) return;
       const strip = art.tapeBlank(L, w, { color: this.reel.tape, seed: 5, cut: [false, false] });
-      ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2);
+      ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2 + TILT);
       if (off <= 0) {
         const s = lerp(1.16, 1, outBack(slap, 1.1));
         ctx.globalAlpha = smooth(slap * 3); ctx.scale(1, s); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2);
@@ -379,9 +382,9 @@ export class Engine {
         const a = outBack(inv(tp.slap + 0.06, tp.slap + 0.30, now), 1.2), y = H * 0.23;
         const A = art.tapeLabel('Before', 66, { seed: 2, k, color: this.reel.tape }), B = art.tapeLabel('After', 66, { seed: 3, k, color: this.reel.tape });
         const out = smooth(inv(tp.off0 - 0.16, tp.off0, now));
-        art.put(ctx, A, x - 215 * k, y, { rot: -0.05, s: lerp(1.3, 1, a), a: clamp(a) * (1 - out) });
+        art.put(ctx, A, x - 238 * k, y, { rot: -0.05, s: lerp(1.3, 1, a), a: clamp(a) * (1 - out) });
         const a2 = outBack(inv(pl.marks[1] + 0.02, pl.marks[1] + 0.24, now), 1.2);
-        art.put(ctx, B, x + 205 * k, y + 6 * k, { rot: 0.04, s: lerp(1.3, 1, a2), a: clamp(a2) * (1 - out) });
+        art.put(ctx, B, x + 226 * k, y + 6 * k, { rot: 0.04, s: lerp(1.3, 1, a2), a: clamp(a2) * (1 - out) });
       }
     };
   }
@@ -411,8 +414,8 @@ export class Engine {
       const draw = (c, x0, x1) => { if (x1 > x0) ctx.drawImage(c, sx + sw * x0 / W, sy, sw * (x1 - x0) / W, sh, x0, 0, x1 - x0, H); };
       const c = clamp(x, 0, W); draw(rt.a.c, 0, c); draw(rt.b.c, c, W);
       if (x > -60 * k && x < W + 60 * k) {
-        const strip = art.tapeBlank(H * 1.10, 78 * k, { color: this.reel.tape, seed: 5, cut: [false, false] });
-        ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2); ctx.restore();
+        const strip = art.tapeBlank(H * 1.12, 96 * k, { color: this.reel.tape, seed: 5, cut: [false, false] });
+        ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2 + TILT); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2); ctx.restore();
         const s = smooth(inv(0.1, 0.4, now)) * (1 - smooth(inv(pl.dur - 0.75, pl.dur - 0.45, now)));
         const A = art.tapeLabel('After', 62, { seed: 3, k, color: 'white' }), B = art.tapeLabel('Before', 62, { seed: 2, k, color: 'white' });
         art.put(ctx, A, x - 190 * k, H * 0.225, { rot: -0.05, a: s }); art.put(ctx, B, x + 200 * k, H * 0.225, { rot: 0.04, a: s });
@@ -478,7 +481,7 @@ export class Engine {
         if (go >= 1) return;
         art.put(ctx, c, W / 2 + dx + go * W * 0.55, y - go * H * 0.16, { rot: rot - go * 0.42, s: lerp(1.07, 1, set) * (1 + go * 0.22), a: 1 - smooth((go - 0.55) / 0.45) });
       });
-    } else if (R.labels && R.tool !== 'snap' && t < sg.r0) {
+    } else if (R.labels && !/snap|tape|slide/.test(R.tool) && t < sg.r0) { // those three carry their own
       const inn = outBack(inv(0.02, 0.24, u), 1.3), go = inCubic(inv(sg.lay - sg.t0 - 0.05, sg.lay - sg.t0 + 0.25, u));
       art.put(ctx, art.tapeLabel('Before', 84, { seed: 2, k, color: R.tape }), W * 0.5 + go * W * 0.4, H * 0.19 - go * H * 0.1, { rot: -0.035 - go * 0.4, s: lerp(1.3, 1, inn), a: smooth(inv(0, 0.08, u)) * (1 - go) });
     }

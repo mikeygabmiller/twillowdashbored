@@ -25,15 +25,15 @@ export const toolById = (id) => TOOLS.find((t) => t.id === id) || TOOLS[0];
  * path exactly (not stamped in steps), so the edge stays smooth however fast it moves.
  * Just outside the tool's reach the time climbs steeply instead of jumping, which is
  * what keeps that edge clean when it's drawn. */
+const EDGE = 0.07, CLIMB = 4;                                        // share of the tool's width that feathers
 export function newMap(asp, size = 600) {
   const w = asp >= 1 ? size : Math.max(8, Math.round(size * asp));
   const h = asp >= 1 ? Math.max(8, Math.round(size / asp)) : size;
-  return { w, h, asp, data: new Float32Array(w * h).fill(NEVER) };
+  return { w, h, asp, edge: EDGE, climb: CLIMB, data: new Float32Array(w * h).fill(NEVER) };
 }
-const EDGE = 0.07, CLIMB = 4;
 
 export function sweepBar(map, a, b, hw) {
-  const { w, h, asp, data } = map;
+  const { w, h, asp, data, edge: EDGE, climb: CLIMB } = map;
   // Each end measures with its own angle. Use one angle for both and a turning bar
   // leaves pinholes, because this step's end line isn't the next step's start line.
   const tx = Math.cos(a.ang), ty = Math.sin(a.ang), ux = Math.cos(b.ang), uy = Math.sin(b.ang), out = hw * (1 + EDGE);
@@ -59,7 +59,7 @@ export function sweepBar(map, a, b, hw) {
 }
 
 export function sweepDisc(map, a, b, rad) {
-  const { w, h, asp, data } = map, out = rad * (1 + EDGE);
+  const { w, h, asp, data, edge: EDGE, climb: CLIMB } = map, out = rad * (1 + EDGE);
   const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
   const c0 = Math.max(0, Math.floor(((Math.min(a.x, b.x) - out) / asp) * w)), c1 = Math.min(w - 1, Math.ceil(((Math.max(a.x, b.x) + out) / asp) * w));
   const r0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - out) * h)), r1 = Math.min(h - 1, Math.ceil((Math.max(a.y, b.y) + out) * h));
@@ -212,7 +212,7 @@ export function plan(id, ctx) {
     const r = p.cell * 0.5 * 1.36;
     out.dur = p.dur;
     out.path = track(p.dur, (t) => { const q = p.at(t), a = t * 7.5; return { x: q.x + Math.cos(a) * r * 0.13, y: q.y + Math.sin(a) * r * 0.13, ang: 0 }; });
-    out.brush = { kind: 'disc', r };
+    out.brush = { kind: 'disc', r }; map.edge = 0.34; map.climb = 1.5;            // a foam pad has no edge to speak of
   } else if (id === 'steam') {
     out.dur = 2.9 * k;
     out.path = track(out.dur, (t) => ({ x: lerp(S.x0 - 0.12, S.x1 + 0.30, lerp(t / out.dur, inOutSine(t / out.dur), 0.35)), y: (S.y0 + S.y1) / 2, ang: Math.PI / 2 - 0.22 }));

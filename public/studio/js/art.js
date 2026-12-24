@@ -239,12 +239,12 @@ export function drawHose(ctx, k, x0, y0, ang, x1, y1) {
 export function drawPolisher(rad, k) {
   rad = Math.round(rad);
   return remember(`pol|${rad}|${k.toFixed(3)}`, () => {
-    const S = rad * 2 + 40, body = makeCanvas(rad * 2.2, 1700 * k), g = body.getContext('2d');
+    const S = rad * 2 + 40, body = makeCanvas(rad * 2.2, 2700 * k), g = body.getContext('2d');
     g.translate(body.width / 2, rad * 1.05);
     g.save(); g.rotate(Math.PI / 2);
     const R = rad * 0.60;
     bar(g, 0, R * 1.2, R * 0.86, R * 0.92, BLACK); bar(g, R * 1.2, R * 3.3, R * 0.92, R * 0.66, BLACK);
-    bar(g, R * 3.3, R * 3.5, R * 0.70, R * 0.70, RED); bar(g, R * 3.5, 1700 * k, R * 0.60, R * 0.72, BLACK);
+    bar(g, R * 3.3, R * 3.5, R * 0.70, R * 0.70, RED); bar(g, R * 3.5, R * 6.4, R * 0.56, R * 0.60, BLACK); bar(g, R * 6.4, R * 6.9, R * 0.60, R * 0.34, BLACK); bar(g, R * 6.9, 2700 * k, R * 0.13, R * 0.13, BLACK);
     g.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 9; i++) g.fillRect(R * 1.35 + i * R * 0.19, -R * 0.66, R * 0.07, R * 1.32);
     g.restore();
     const rg = g.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.1, 0, 0, R);
