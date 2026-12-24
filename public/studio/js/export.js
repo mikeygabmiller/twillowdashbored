@@ -59,7 +59,7 @@ async function encode(E, track, cfg, { fps, onprogress, signal, stall }) {
       E.drawSmooth ? E.drawSmooth(i / fps, 1 / fps) : E.draw(i / fps);
       if (pen) pen.drawImage(E.out, 0, 0, W, H);
       const f = new VideoFrame(page || E.out, { timestamp: Math.round(i * dt), duration: Math.round(dt) });
-      enc.encode(f, { keyFrame: i % (fps * 2) === 0 }); f.close();
+      try { enc.encode(f, { keyFrame: i % (fps * 2) === 0 }); } finally { f.close(); }
       if (enc.encodeQueueSize <= 3) last = performance.now();
       while (enc.encodeQueueSize > 3 && !bad) { await wait(4); if (signal.stop) throw new Stopped(); if (stuck()) throw new Error('the encoder stopped answering'); }
       if (i % 2 === 0) { onprogress(i / frames); await breathe(); }
@@ -99,7 +99,7 @@ async function addSound(mux, track, signal) {
     for (let i = 0; i < n; i += 4096) {
       if (signal.stop) { a.close(); throw new Stopped(); } if (bad) throw bad;
       const k = Math.min(4096, n - i), d = new Float32Array(k * 2); d.set(L.subarray(i, i + k), 0); d.set(R.subarray(i, i + k), k);
-      const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(i / sr * 1e6), data: d }); a.encode(ad); ad.close();
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(i / sr * 1e6), data: d }); try { a.encode(ad); } finally { ad.close(); }
       if (a.encodeQueueSize > 20) await wait(2);
     }
     await Promise.race([a.flush(), wait(15000).then(() => { throw new Error('it never finished'); })]); if (bad) throw bad; a.close();
