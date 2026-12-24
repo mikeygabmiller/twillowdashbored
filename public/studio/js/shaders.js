@@ -216,34 +216,42 @@ vec3 surf(vec2 p){
   return mix(col,vec3(.945,.968,.982),splash(s)*.95);
 }` + TAIL,
 
-  // Snow foam laid on thick, left to dwell, then rinsed. uFoam is the laying-on clock.
+  // Snow foam laid on thick, left to dwell, then rinsed. uFoam is the laying-on clock, uNF the
+  // foam itself (makeFoam in gl.js).
   foam: HEAD + WATER + `
-// How deep it is here. Blobs land top first, meet, and sag a little while they sit.
-float deep(vec2 s,float go){
+uniform sampler2D uNF;
+// Where it has landed: top first, in fat drips.
+float laid(vec2 s,float go){
   float big=texture(uNA,s*vec2(1.05,.74)+.4).r;
   float drip=texture(uNA,vec2(s.x*1.9+.13,s.y*.34)).r;
-  float ord=s.y*.62+(1.-big)*.46-(drip-.5)*.34;
-  float c=smoothstep(0.,.17,go*1.32-ord);
-  return c*(.50+.44*texture(uNA,s*1.45).r+.26*texture(uNA,s*3.7+.2).r+.05*texture(uNA,s*7.3+.6).r);
+  return smoothstep(0.,.17,go*1.32-(s.y*.62+(1.-big)*.46-(drip-.5)*.34));
 }
 vec3 surf(vec2 p){
   vec2 s=sq(p);
   vec4 n0=texture(uNA,s*1.9);
   float a=uNow-T(wander(p,s,1.15))-(n0.r-.5)*.09;
-  float gone=smoothstep(-.045,.055,a);
-  vec2 f=s-vec2(0.,uClock*.012+smoothstep(-.5,0.,a)*.045);
-  float th=deep(f,uFoam),up=deep(f+vec2(-.0052,-.0074),uFoam),up2=deep(f+vec2(-.021,-.030),uFoam);
-  float cov=smoothstep(.06,.34,th)*(1.-gone);
-  float lit=.60+(th-up)*3.1+(th-up2)*.85;
-  vec3 fm=mix(vec3(.66,.73,.80),vec3(.90,.93,.955),smoothstep(.05,.55,lit));
-  fm=mix(fm,vec3(1.),smoothstep(.50,.95,lit));
-  fm*=.955+.075*texture(uNA,s*3.4).b;                       // the faintest bubble grain
+  float run=texture(uNA,vec2(s.x*2.3+.4,.31)).r;                                   // it sags while it sits, some of it faster
+  vec2 f=s-vec2(0.,uClock*(.006+.030*run)+smoothstep(-.16,0.,a)*.03);
+  vec4 h=texture(uNF,f+.13); float go=laid(f,uFoam),low=texture(uNF,f+.13+vec2(-.016,-.024)).b;
+  float eat=smoothstep(-.085,.035,a);                                                // rinsed away from the creases in
+  float b1=texture(uNF,f*2.1+.37).a-.5,b2=texture(uNF,f*3.7+.81).a-.5;                // the edge breaks up along the bubbles
+  float th=go*(.55+.75*h.b)-eat*1.22+(b1*.55+b2*.35)*.28;
+  float cov=smoothstep(.13,.245,th),gone=smoothstep(-.045,.055,a);
+  // Light goes into foam and comes back out everywhere, so it has almost no lit side: what you
+  // see is the creases between the puffs, a little shade, and the bubbles.
+  vec3 nn=normalize(vec3(-(h.rg-.5)*2.,1.));
+  float lit=dot(nn,normalize(L)),wide=textureLod(uNF,f+.13,5.).b,mid=textureLod(uNF,f+.13,3.).b;
+  float sh=clamp(.66+(h.b-mid)*2.6+(mid-wide)*1.6+(lit-.72)*.62-(1.-smoothstep(.30,.62,th))*.25,0.,1.);
+  vec3 fm=mix(vec3(.735,.785,.825),vec3(.925,.943,.955),smoothstep(.0,.52,sh));
+  fm=mix(fm,vec3(1.),smoothstep(.50,.98,sh));
+  float grain=texture(uNA,s*2.1+.3).a;
+  fm*=1.+(grain-.5)*.07; fm+=(b1*.34+b2*.22)*mix(1.,.55,smoothstep(.55,.95,sh));
   if(uTint>.5){                                              // three-colour foam
     float band=fract(s.x*.80+(texture(uNA,s*.9).r-.5)*1.1+s.y*.22);
     vec3 t=mix(vec3(1.,.30,.50),vec3(.22,.58,1.),smoothstep(.28,.40,band)); t=mix(t,vec3(1.,.83,.20),smoothstep(.61,.73,band)); t=mix(t,vec3(1.,.30,.50),smoothstep(.92,1.,band));
     fm=mix(fm,fm*t*1.12+.05,.50);
   }
-  float wet=max(smoothstep(0.,.2,th)*.8*(1.-gone),smoothstep(-.05,.02,a)*exp(-max(a,0.)*.95));
+  float wet=max(smoothstep(0.,.2,go)*.8*(1.-gone),smoothstep(-.05,.02,a)*exp(-max(a,0.)*.95));
   vec2 n=sheet(s,1.1);
   vec2 r=n*vec2(.0105/uAsp,.0105)*wet;
   vec3 b=B(p+r); b=mix(b,wetDirt(b),wet);
@@ -259,9 +267,9 @@ vec3 surf(vec2 p){
   float sud=smoothstep(.62,.80,sl+.20*exp(-max(a,0.)*3.))*gone*exp(-max(a,0.)*1.7);
   col=mix(col,vec3(.955,.97,.985)*(.93+.10*texture(uNA,s*4.).b),sud*.88);
   // the shade under its edge, then the foam itself
-  float sh=deep(f+vec2(-.010,-.016),uFoam);
-  col*=1.-.34*smoothstep(.10,.5,sh)*(1.-cov)*(1.-gone);
-  col=mix(col,fm,smoothstep(0.,1.,cov));
+  vec2 u=f+vec2(-.010,-.016);
+  col*=1.-.34*smoothstep(.10,.5,laid(u,uFoam)*(.55+.75*low)-eat*1.22)*(1.-cov);
+  col=mix(col,fm,cov);
   return mix(col,vec3(.96,.98,.99),splash(s)*.92);
 }` + TAIL,
 
@@ -527,7 +535,8 @@ void main(){
   } else if(vD.z<1.5){    // a drop in flight: a short bright streak, brightest up front
     float f=1.-r; al=smoothstep(0.,.55,f)*(.55+.45*smoothstep(-1.,.8,vQ.x)); c=mix(vC,vec3(1.),smoothstep(.5,.95,f));
   } else if(vD.z<2.5){    // suds
-    float n=texture(uNA,vQ*.10+vD.w).b; al=(1.-smoothstep(.62+.3*n,.98,r)); c=mix(vC*.80,vec3(1.),n*.7+.3*(1.-vQ.y)*.5);
+    float n=texture(uNA,vQ*.055+vD.w).g,m=texture(uNA,vQ*.05+vD.w+.4).r; al=1.-smoothstep(.40+.42*n+.18*m,.52+.42*n+.18*m,r);
+    c=mix(vC*.90,vec3(1.),smoothstep(-.7,.5,n*.7-vQ.x*.35-vQ.y*.62));
   } else {                // grit
     float n=texture(uNA,vQ*.08+vD.w).a; al=1.-smoothstep(.42+.5*n,.62+.5*n,r); c=vC*(.75+.5*n);
   }

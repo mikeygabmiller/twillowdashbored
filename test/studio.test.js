@@ -10,6 +10,7 @@ import { TOOLS, plan, NEVER } from '../public/studio/js/tools.js';
 import { phrases, readTimes, speakTimes, syllables, talking, readsLike, clean, READ, looksBack } from '../public/studio/js/say.js';
 import { sayFor, KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, kindOf, teach, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
 import { IDEAS, ideaQueue, lastMonth } from '../public/studio/js/ideas.js';
+import { level, loudness, TARGET } from '../public/studio/js/level.js';
 
 const ROOT = fileURLToPath(new URL('../public/studio/', import.meta.url));
 let pass = 0, fail = 0;
@@ -122,6 +123,18 @@ const long = looksBack(5, 25);
 ok('it waits for the clean photo to land, comes back every few seconds, and is gone before the end', long.length === 4 && long[0].t0 >= 6.4 && long.every((x, i) => x.t1 <= 25 && (!i || x.t0 - long[i - 1].t1 > 2)), long);
 ok('a reel with nothing left to say never gets one', !looksBack(5, 6.35).length && !looksBack(5, 8).length);
 ok('talking longer never moves the ones he already saw while recording', JSON.stringify(looksBack(5, 60).slice(0, 4)) === JSON.stringify(long));
+
+section('Every reel as loud as the next');
+// The standard's own check: a 1 kHz tone reads the same as its level, in both ears.
+const RATE = 48000, tone = (secs, amp, hz = 1000) => Float32Array.from({ length: secs * RATE }, (_, i) => amp * Math.sin(2 * Math.PI * hz * i / RATE)), pair = (d) => [d, d.slice()], tall = (d) => d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+ok('the meter reads a known tone right', Math.abs(loudness(pair(tone(3, 0.1))) + 20) < 0.15, loudness(pair(tone(3, 0.1))));
+ok('a low hum counts for less, the way it does to an ear', loudness(pair(tone(3, 0.1, 50))) < loudness(pair(tone(3, 0.1))) - 3);
+const soft = pair(tone(6, 0.09)), loud = pair(tone(6, 0.7)); level(soft); level(loud);
+ok('a quiet one and a loud one come out the same', Math.abs(loudness(soft) - TARGET) < 0.5 && Math.abs(loudness(loud) - TARGET) < 0.5, [loudness(soft), loudness(loud)]);
+const spiky = pair(tone(6, 0.06)); for (const d of spiky) for (let k = 0; k < 9; k++) for (let i = 0; i < 40; i++) d[RATE * 0.5 * (k + 1) + i] = 0.95 * (i % 2 ? 1 : -1); level(spiky);
+ok('a spike is held down, never clipped', tall(spiky[0]) <= 0.8001 && tall(spiky[0]) > 0.5, tall(spiky[0]));
+ok('it ends in silence, not a click', Math.abs(spiky[0][spiky[0].length - 1]) < 0.001);
+const none = pair(new Float32Array(RATE)); level(none); ok("silence stays silence", tall(none[0]) === 0);
 
 section('Safe to have on an open web address');
 const text = files.filter((f) => /\.(js|css|html|webmanifest|json)$/.test(f) && !/\/lib\//.test(f)).map((f) => [rel(f), fs.readFileSync(f, 'utf8')]);

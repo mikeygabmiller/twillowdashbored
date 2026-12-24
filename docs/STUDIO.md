@@ -27,7 +27,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `recap.js` | one reel out of several jobs: picks the spots, the order and a different tool for each |
 | `say.js` `talk.js` | words along the bottom (a tip, or what he's saying) and the screen that records his voice over a reel |
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
-| `audio.js` `export.js` `player.js` | sound made in code, the MP4, playing on screen |
+| `audio.js` `level.js` `export.js` `player.js` | sound made in code, how loud it comes out, the MP4, playing on screen |
 | `words.js` | every hook, tip, caption, town and review. His rules are in the comments |
 | `ideas.js` | "One to shoot next" on the home screen: 29 spots, how to shoot each, and its words |
 | `store.js` | jobs and photos, kept in the browser on that phone (IndexedDB) |
@@ -39,6 +39,13 @@ on an open web address and this repo is public:** nothing private goes in it.
   file and looks at it (`looksRight`), because a chip can say yes and hand back green. That
   check only says no when it's sure: its first version threw away a good video over one fast
   frame. What worked is where it starts for the next week. The sound falls back the same way.
+- **Every reel comes out as loud as the next** (`level.js`): -14 LUFS, the broadcast meter, about
+  where Instagram sits. Setting it by the tallest peak made steam four times as loud as tape.
+  If you change a sound in `audio.js`, check it on a phone speaker too (nothing under about
+  500 Hz): the polisher was all motor hum there and nearly vanished.
+- **The foam is its own picture** (`makeFoam` in `gl.js`), made once a visit: soft puffs, creases
+  and round bubbles. Foam has almost no lit side, so the shader shades the creases and leaves
+  the rest white. Lit from one side it turned into snow, then mountains.
 - `lib/` holds two small open source pieces (MP4 writer, AAC encoder); licences beside them.
 - **A recap borrows its photos from the jobs it was made of,** so `removeJob` only deletes a
   photo nobody else uses. It names a month only when every photo carries its own date, and

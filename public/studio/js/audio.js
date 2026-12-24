@@ -4,6 +4,7 @@
 // same track, so what he hears is what gets saved.
 import { clamp, lerp, inv, smooth, rng, outCubic } from './util.js';
 import { poseAt } from './tools.js';
+import { level } from './level.js';
 
 export const RATE = 48000;
 
@@ -89,17 +90,19 @@ const VOICES = {
     const T0 = s.lay, D = s.r1 - T0 + 0.35, q = (u) => m(u - (s.r0 - T0)), env = (u) => smooth(u / 0.35) * (1 - smooth((u - D + 0.32) / 0.30));
     // the motor strains when the head seals on the fabric and winds up when it lifts
     const hz = (u) => 168 * (0.72 + 0.28 * smooth(u / 0.45)) * (1 + 0.10 * (1 - q(u).on)) * (1 - 0.35 * smooth((u - D + 0.32) / 0.32));
-    K.tone('sawtooth', hz, T0, D, { gain: (u) => env(u) * 0.095, filt: [['lowpass', 900], ['peaking', 340, 1.2]] });
+    K.tone('sawtooth', hz, T0, D, { gain: (u) => env(u) * 0.080, filt: [['lowpass', 1200], ['peaking', 340, 1.2]] });
     K.tone('sawtooth', (u) => hz(u) * 2.013, T0, D, { gain: (u) => env(u) * 0.040, filt: [['lowpass', 1600]] });
-    K.hiss(K.p, T0, D, { gain: (u) => env(u) * (0.26 + 0.14 * (1 - q(u).on)), filt: [['bandpass', (u) => lerp(1250, 760, q(u).on), 0.6]] });
+    K.hiss(K.p, T0, D, { gain: (u) => env(u) * (0.26 + 0.14 * (1 - q(u).on)), filt: [['bandpass', (u) => lerp(1900, 1250, q(u).on), 0.5]] });
     K.hiss(K.w, s.r0, s.r1 - s.r0, { gain: (u) => 0.20 * m(u).on * smooth(m(u).v * 3) * (0.55 + 0.45 * Math.sin(u * 83 + 6 * Math.sin(u * 31))), filt: [['bandpass', (u) => 1500 + 700 * Math.sin(u * 23), 1.8]], pan: (u) => m(u).x * 0.4 }); // slurp
     s.touch.forEach((t) => K.pat(s.r0 + t, 0.35));
   },
   polish(K, s, m) {
     const T0 = s.r0 - 0.25, D = s.r1 - T0 + 0.45, env = (u) => smooth(u / 0.3) * (1 - smooth((u - D + 0.45) / 0.45)), hz = (u) => 96 * (0.55 + 0.45 * smooth(u / 0.4)) * (1 - 0.06 * m(u - 0.25).v) * (1 - 0.45 * smooth((u - D + 0.45) / 0.45));
-    K.tone('sawtooth', hz, T0, D, { gain: (u) => env(u) * 0.14, filt: [['lowpass', 700]] });
-    K.tone('square', (u) => hz(u) * 3.01, T0, D, { gain: (u) => env(u) * 0.028, filt: [['bandpass', 900, 0.8]] });
-    K.hiss(K.p, T0, D, { gain: (u) => env(u) * 0.22, filt: [['bandpass', (u) => 1100 + 500 * m(u - 0.25).v, 0.8]], pan: (u) => m(u - 0.25).x * 0.4 });
+    K.tone('sawtooth', hz, T0, D, { gain: (u) => env(u) * 0.085, filt: [['lowpass', 1500], ['highpass', 110]] });
+    K.tone('square', (u) => hz(u) * 3.01, T0, D, { gain: (u) => env(u) * 0.030, filt: [['bandpass', 1000, 0.7]] });
+    // the gears and the pad: a phone speaker can't play the motor's hum, so these are what most people hear
+    K.tone('triangle', (u) => hz(u) * 9.03, T0, D, { gain: (u) => env(u) * (0.030 + 0.012 * Math.sin(u * 39)), filt: [['bandpass', 1000, 1.2]] });
+    K.hiss(K.p, T0, D, { gain: (u) => env(u) * 0.40, filt: [['bandpass', (u) => 1500 + 700 * m(u - 0.25).v, 0.6]], pan: (u) => m(u - 0.25).x * 0.4 });
   },
   steam(K, s, m) {
     const D = s.r1 - s.r0, T = D + 0.28, up = (u) => outCubic(u / 0.09) * (1 - smooth((u - D) / 0.26)), pan = (u) => m(u).x * 0.5, spit = (u) => 0.86 + 0.14 * Math.sin(u * 47 + 5 * Math.sin(u * 13));
@@ -189,13 +192,14 @@ export async function renderTrack(E, { tools = true, beatId = 'none', voice = nu
   if (E.dirty) E.build();
   const dur = E.duration, OAC = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, ctx = new OAC(2, Math.ceil(dur * RATE), RATE);
   const bus = ctx.createGain(), fx = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+  const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 6000; air.gain.value = -4; const top = ctx.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 13500; top.Q.value = 0.6;   // hiss is made of noise, and noise has more top end than any phone mic hears
   comp.threshold.value = -16; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.16; comp.knee.value = 10;
-  const marks = voice && E.reel.voice ? E.reel.voice.marks : null, duck = ctx.createGain(); fx.connect(comp); bus.connect(comp); comp.connect(duck); duck.connect(ctx.destination);
-  if (marks && marks.length) { duck.gain.setValueCurveAtTime(ride(marks, dur, 0.135, 0.48, 0.16, 0.05, 0.28), 0, dur); speak(ctx, voice, marks, dur, ctx.destination); }
+  const marks = voice && E.reel.voice ? E.reel.voice.marks : null, duck = ctx.createGain(); fx.connect(air); air.connect(top); top.connect(comp); bus.connect(comp); comp.connect(duck); duck.connect(ctx.destination);
+  if (marks && marks.length) { duck.gain.setValueCurveAtTime(ride(marks, dur, 0.18, 0.58, 0.16, 0.05, 0.28), 0, dur); speak(ctx, voice, marks, dur, ctx.destination); }
   const K = new Kit(ctx, fx); fx.gain.value = beatId === 'none' ? 1 : 0.72;
   if (tools) {
     // a breath of outdoors underneath: total silence between sounds feels like a fault
-    K.hiss(K.p, 0, dur, { gain: 0.011, filt: [['lowpass', 1400], ['highpass', 120]] });
+    K.hiss(K.p, 0, dur, { gain: 0.020, filt: [['lowpass', 1400], ['highpass', 120]] });
     if (E.reel.hook) K.pat(0.02, 0.8); else K.pat(0.03, 0.55);
     for (const g of E.segs) {
       const pl = g.pl, W = g.vw / 2, D = pl.dur, path = pl.path;
@@ -224,9 +228,5 @@ export async function renderTrack(E, { tools = true, beatId = 'none', voice = nu
   }
   if (beatId !== 'none') { K.out = bus; bus.gain.value = tools ? 0.85 : 1.05; beat(K, beatId, dur, E.segs.length ? E.segs[0].r0 : 0); }
   const buf = await ctx.startRendering();
-  // level it: loud enough for a phone speaker, never clipped, faded at the very end
-  let pk = 0; for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; } }
-  const g = pk > 0.0001 ? Math.min(6, 0.89 / pk) : 1, fade = RATE * 0.35;
-  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c), n = d.length; for (let i = 0; i < n; i++) { const e = i > n - fade ? (n - i) / fade : 1; d[i] *= g * e; } }
-  return buf;
+  buf.turned = level([buf.getChannelData(0), buf.getChannelData(1)]); return buf;
 }

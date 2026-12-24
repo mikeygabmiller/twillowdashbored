@@ -2,7 +2,7 @@
 // state between frames: draw(t) always gives the same picture for the same t. That's
 // what lets the phone preview small and fast, then export full size and identical.
 import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas } from './util.js';
-import { compile, setU, texture, makeNoise } from './gl.js';
+import { compile, setU, texture, makeNoise, makeFoam } from './gl.js';
 import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
 import { plan, poseAt, newMap, sweepDisc, finishMap, soften, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
@@ -146,6 +146,7 @@ export class Engine {
       const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, pace, name: rt.src.name || '', noteAt: 0.34, hold: 0, peeks: [], t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
       t = t1; return seg;
     });
+    if (!this.noise.foam && this.segs.some((x) => x.tool === 'foam')) this.noise.foam = makeFoam(gl);   // here, so it never holds up a frame
     this.caps = [];
     if (N) {
       const f = this.segs[0], z = this.segs[N - 1]; if (list.length) this.caps = voice ? speakTimes(list, voice.marks) : readTimes(list, f.lay + 0.16);
@@ -243,6 +244,7 @@ export class Engine {
     };
     gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
     [rt.b.t, rt.a.t, rt.mapTex, this.noise.a, this.noise.b].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
+    if (tool === 'foam') { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.noise.foam); u.uNF = 6; }
     const on = now > -0.05 && now < pl.dur + 0.04 && pose.on ? 1 : 0;
     if (tool === 'spray' || tool === 'foam') {
       const C = px(pose.x, pose.y), w = this.wandAt(C, now, pl.dur), tg = pl.hand ? [w.d[1], -w.d[0]] : [Math.cos(pose.ang), Math.sin(pose.ang)];

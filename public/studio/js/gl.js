@@ -114,7 +114,13 @@ function tileBubbles(cells, seed, vary) {
   return out;
 }
 
+let made = null, suds = null;                 // worked out once a visit, however many engines ask
 export function makeNoise(gl) {
+  const { A, B } = made || (made = noiseData());
+  return { a: texture(gl, { data: A, w: N, h: N }, { mip: true, repeat: true }), b: texture(gl, { data: B, w: N, h: N }, { mip: true, repeat: true }) };
+}
+
+function noiseData() {
   const cloud = new Float32Array(N * N);
   [[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.07], [64, 0.035]].forEach(([f, w], i) => {
     const v = tileValue(f, 11 + i * 7);
@@ -136,8 +142,50 @@ export function makeNoise(gl) {
     const c = slope(cloud, x, y, 16), b = slope(big, x, y, 3.2);
     B[j] = q(c[0]); B[j + 1] = q(c[1]); B[j + 2] = q(b[0]); B[j + 3] = q(b[1]);
   }
-  return {
-    a: texture(gl, { data: A, w: N, h: N }, { mip: true, repeat: true }),
-    b: texture(gl, { data: B, w: N, h: N }, { mip: true, repeat: true }),
+  return { A, B };
+}
+
+// A square of foam as tall as the photo, worked out once: round puffs of three sizes melting into
+// each other, lumpier here and smoother there, which is what tells foam from snow.
+//   r,g = which way it faces, b = how high it stands, a = loose round bubbles: a dark rim, a bright
+//   spot up and to the left, mid grey where there's none
+export function makeFoam(gl) { return texture(gl, { data: suds || (suds = foamData()), w: N, h: N }, { mip: true, repeat: true }); }
+
+function foamData() {
+  // The puffs are soft, so half size is plenty for them and a quarter of the work.
+  const M = N / 2, wx = tileValue(5, 201), wy = tileValue(5, 202), patch = tileValue(3, 203), fine = tileValue(9, 204), small = new Float32Array(M * M), h = new Float32Array(N * N);
+  // Every puff is a dome. Where two meet the taller wins, softly, so there's a crease but no line.
+  const puffs = (cx, cy, seed, amp, sharp, vary) => {
+    const r = rng(seed), px = [], py = [], ph = []; for (let i = 0; i < cx * cy; i++) { px.push(0.12 + r() * 0.76); py.push(0.12 + r() * 0.76); ph.push(1 - vary * r()); }
+    for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+      const i = y * 2 * N + x * 2, fx = (x / M + (wx[i] - 0.5) * 0.045 + 1) * cx, fy = (y / M + (wy[i] - 0.5) * 0.045 + 1) * cy, gx = Math.floor(fx), gy = Math.floor(fy); let sum = 0, top = -9;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const k = ((gy + b) % cy) * cx + ((gx + a) % cx), dx = gx + a + px[k] - fx, dy = gy + b + py[k] - fy, v = ph[k] - (dx * dx + dy * dy) * 0.95;
+        if (v < top - 0.8) continue; if (v > top) top = v; sum += Math.exp(sharp * v);
+      }
+      small[y * M + x] += amp(i) * Math.log(sum) / sharp;
+    }
   };
+  puffs(8, 7, 41, () => 0.8, 7, 0.5);
+  puffs(17, 14, 42, (i) => 0.35 + 0.35 * fine[i], 8, 0.55);
+  puffs(38, 33, 43, (i) => 0.05 + 0.24 * patch[i], 9, 0.6);
+  let lo = 9, hi = -9; for (const v of small) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const x0 = x >> 1, y0 = y >> 1, tx = x & 1 ? 0.5 : 0, ty = y & 1 ? 0.5 : 0, x1 = (x0 + 1) % M, y1 = (y0 + 1) % M, p = small[y0 * M + x0], q = small[y1 * M + x0];
+    h[y * N + x] = (p + (small[y0 * M + x1] - p) * tx) * (1 - ty) + (q + (small[y1 * M + x1] - q) * tx) * ty;
+  }
+  const bub = new Float32Array(N * N), r2 = rng(77);
+  for (let n = 0; n < 1500; n++) {
+    const cx = r2() * N, cy = r2() * N, R = 1.6 + r2() * r2() * r2() * 9, m = Math.ceil(R) + 1; if (r2() > 0.25 + patch[(cy | 0) * N + (cx | 0)] * 1.1) continue;
+    for (let y = -m; y <= m; y++) for (let x = -m; x <= m; x++) {
+      const px = (cx | 0) + x, py = (cy | 0) + y, dx = px + 0.5 - cx, dy = py + 0.5 - cy, d = Math.hypot(dx, dy) / R; if (d > 1.15) continue;
+      const rim = Math.max(0, 1 - Math.abs(d - 0.86) / 0.32), spot = Math.max(0, 1 - Math.hypot(dx / R + 0.36, dy / R + 0.42) / 0.42); bub[((py + N) % N) * N + ((px + N) % N)] = spot * 0.75 - rim * 0.62 * (0.55 + 0.45 * (dx + dy) / R);
+    }
+  }
+  const D = new Uint8Array(N * N * 4), at = (x, y) => h[((y + N) % N) * N + ((x + N) % N)], q = (v) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, j = i * 4, gx = (at(x + 1, y) - at(x - 1, y)) * 2 + at(x + 2, y) - at(x - 2, y), gy = (at(x, y + 1) - at(x, y - 1)) * 2 + at(x, y + 2) - at(x, y - 2);
+    D[j] = q(gx * 3.2); D[j + 1] = q(gy * 3.2); D[j + 2] = (h[i] - lo) / (hi - lo) * 255; D[j + 3] = q(bub[i]);
+  }
+  return D;
 }
