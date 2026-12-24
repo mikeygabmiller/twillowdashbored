@@ -4805,7 +4805,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
   // Deploy fingerprint — keep identical to BUILD in src/index.js. The footer shows
   // "app <APP_BUILD> · server <server build>" so you can confirm the LIVE url is
   // serving this version. See DEPLOY.md.
-  var APP_BUILD="2026-12-22·bookings-read-texts";
+  var APP_BUILD="2026-12-24·fifty-fifty";
   var ME_KEY="mkd-me"; // which team member is using THIS device (per-device, local)
   var pollTimer=null, pollInterval=POLL_MIN, lastSig="", lastActivity=Date.now(), paused=false, lastArchive=null;
   function el(id){return document.getElementById(id)}
@@ -6326,6 +6326,7 @@ if(L&&["deck","air","bento","console"].indexOf(L)>=0)document.documentElement.se
     {id:"journey",t:"Customer journey",g:"Insights",ic:"route",k:"path pages visited what they did before texting replay story",run:function(){openAnalytics("journey")}},
     {id:"channels",t:"Channels: cost per customer",g:"Insights",ic:"dollar",k:"marketing spend ads google ads roi return cost per lead acquisition where customers come from source channel hangers signs postcards worth it",run:function(){openAnalytics("channels")}},
     {id:"hangers",t:"Door hangers",g:"Insights",ic:"map-pin",k:"door hanger hangers flyers route zones neighborhoods map canvass",run:function(){openAnalytics("hangers")}},
+    {id:"studio",t:"50/50: before and after videos",g:"Day tools",ic:"camera",k:"before after video reel reels instagram facebook photo photos camera studio wash foam post clip fifty",run:function(){location.assign("/studio/")}},
     {id:"signs",t:"Yard signs",g:"Insights",ic:"map-pin",k:"yard signs bandit sign crew helpers placement corners map route",run:function(){location.assign("/signs?owner=1")}},
     {id:"website",t:"Website analytics",g:"Insights",ic:"activity",k:"traffic visitors ga4 clarity seo google site stats",run:function(){openAnalytics("analytics")}},
     {id:"quoteresults",t:"Quote results",g:"Insights",ic:"clipboard-list",k:"qqc quote form submissions leads history value average month over time",run:function(){openAnalytics("quotes")}},

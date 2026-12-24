@@ -35,10 +35,11 @@ const UNIT = [
   'replycheck', 'autoreply', 'quotes', 'balance', 'alertmail', 'assistmail', 'emailthread', 'promise', 'recap',
   'geogrid', 'geogrid.ui', 'snapshot', 'journey', 'quotewatch', 'place', 'cold', 'portal', 'sheets', 'gdoc', 'gform', 'seed', 'scan', 'cpu',
   'aicost', 'expand', 'autoai', 'selftest', 'voicepairs', 'kept', 'use', 'calls', 'reachout', 'adsource', 'adsexport', 'quotereply', 'askme', 'photo', 'rain', 'name', 'openings', 'ready', 'opener', 'preview', 'voice', 'say', 'react', 'waitnudge', 'referral', 'prepost', 'helper', 'hangers', 'slots', 'signs', 'bookcal', 'crewcal', 'gift', 'channels', 'bookfacts', 'capacity', 'club', 'waiting', 'newapp', 'digest', 'kvreads', 'bearer', 'winback', 'unlogged', 'geminidraft', 'playbook',
-  'writingstyle', 'drafter', 'updates', 'textcheck', 'heard', 'cxplaybook', 'wall', 'mailtab', 'texting', 'repeats', 'closeout', 'booktexts',
+  'writingstyle', 'drafter', 'updates', 'textcheck', 'heard', 'cxplaybook', 'wall', 'mailtab', 'texting', 'repeats', 'closeout', 'booktexts', 'studio',
 ].map((n) => `${n}.test.js`);
 
 const UI = [
+  'studio.ui',   // the longest by far, so it starts first and nothing waits on it at the end
   'winback.ui', 'detect.ui', 'newinbox.ui', 'newpages.ui', 'pay.ui', 'nav.ui', 'search.ui', 'tabs.ui', 'snapshot.ui', 'place.ui',
   'newmsg.ui', 'peek.ui', 'polish.ui', 'journey.ui', 'scan.ui', 'aidiet.ui', 'autoai.ui', 'use.ui', 'layout.ui', 'stale.ui',
   'keyboard.ui', 'assist.ui', 'calls.ui', 'adsource.ui', 'askme.ui', 'photo.ui',
