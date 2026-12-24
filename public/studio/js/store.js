@@ -35,7 +35,7 @@ export async function saveJob(j, touch = true) {
 export const reviveFit = (f) => (f && f.net && f.net.f32 ? { ...f, net: Float32Array.from(f.net.f32) } : f);
 // A recap borrows its photos from other jobs, so a photo only goes when nobody's using it.
 export async function removeJob(j) {
-  await del('jobs', j.id); await del('files', j.id); const used = new Set((await all('jobs')).flatMap((x) => x.spots.flatMap((s) => [s.before, s.after])));
+  await del('jobs', j.id); await del('files', j.id); await del('files', j.id + ':voice'); const used = new Set((await all('jobs')).flatMap((x) => x.spots.flatMap((s) => [s.before, s.after])));
   for (const s of j.spots) for (const p of [s.before, s.after]) if (p && !used.has(p) && !String(p).startsWith('sample:')) await del('photos', p);
 }
 
@@ -48,6 +48,10 @@ async function sample(name) { const r = await fetch(new URL(`../samples/${name}.
 // The last finished video for a job, so sharing it again doesn't mean making it again.
 export const keepFile = (job, blob, meta) => put('files', { job, blob, ...meta }).catch(() => {});
 export const getFile = (job) => get('files', job).catch(() => null);
+// His voice over a reel sits beside the video, under a name of its own.
+export const keepVoice = (job, blob) => put('files', { job: job + ':voice', blob });
+export const getVoice = (job) => get('files', job + ':voice').catch(() => null);
+export const dropVoice = (job) => del('files', job + ':voice').catch(() => {});
 
 const LS = 'fifty:';
 export const pref = (k, d) => { try { const v = localStorage.getItem(LS + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };

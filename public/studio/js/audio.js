@@ -69,7 +69,7 @@ const VOICES = {
     for (let i = 0; i < 7; i++) K.drip(s.r1 + 0.12 + K.r() * 0.95, K.r() * 1.4 - 0.7, 0.5 + K.r() * 0.6);
   },
   foam(K, s, m) {
-    const L = 1.30, up = (u) => outCubic(u / 0.07) * (1 - smooth((u - L + 0.12) / 0.16));
+    const L = 1.30 / (s.pace || 1), up = (u) => outCubic(u / 0.07) * (1 - smooth((u - L + 0.12) / 0.16));
     K.hiss(K.p, s.lay, L + 0.06, { gain: (u) => up(u) * (0.62 + 0.10 * Math.sin(u * 40)), filt: [['lowpass', (u) => 1500 + 500 * Math.sin(u * 5)], ['highpass', 160]], pan: (u) => Math.sin(u * 4.4) * 0.4 });
     K.hiss(K.w, s.lay, L + 0.06, { gain: (u) => up(u) * 0.07, filt: [['bandpass', 5200, 0.7]] });
     for (let i = 0; i < 16; i++) { const t = s.lay + 0.05 + K.r() * L; K.hiss(K.p, t, 0.09, { gain: (u) => 0.34 * Math.sin(Math.PI * u / 0.09), filt: [['lowpass', 420 + K.r() * 500]], pan: K.r() * 1.2 - 0.6 }); } // globs landing
@@ -163,14 +163,35 @@ function beat(K, id, dur, drop) {
   }
 }
 
+/* ---- his voice ------------------------------------------------------------
+ * What anyone would do to it by hand: the rumble off, a little more bite, the loud and quiet
+ * words evened out, the room turned down between sentences. Everything else steps back while
+ * he's talking and comes back up when he stops. */
+const ride = (marks, dur, talk, rest, lead, rise, fall) => { // a level that follows the talking
+  const n = Math.max(2, Math.ceil(dur * 50)), c = new Float32Array(n + 1); let v = rest, j = 0;
+  for (let i = 0; i <= n; i++) { const t = i / n * dur; while (j < marks.length && marks[j][1] + 0.12 < t) j++; const on = j < marks.length && t > marks[j][0] - lead; v += ((on ? talk : rest) - v) * (1 - Math.exp(-0.02 / (on ? rise : fall))); c[i] = v; }
+  return c;
+};
+function speak(ctx, buf, marks, dur, out) {
+  let s2 = 0, n = 0; const d = buf.getChannelData(0), sr = buf.sampleRate; for (const [a, b] of marks) for (let i = Math.floor(a * sr), e = Math.min(d.length, Math.floor(b * sr)); i < e; i += 3) { s2 += d[i] * d[i]; n++; }
+  const rms = n ? Math.sqrt(s2 / n) : 0.1, src = ctx.createBufferSource(); src.buffer = buf; let k = src;
+  const go = (x) => { k.connect(x); k = x; return x; }, eq = (type, f, q, g = 0) => { const b = go(ctx.createBiquadFilter()); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; }, gain = (v) => { const g = go(ctx.createGain()); g.gain.value = v; return g; };
+  eq('highpass', 90, 0.7); eq('peaking', 270, 0.9, -2.5); eq('peaking', 3300, 0.8, 3); gain(clamp(0.11 / rms, 0.2, 18));
+  const c = go(ctx.createDynamicsCompressor()); c.threshold.value = -24; c.knee.value = 9; c.ratio.value = 3.6; c.attack.value = 0.004; c.release.value = 0.14;
+  gain(1).gain.setValueCurveAtTime(ride(marks, dur, 1, 0.22, 0.10, 0.02, 0.10), 0, dur); gain(1.25); k.connect(out); src.start(0);
+}
+// The recording as sound this can work with, whatever kind of file the phone made.
+export const openVoice = async (blob) => { const C = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext; return new C(1, 1, RATE).decodeAudioData(await blob.arrayBuffer()); };
+
 /* ---- the track ----------------------------------------------------------- */
 // `E` is a built engine. Gives back an AudioBuffer exactly as long as the reel.
-export async function renderTrack(E, { tools = true, beatId = 'none' } = {}) {
+export async function renderTrack(E, { tools = true, beatId = 'none', voice = null } = {}) {
   if (E.dirty) E.build();
   const dur = E.duration, OAC = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, ctx = new OAC(2, Math.ceil(dur * RATE), RATE);
   const bus = ctx.createGain(), fx = ctx.createGain(), comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.16; comp.knee.value = 10;
-  fx.connect(comp); bus.connect(comp); comp.connect(ctx.destination);
+  const marks = voice && E.reel.voice ? E.reel.voice.marks : null, duck = ctx.createGain(); fx.connect(comp); bus.connect(comp); comp.connect(duck); duck.connect(ctx.destination);
+  if (marks && marks.length) { duck.gain.setValueCurveAtTime(ride(marks, dur, 0.135, 0.48, 0.16, 0.05, 0.28), 0, dur); speak(ctx, voice, marks, dur, ctx.destination); }
   const K = new Kit(ctx, fx); fx.gain.value = beatId === 'none' ? 1 : 0.72;
   if (tools) {
     // a breath of outdoors underneath: total silence between sounds feels like a fault
@@ -186,10 +207,11 @@ export async function renderTrack(E, { tools = true, beatId = 'none' } = {}) {
       (VOICES[g.tool] || VOICES.slide)(K, { ...g, touch }, m);
       if (g.tool !== 'tape') K.shine(g.r1 + 0.16, 0.9);
       if (E.reel.labels && g.tool !== 'snap') K.pat(g.r1 + 0.14, 0.6);
-      if (g.last && E.reel.note) K.pat(g.r1 + 0.42, 0.5);
+      if (g.last && E.reel.note) K.pat(g.r1 + g.noteAt + 0.08, 0.5);
       if (!g.last) K.swish(g.t1 - 0.22, 0.46, 1.1, 0, 420, 3000);
       if (g.first && E.reel.hook) K.swish(g.lay - 0.04, 0.34, 0.5, 0.4);
     }
+    if (!marks) E.caps.forEach((c) => K.pat(c.t0 + 0.02, 0.20));          // each new line of a tip, just enough to feel
     if (E.wall) {
       const t = E.wall.t0, n = Math.min(E.segs.length, 4);
       K.swish(t, 0.62, 0.7, 0.2, 380, 1500);

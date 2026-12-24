@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCurrent, swPath } from '../scripts/studio-sw.mjs';
 import { TOOLS, plan, NEVER } from '../public/studio/js/tools.js';
-import { KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
+import { phrases, readTimes, speakTimes, syllables, talking, readsLike, clean, READ } from '../public/studio/js/say.js';
+import { sayFor, KINDS, SPOTS, TOWNS, captions, hooksFor, kindNamed, later, NOTES, EVERY_HOOK, REVIEWS } from '../public/studio/js/words.js';
 
 const ROOT = fileURLToPath(new URL('../public/studio/', import.meta.url));
 let pass = 0, fail = 0;
@@ -64,12 +65,39 @@ ok("a recap of different cars never says it's the same car", all.filter((x) => x
 ok('and names the towns the way he would', captions({ recap: { of: 'December', towns: ['Everett', 'Monroe', 'Snohomish'] }, spots: spots(4) }).Instagram.startsWith('A few from December, before and after. These were in Everett, Monroe and Snohomish.'));
 ok('Duvall and Woodinville are in King County', captions({ kind: 'mat', town: 'Duvall', spots: spots(1) }).Instagram.includes('#kingcountywa') && !captions({ recap: { of: '', towns: ['Duvall'] }, spots: spots(4) }).Instagram.includes('#snohomishcounty') && captions({ kind: 'mat', town: 'Everett', spots: spots(1) }).Instagram.includes('#snohomishcounty'));
 ok('exactly his twelve towns', TOWNS.length === 12 && !TOWNS.some((t) => /Lynnwood|Edmonds/.test(t)));
-const said = [...all.flatMap((x) => Object.values(x.c)), ...KINDS.flatMap((k) => [...k.hooks, k.tip, k.ask, ...hooksFor(k.id)]), ...NOTES, ...EVERY_HOOK].join('\n');
+const said = [...all.flatMap((x) => Object.values(x.c)), ...KINDS.flatMap((k) => [...k.hooks, k.say, k.tip, k.ask, ...hooksFor(k.id)]), sayFor({ recap: {} }), ...NOTES, ...EVERY_HOOK].join('\n');
 ok('speaks as one person, never a team', !/\b(we|our|us|we're|we'll)\b/i.test(said), said.match(/.{0,30}\b(we|our|us|we're|we'll)\b.{0,30}/i));
 ok('never claims to be licensed or insured, never names a price or his own car', !/licen[sc]ed|insured|\$\d|\bAccord\b/i.test(said));
 const T = (d, h, m) => new Date(2026, 9, d, h, m).getTime();
 ok('"3 hours later" only when the photos prove it', later(T(5, 13, 0), T(5, 16, 5)) === '3 hours 5 min later' && later(T(5, 13, 0), T(6, 9, 0)) === '' && later(0, T(5, 16, 0)) === '' && later(T(5, 16, 0), T(5, 13, 0)) === '', later(T(5, 13, 0), T(5, 16, 5)));
 ok('reviews are whole: a name, a month and the words', REVIEWS.length > 2 && REVIEWS.every((r) => r.by && /^\w+ \d{4}$/.test(r.when) && r.text.length > 20));
+
+section('Words on the screen');
+const tips = KINDS.filter((k) => k.say).map((k) => [k.id, k.say, phrases(k.say)]);
+ok('there is a tip for everything but a whole car', tips.length === KINDS.length - 1);
+ok('a tip loses no words when it is cut up', tips.every(([, t, p]) => p.join(' ') === clean(t)));
+const cutOff = tips.flatMap(([, , p]) => p).filter((x) => x.length > 48 || /\b(a|an|the|to|of|in|and|or|but|your|with|for|before|is|are)$/i.test(x));
+ok('no phrase is too long to read at a glance or stops on a word that leads into the next', !cutOff.length, cutOff);
+const read = tips.map(([id, , p]) => [id, p, readTimes(p, 1.7)]);
+ok('each one stays up long enough to read, one at a time', read.every(([, p, t]) => t.every((x, i) => x.t1 - x.t0 >= 1.1 && x.text.length / (x.t1 - x.t0) <= READ && (!i || Math.abs(x.t0 - t[i - 1].t1) < 0.001))));
+ok('and a whole tip is done in under eleven seconds', read.every(([, , t]) => t[t.length - 1].t1 < 12.7), read.map(([id, , t]) => [id, t[t.length - 1].t1]));
+
+section('Lining the words up with his voice');
+// a pretend talker: each phrase takes as long as its syllables do, a real breath after a full stop, hardly any inside a sentence
+const speakIt = (p, seed) => {
+  let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, marks = [], starts = []; let t = 0.6 + rnd();
+  for (const x of p) { const d = syllables(x) * (0.17 + rnd() * 0.05); starts.push(t); marks.push([t, t + d]); t += d + (/[.!?]$/.test(x) ? 0.35 + rnd() * 0.6 : /[,;:]$/.test(x) ? 0.14 + rnd() * 0.15 : 0.02); }
+  const joined = []; for (const m of marks) { const l = joined[joined.length - 1]; if (l && m[0] - l[1] < 0.1) l[1] = m[1]; else joined.push([...m]); } return { marks: joined, starts, end: t };
+};
+const miss = [], order = []; for (const [id, , p] of tips) for (let n = 1; n < 9; n++) { const v = speakIt(p, n * 991), t = speakTimes(p, v.marks); t.forEach((x, i) => { miss.push([Math.abs(x.t0 + 0.06 - v.starts[i]), id, x.text]); if (x.t1 <= x.t0 || (i && x.t0 < t[i - 1].t1 - 0.001)) order.push([id, i]); }); }
+miss.sort((a, b) => a[0] - b[0]); ok('nine phrases in ten show within a quarter second of him saying them', miss[Math.floor(miss.length * 0.9)][0] < 0.25, miss[Math.floor(miss.length * 0.9)]);
+ok('none is ever badly off, and they never overlap', miss[miss.length - 1][0] < 0.8 && !order.length, [miss[miss.length - 1], order.slice(0, 3)]);
+const rate = 16000, room = (sec, loud) => { let s = 7; const d = new Float32Array(sec * rate); for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 2147483647 - 0.5) * 2 * loud; } return d; };
+const spoken = (loud) => { const d = room(6, 0.004 * loud); for (const [a, b] of [[1, 2.2], [3, 3.5], [4, 5.1]]) for (let i = a * rate; i < b * rate; i++) d[i | 0] += Math.sin(i * 0.07) * 0.3 * loud; return d; };
+const at = (d) => talking(d, rate).map((m) => m.map((x) => Math.round(x * 10) / 10));
+ok('it hears when he starts and stops, loud or quiet', [1, 0.08].every((l) => JSON.stringify(at(spoken(l))) === '[[1,2.2],[3,3.5],[4,5.1]]'), [at(spoken(1)), at(spoken(0.08))]);
+ok('silence, a hissing room and a running vacuum are not him talking', !talking(new Float32Array(rate * 3), rate).length && !talking(room(3, 0.01), rate).length && !talking(room(3, 0.4), rate).length);
+ok('it can tell reading the words from saying something else', tips.every(([, t, p]) => readsLike(t, speakIt(p, 5).marks)) && !readsLike(tips[0][1], [[0.5, 1.4]]) && !readsLike('Dry first.', [[0, 20]]));
 
 section('Safe to have on an open web address');
 const text = files.filter((f) => /\.(js|css|html|webmanifest|json)$/.test(f) && !/\/lib\//.test(f)).map((f) => [rel(f), fs.readFileSync(f, 'utf8')]);

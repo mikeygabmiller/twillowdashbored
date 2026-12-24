@@ -1,13 +1,13 @@
 // The studio: the reel on top, playing; a tray of ways to wash it underneath. It's
 // already a finished video when this opens. Everything here is for changing his mind.
-import { h, icon, btn, iconBtn, sheet, toast, tape, buzz } from './ui.js';
-import { getJob, saveJob, newSpot, pref, setPref } from './store.js';
+import { h, icon, btn, iconBtn, sheet, toast, tape, buzz, keyboard } from './ui.js';
+import { getJob, saveJob, newSpot, pref, setPref, dropVoice } from './store.js';
 import { getPlayer, go, shared } from './app.js';
 import { TOOLS, toolById } from './tools.js';
 import { FORMATS } from './engine.js';
 import { TAPES } from './art.js';
 import { BEATS } from './audio.js';
-import { hooksFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
+import { hooksFor, sayFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
 import { jobThumb } from './thumb.js';
 import { photoMeta } from './photos.js';
 import { wakeAudio } from './player.js';
@@ -57,6 +57,7 @@ export default async function studio(page, id) {
     else if (show === 'start') { P.pause(); P.seek(Math.min(0.8, g.lay * 0.6)); }
     else if (show === 'after') { P.pause(); P.seek(z.r1 + 0.85); }
     else if (show === 'end') { P.pause(); P.seek(E.duration); }
+    else if (show === 'say') { P.pause(); P.seek(E.caps.length ? E.caps[0].t0 + 0.3 : 0.8); }
   }
   async function reload({ keepTime = true, thumbs = true } = {}) {
     keep(); const ok = await P.load(job, { keep: keepTime }); if (gone) return; setMarks(); warn(); reelBox.hidden = !ok; if (!ok) noteSay('Turn on at least one spot, or add photos.', 'Add photos', () => show('spots')); if (thumbs) { shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } draw();
@@ -95,15 +96,17 @@ export default async function studio(page, id) {
     },
     words() {
       const field = (label, key, sugg, at_) => {
-        const inp = h('input', { type: 'text', maxlength: '60', value: R[key], id: 'w-' + key, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', placeholder: 'Nothing', oninput: () => change({ [key]: inp.value.trimStart(), [key + 'Own']: true }, at_), onfocus: () => { typing(true); change({}, at_); }, onblur: () => typing(false), onkeydown: (e) => { if (e.key === 'Enter') inp.blur(); } });
+        const inp = h('input', { type: 'text', maxlength: '60', value: R[key], id: 'w-' + key, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', placeholder: 'Nothing', oninput: () => change({ [key]: inp.value.trimStart(), [key + 'Own']: true }, at_), onfocus: () => change({}, at_), onkeydown: (e) => { if (e.key === 'Enter') inp.blur(); } });
         const chips = h('div', { class: 'chips' }, sugg.map((s) => h('button', { type: 'button', onclick: () => { inp.value = s; change({ [key]: s, [key + 'Own']: true }, at_); } }, s)));
         return h('div', { class: 'field' }, h('label', { for: 'w-' + key }, label), h('div', { class: 'inp' }, inp, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { inp.value = ''; change({ [key]: '', [key + 'Own']: true }, at_); } }, icon('close', 18))), sugg.length ? chips : null);
       };
       const swatch = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Tape color' }, Object.keys(TAPES).map((c) => h('button', { type: 'button', role: 'radio', 'aria-label': c, 'aria-checked': String(R.tape === c), style: { background: TAPES[c][1] }, onclick: (e) => { [...swatch.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); change({ tape: c }, 'start'); shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } })));
-      return [field('On the tape at the start', 'hook', hooksFor(job.kind, job.recap), 'start'), field('After the reveal', 'note', [...facts, ...(job.recap ? NOTES.filter((x) => !/half/.test(x)) : NOTES)], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
+      return [field('On the tape at the start', 'hook', hooksFor(job.kind, job.recap), 'start'), tip(), field('After the reveal', 'note', [...facts, ...(job.recap ? NOTES.filter((x) => !/half/.test(x)) : NOTES)], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
     },
     sound() {
-      return [flip('Tool sounds', R.sound, (v) => change({ sound: v }, 'reveal'), 'Spray, suction, tape, all in time with the picture'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Beat'), seg('Beat', Object.entries(BEATS), R.beat, (v) => change({ beat: v }, 'reveal'))), h('p', { class: 'hint' }, 'Putting a song on it in Instagram? Leave the beat off and keep the tool sounds. They sit nicely under music.')];
+      const V = R.voice;
+      return [h('div', { class: 'voice' }, btn(V ? 'Record it again' : 'Talk over it', talk, { ic: 'mic', kind: 'white' }), V ? [h('span', null, `Your voice is on, ${fmtTime(V.dur)}`), iconBtn('trash', 'Take your voice off', unTalk)] : h('span', { class: 'hint' }, 'Tell them what you did. The tools get quieter while you talk.')),
+        flip('Tool sounds', R.sound, (v) => change({ sound: v }, 'reveal'), 'Spray, suction, tape, all in time with the picture'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Beat'), seg('Beat', Object.entries(BEATS), R.beat, (v) => change({ beat: v }, 'reveal'))), h('p', { class: 'hint' }, 'Putting a song on it in Instagram? Leave the beat off and keep the tool sounds. They sit nicely under music.')];
     },
     look() {
       const on = job.spots.filter((s) => s.on && s.before && s.after), pick = (t, f) => (on.length < 2 ? f(on[0]) : which(t, on, f));
@@ -118,6 +121,22 @@ export default async function studio(page, id) {
       return [h('div', { class: 'spots' }, full.map((s, i) => spotRow(s, i, full))), h('div', { class: 'pair' }, btn('Add photos', async () => { const m = await import('./importer.js'); m.usePhotos(job); }, { ic: 'photos', kind: 'white' }), btn('Shoot another', () => go('/shoot/' + job.id), { ic: 'camera', kind: 'white' }))];
     },
   };
+  // A tip to read while it washes. With his voice on it, these are the words he's saying.
+  function tip() {
+    let wait = 0; const put = (v) => { clearTimeout(wait); wait = 0; R.sayOn = true; change({ say: v }, 'say'); };
+    const box = h('textarea', { id: 'w-say', rows: '2', maxlength: '260', autocapitalize: 'sentences', placeholder: 'Nothing', oninput: () => { clearTimeout(wait); wait = setTimeout(() => put(box.value.trimStart()), 380); }, onfocus: () => change({}, 'say'), onblur: () => { if (wait) put(box.value.trim()); } }, R.sayOn === false ? '' : R.say || ''), s = sayFor(job);
+    return h('div', { class: 'field' }, h('label', { for: 'w-say' }, R.voice ? "What you're saying, on the screen" : 'A tip to read while it washes'), h('div', { class: 'inp' }, box, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { box.value = ''; put(''); } }, icon('close', 18))),
+      s ? h('div', { class: 'chips' }, h('button', { type: 'button', onclick: () => { box.value = s; put(s); buzz(8); } }, job.recap ? 'Ask which one is theirs' : `Use a tip for ${job.kind === 'dash' ? 'a dash' : { mat: 'floor mats', cargo: 'the cargo area', seat: 'seats', footwell: 'the footwell', steering: 'a steering wheel', paint: 'paint', wheels: 'wheels', headlight: 'headlights', glass: 'glass' }[job.kind]}`)) : h('p', { class: 'hint' }, "Say what it is in the job's name at the top and I'll suggest one."));
+  }
+  async function talk() {
+    P.pause(); const m = await import('./talk.js'); m.talkOver(job, P, async (out) => {
+      if (gone) return; reattach(); if (out) { Object.assign(R, out); keep(); toast('Your voice is on it'); } P.reel({ ...R }); setMarks(); draw(); P.t = 0; P.draw(); if (out) P.play();
+    });
+  }
+  function unTalk() {
+    const was = R.voice; R.voice = null; keep(); P.reel(R); setMarks(); draw(); let back = false;
+    toast('Your voice is off', { act: 'Undo', onact: () => { back = true; R.voice = was; keep(); P.reel(R); setMarks(); draw(); } }); setTimeout(() => { if (!back) dropVoice(job.id); }, 6500);
+  }
   function spotRow(s, i, list) {
     const pic = (k) => { const c = h('span', { class: 'ph' }); photoMeta(s[k]).then((p) => { if (p) { const u = URL.createObjectURL(p.blob); c.style.backgroundImage = `url(${u})`; setTimeout(() => URL.revokeObjectURL(u), 20000); } }).catch(() => {}); return c; };
     const mv = (d) => { const a = job.spots.indexOf(s), b = job.spots.indexOf(list[i + d]); job.spots[a] = list[i + d]; job.spots[b] = s; reload(); };
@@ -164,7 +183,7 @@ export default async function studio(page, id) {
   function fromKind() { const k = kindOf(job.kind); if (!R.hookOwn) R.hook = k.hooks[0]; if (!R.toolOwn && !job.sample && !job.spots.some((s) => s.tool)) R.tool = k.tool; P.reel(R); setMarks(); if (tab === 'wash') draw(); }
 
   // Keyboard up: the tray takes the room that's left and the picture shrinks above it.
-  const typing = (on) => page.classList.toggle('typing', on), vv = window.visualViewport, fit = () => { page.style.setProperty('--h', (vv ? vv.height : innerHeight) + 'px'); if (vv) window.scrollTo(0, 0); };
+  const unkey = keyboard(page), vv = window.visualViewport, fit = () => { page.style.setProperty('--h', (vv ? vv.height : innerHeight) + 'px'); if (vv) window.scrollTo(0, 0); };
   if (vv) vv.addEventListener('resize', fit); window.addEventListener('resize', fit); fit();
 
   // Facts the photos carry themselves: how long the job took, if both times are known.
@@ -174,5 +193,5 @@ export default async function studio(page, id) {
   const ok = await P.load(job); if (gone) return null; setMarks(); draw(); warn(); reelBox.classList.add('paused');
   if (!ok) { reelBox.hidden = true; noteSay('This job has no finished pair yet. It needs a before and an after of the same spot.', 'Shoot the after', () => go(`/shoot/${job.id}/after`)); } else { P.t = 0; P.draw(); setTimeout(() => { if (!gone && !document.querySelector('.sheet-wrap')) P.play(); }, 220); }
   void tape; void newSpot;
-  return () => { gone = true; filling++; document.body.classList.remove('fixed'); if (vv) vv.removeEventListener('resize', fit); window.removeEventListener('resize', fit); if (saveT) { clearTimeout(saveT); saveJob(job); } E.out.remove(); };
+  return () => { gone = true; filling++; unkey(); document.body.classList.remove('fixed'); if (vv) vv.removeEventListener('resize', fit); window.removeEventListener('resize', fit); if (saveT) { clearTimeout(saveT); saveJob(job); } E.out.remove(); };
 }

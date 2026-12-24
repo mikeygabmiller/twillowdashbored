@@ -119,6 +119,14 @@ try {
   });
   ok('deleting a job never takes a photo another one still uses', kept.shared && kept.afterTwin && kept.afterRecap && kept.goneWhenUnused, kept);
 
+  section('A tip on the screen, and no microphone');
+  await go(p, '/job/s-rav4'); await p.waitForSelector('.tool'); await p.click('#tab-words'); await p.click('text=Use a tip for the cargo area'); await p.waitForTimeout(500);
+  ok('one tap puts a tip on it', /along the grooves/.test((await jobNow(p)).reel.say)); await chk('words');
+  await p.click('#tab-sound'); await p.click('text=Talk over it'); await p.waitForSelector('.talker'); await p.waitForTimeout(250); await chk('talk over it'); ok('the words to read are already there', /along the grooves/.test(await p.inputValue('#t-w')));
+  await p.click('#t-w'); await p.waitForTimeout(200); ok('tapping the words never hides the record button for good', await p.locator('.rec').isVisible());
+  await p.click('.rec'); await p.waitForSelector('text=Try again'); ok('with no microphone it says so and how to fix it', /microphone/i.test(await p.textContent('.talker .w-foot'))); await p.click('.talker [aria-label=Cancel]'); await p.waitForSelector('.talker', { state: 'detached' });
+  ok('and he is back on the reel, still playing', await p.locator('.reel canvas').count() === 1 && await busy(p) > 8);
+
   section('No camera');
   await go(p, '/shoot'); await p.waitForSelector('.nocam'); ok('it says so and offers another way', /camera/i.test(await p.locator('.nocam').textContent()) && await p.locator('.nocam button, .nocam a').count() > 0); await chk('no camera');
   ok('nothing off the side, cut off or too small to tap', !off.length, off);
@@ -147,6 +155,21 @@ try {
   await q.click('.spotrow >> text=Cargo area'); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting'); ok('the before is saved and waiting for its after', true);
   await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForSelector('.ghost:not([hidden])'); ok('the before shows through for the second visit', true);
   await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const shot = await jobNow(q); ok('it took the after by itself once it lined up, and the reel was ready', shot.spots[0].ok && !!shot.spots[0].after, shot.spots[0]); await cam.c.close();
+
+  section('His voice over it');
+  // a pretend microphone that says four words, with a breath between them
+  const mic = await open({ permissions: ['microphone'], serviceWorkers: 'block' }), m = mic.p; await m.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(), d = a.createMediaStreamDestination(); o.frequency.value = 190; g.gain.value = 0; o.connect(g); g.connect(d); o.start(); window.__talk = () => { const t = a.currentTime; [0.3, 1.2, 2.1, 3.0].forEach((x) => { g.gain.setValueAtTime(0.3, t + x); g.gain.setValueAtTime(0, t + x + 0.6); }); }; return d.stream; };
+  });
+  await m.goto(url); await m.waitForSelector('.tile'); await go(m, '/job/s-rav4'); await m.waitForSelector('.tool'); await m.click('#tab-sound'); await m.click('text=Talk over it'); await m.waitForSelector('.talker'); await m.click('.rec');
+  await m.waitForSelector('.rec[aria-label="Stop recording"]'); await m.evaluate(() => window.__talk()); await m.waitForTimeout(3900); await m.click('.rec'); await m.waitForSelector('.talker .flip'); await m.waitForTimeout(200);
+  (await tidy(m)).forEach((x) => off.push('hearing it back: ' + x)); await m.fill('#t-w', 'One. Two. Three. Four.'); await m.click('text=Use it'); await m.waitForSelector('.talker', { state: 'detached' }); await m.waitForTimeout(700);
+  const spoke = async () => m.evaluate(async () => { const S = await import('/studio/js/store.js'), j = await S.getJob('s-rav4'), v = await S.getVoice('s-rav4'); return { voice: j && j.reel.voice, say: j && j.reel.say, kept: v ? v.blob.size : 0 }; }), v1 = await spoke();
+  ok('it kept what he said, and knows when he was talking', v1.kept > 2000 && v1.voice && v1.voice.marks.length === 4 && v1.voice.marks.every(([a, b]) => Math.abs(b - a - 0.6) < 0.2), v1);
+  ok('the words he fixed go with it', v1.say === 'One. Two. Three. Four.', v1.say);
+  await m.click('[aria-label="Take your voice off"]'); await m.waitForTimeout(500); const v2 = await spoke(); await m.click('.toast button'); await m.waitForTimeout(500); const v3 = await spoke();
+  ok('he can take it off, and Undo puts it back', v2.voice === null && v3.voice && v3.voice.at === v1.voice.at && v3.kept === v1.kept, [v2, v3]);
+  const v4 = await m.evaluate(async () => { const S = await import('/studio/js/store.js'); await S.removeJob(await S.getJob('s-rav4')); return !!(await S.getVoice('s-rav4')); }); ok('deleting the job deletes the recording', v4 === false); await mic.c.close();
   ok('no errors on any screen', !errs.length, errs);
 } catch (e) { fail++; console.log('  ✗ stopped: ' + e.message.split('\n')[0]); if (errs.length) console.log('    page errors: ' + JSON.stringify(errs).slice(0, 600)); }
 await browser.close(); server.close(); server.closeAllConnections();

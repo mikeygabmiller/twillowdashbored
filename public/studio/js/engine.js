@@ -7,6 +7,7 @@ import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from 
 import { plan, poseAt, newMap, sweepDisc, finishMap, soften, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
 import { where, matchLight } from './align.js';
+import { phrases, readTimes, speakTimes } from './say.js';
 
 export const FORMATS = {
   '9:16': { w: 1080, h: 1920, name: 'Reel' },
@@ -17,6 +18,7 @@ export const FORMATS = {
 export const DEFAULT_REEL = {
   format: '9:16', tool: 'spray', speed: 1, hook: '', note: '', tape: 'blue',
   labels: true, end: true, sound: true, beat: 'none', gleam: true, tint: false, seed: 7, hand: null,
+  say: '', sayOn: true, voice: null,                       // words along the bottom, and his voice: { at, dur, marks }
 };
 
 // A reel of several spots moves quicker the more there are, so six still fit in about 25 seconds.
@@ -122,20 +124,35 @@ export class Engine {
   build() {
     const gl = this.gl, R = this.reel, ao = this.W / this.H;
     let t = 0; const N = this.pairs.length, quick = PACE[Math.min(N, PACE.length) - 1] || 1;
+    // The reel lasts as long as the words do. A tip to read slows the wash a little, so there's
+    // something moving behind it; his voice doesn't, because he timed himself to the picture.
+    const list = R.say && R.sayOn !== false && !R.live ? phrases(R.say) : [], voice = !R.live && R.voice && R.voice.marks && R.voice.marks.length ? R.voice : null;
+    const slow = list.length && !voice && N === 1 ? clamp((1.85 + readTimes(list, 0)[list.length - 1].t1) / 6.2, 1, 1.3) : 1, pace = R.speed * quick / slow;
     this.segs = this.pairs.map((rt, i) => {
       const S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
       const sw = S.x1 - S.x0, sh = S.y1 - S.y0;
       const vh = sw / sh > ao ? sh : sw / ao, vw = vh * ao;
       const fx = clamp(rt.focus.x * rt.asp, S.x0 + vw / 2, S.x1 - vw / 2), fy = clamp(rt.focus.y, S.y0 + vh / 2, S.y1 - vh / 2);
-      const tool = rt.src.tool || R.tool, pl = plan(tool, { asp: rt.asp, S, vw, vh, seed: R.seed + i * 31, speed: R.speed * quick, hand: i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, cx: fx });
-      if (rt.mapTex) gl.deleteTexture(rt.mapTex);
-      rt.mapTex = texture(gl, { data: pl.map.data, times: true, w: pl.map.w, h: pl.map.h });
+      // Working out the tool's path is the slow part, so it's only done again when something it depends on changes.
+      const tool = rt.src.tool || R.tool, hand = i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, key = [tool, vw, vh, R.seed + i * 31, pace, fx].join();
+      if (!rt.plan || rt.plan.key !== key || rt.plan.hand !== hand) {
+        rt.plan = { key, hand, pl: plan(tool, { asp: rt.asp, S, vw, vh, seed: R.seed + i * 31, speed: pace, hand, cx: fx }) }; const m = rt.plan.pl.map;
+        if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: m.data, times: true, w: m.w, h: m.h });
+      }
+      const pl = rt.plan.pl;
       const first = i === 0, last = i === this.pairs.length - 1;
       const lead = first ? (R.hook ? 1.55 : 1.0) : N > 3 ? 0.46 : 0.55;
       const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : N > 3 ? 0.78 : 0.95);
-      const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, name: rt.src.name || '', t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
+      const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, pace, name: rt.src.name || '', noteAt: 0.34, hold: 0, t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
       t = t1; return seg;
     });
+    this.caps = [];
+    if (N) {
+      const f = this.segs[0], z = this.segs[N - 1]; if (list.length) this.caps = voice ? speakTimes(list, voice.marks) : readTimes(list, f.lay + 0.16);
+      const read = this.caps.length ? this.caps[this.caps.length - 1].t1 : 0, said = Math.max(read, voice ? voice.marks[voice.marks.length - 1][1] + 0.3 : 0);
+      z.noteAt = Math.max(0.34, said - z.r1 + 0.05); if (said) z.t1 = Math.max(z.t1, said + (R.note ? 1.3 : 0.2)); if (R.live) z.t1 = z.r1 + 120;
+      z.hold = Math.max(0, z.t1 - z.r1 - 1.35); t = z.t1;
+    }
     this.wall = R.end && this.segs.length ? { t0: t, t1: t + (N > 4 ? 3.3 : 2.9) } : null;
     if (this.wall) t = this.wall.t1;
     this.duration = t; this.dirty = false; this.grid = null;
@@ -147,7 +164,7 @@ export class Engine {
   /* ---- camera ---------------------------------------------------------- */
   cam(sg, t) {
     if (sg.fixed) return sg.fixed;
-    const { pl, S, vw, vh, fx, fy, r0, r1, t0 } = sg, u = t - r0;
+    const { rt, pl, S, vw, vh, fx, fy, r0, r1, t0 } = sg, u = t - r0;
     const f0 = pl.follow(0), f = pl.follow(clamp(u, 0, pl.dur));
     const push = inv(t0, sg.lay, t);                       // drift while the mess sinks in
     let x, y, z;
@@ -159,6 +176,8 @@ export class Engine {
       x = f[0]; y = lerp(lerp(fy, f0[1], 0.35), f[1], 0.35 * k); z = lerp(1.02, 1.0, k);
     }
     if (t > r1) { const e = inOutSine((t - r1) / 1.6); x = lerp(x, fx, e * (pl.wide ? 0.55 : 0.8)); y = lerp(y, fy, e * 0.7); z = lerp(z, 1.075, e); }
+    // Still talking: lean in slowly on the spot that changed the most, so it never just sits there.
+    if (sg.hold > 0.2 && t > r1 + 0.8) { const far = Math.min(1, sg.hold / 4), e = inOutSine((t - r1 - 0.8) / Math.min(16, sg.hold + 1.2)) * far; x = lerp(x, rt.spots[0].x * rt.asp, e); y = lerp(y, rt.spots[0].y, e); z = lerp(z, 1.36, e); }
     const w = vw / z, h = vh / z;
     x = clamp(x, S.x0 + w / 2, S.x1 - w / 2); y = clamp(y, S.y0 + h / 2, S.y1 - h / 2);
     return { x, y, w, h, z };
@@ -177,6 +196,15 @@ export class Engine {
     // whip across to the next spot
     if (!sg.last && t > sg.t1 - 0.20) this.smear(inv(sg.t1 - 0.20, sg.t1, t), 1);
     else if (!sg.first && t < sg.t0 + 0.24) this.smear(1 - outCubic((t - sg.t0) / 0.24), -1);
+    if (this.caps.length) this.caption(t);
+  }
+
+  // One phrase at a time, above where Instagram puts its own words.
+  caption(t) {
+    const i = this.caps.findIndex((x) => t >= x.t0 && t < x.t1); if (i < 0) return;
+    const { ctx, W, H, k } = this, c = this.caps[i], before = this.caps[i - 1], after = this.caps[i + 1], a = inv(c.t0, c.t0 + 0.11, t);
+    const fade = before && before.t1 >= c.t0 - 0.02 ? 1 : smooth(a), out = after && after.t0 <= c.t1 + 0.02 ? 0 : smooth(inv(c.t1 - 0.12, c.t1, t));
+    art.put(ctx, art.strip(c.text, 76, k, W * 0.80), W / 2, H * (H / W > 1.5 ? 0.725 : 0.86) + (1 - outCubic(a)) * 14 * k, { a: fade * (1 - out) });
   }
 
   // The frame and its mirror image side by side, dragged past, so there's never an empty edge.
@@ -200,7 +228,7 @@ export class Engine {
     const px = (x, y) => [(x - cam.x) * P + W / 2, (y - cam.y) * P + H / 2];
     const id = { tape: 'plain', slide: 'plain' }[tool] || tool;
     const pr = this.prog(id), pose = poseAt(pl.path, clamp(now, 0, pl.dur));
-    const lay = sg.lay, foamT = tool === 'foam' ? (t - lay) / 1.28 * R.speed : (t - lay) / 0.55;
+    const lay = sg.lay, foamT = tool === 'foam' ? (t - lay) / 1.28 * (sg.pace || R.speed) : (t - lay) / 0.55;
     const u = {
       uFlip: 1, uB: 0, uA: 1, uT: 2, uNA: 3, uNB: 4, uTs: [pl.map.w, pl.map.h],
       uCam: [cam.w / rt.asp, 0, (cam.x - cam.w / 2) / rt.asp, 0, cam.h, cam.y - cam.h / 2, 0, 0, 1],
@@ -242,7 +270,7 @@ export class Engine {
     const w = S.x1 - S.x0, h = S.y1 - S.y0, fixed = { x: (S.x0 + S.x1) / 2, y: (S.y0 + S.y1) / 2, w, h, z: 1 }, r = REACH[id] * Math.min(1, h), map = newMap(rt.asp);
     soften(map, id);
     const pre = id === 'foam' ? 1.45 : id === 'squeegee' || id === 'extract' ? 0.5 : 0.1, home = { t: -9, x: S.x1 - w * 0.1, y: S.y1 + h * 0.6, ang: 0, on: 0, lift: 1 };
-    if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: map.data, times: true, w: map.w, h: map.h });
+    if (rt.mapTex) gl.deleteTexture(rt.mapTex); rt.mapTex = texture(gl, { data: map.data, times: true, w: map.w, h: map.h }); rt.plan = null;
     const pl = { id, hand: true, pre, dur: 1e6, path: [home], brush: { kind: 'disc', r, hw: r }, map, wide: false, follow: () => [fixed.x, fixed.y] };
     const sg = { i, rt, S, vw: w, vh: h, fx: fixed.x, fy: fixed.y, pl, t0: 0, lay: 0.05, r0: pre, r1: 1e6, t1: 1e6, first: true, last: true, live: true, fixed, tool: id, name: '' };
     const cells = []; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { const c = Math.floor((rt.safe.x0 + (x + 0.5) / 40 * (rt.safe.x1 - rt.safe.x0)) * map.w), q = Math.floor((rt.safe.y0 + (y + 0.5) / 40 * (rt.safe.y1 - rt.safe.y0)) * map.h); cells.push(q * map.w + c); }
@@ -346,7 +374,7 @@ export class Engine {
   fx_foam(st) {
     const { k, W, H, reel: R } = this, { sg, t } = st, c = [0.95, 0.97, 1];
     // foam raining on ahead of the blanket
-    const T = 1.28 / R.speed;
+    const T = 1.28 / (sg.pace || R.speed);
     this.each(t - sg.lay, 120, 0.62, 41, (b, age, r) => {
       if (b < -0.1 || b > T) return; const u = age / (0.30 + r() * 0.30); if (u >= 1) return;
       const x = r() * W, y0 = H * (b / T * 1.18 - 0.10) + (r() - 0.35) * H * 0.16, s = (7 + r() * r() * 34) * k;
@@ -559,10 +587,10 @@ export class Engine {
       const a = inv(0.06, 0.28, v), out = sg.last && this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
       art.put(ctx, art.tapeLabel('After', 92, { seed: 3, k, color: R.tape }), W * 0.5, H * (H / W > 1.5 ? 0.19 : 0.13), { rot: 0.03, s: lerp(1.35, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
     }
-    if (sg.last && R.note && v > 0.34) {
+    if (sg.last && R.note && v > sg.noteAt) {
       const size = R.note.length > 24 ? 70 : 82, lines = art.tapeLines(ctx, R.note, W * 0.78, size * k), out = this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
       lines.forEach((ln, i) => {
-        const a = inv(0.34 + i * 0.09, 0.56 + i * 0.09, v);
+        const a = inv(sg.noteAt + i * 0.09, sg.noteAt + 0.22 + i * 0.09, v);
         art.put(ctx, art.tapeLabel(ln, size, { seed: 20 + i, k, color: 'white' }), W * 0.5 + (i % 2 ? 18 : -14) * k, H * 0.655 + i * size * 1.24 * k, { rot: i % 2 ? 0.018 : -0.02, s: lerp(1.3, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
       });
     }

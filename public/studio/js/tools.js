@@ -199,7 +199,7 @@ export function plan(id, ctx) {
     out.brush = { kind: 'disc', r: rad, hw: rad };
     soften(map, id);
     out.dur = target; out.hand = true;
-    out.pre = id === 'foam' ? 1.5 : id === 'squeegee' || id === 'extract' ? 0.55 : 0;
+    out.pre = id === 'foam' ? 1.5 * Math.max(1, k) : id === 'squeegee' || id === 'extract' ? 0.55 : 0;
   } else if (id === 'spray') {
     const p = wide
       ? passes(S, { n: Math.max(4, Math.round(W / (vw * 0.46))), along: 'y', per: 0.66 * k, over: 0.05, seed })

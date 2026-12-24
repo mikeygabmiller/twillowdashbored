@@ -25,6 +25,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `importer.js` `photos.js` `fit.worker.js` `align.js` | open photos, work out pairs and order, line them up, match the light |
 | `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, blur a plate or face, the live sound |
 | `recap.js` | one reel out of several jobs: picks the spots, the order and a different tool for each |
+| `say.js` `talk.js` | words along the bottom (a tip, or what he's saying) and the screen that records his voice over a reel |
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
 | `audio.js` `export.js` `player.js` | sound made in code, the MP4, playing on screen |
 | `words.js` | every hook, tip, caption, town and review. His rules are in the comments |
@@ -36,6 +37,18 @@ on an open web address and this repo is public:** nothing private goes in it.
 - **A recap borrows its photos from the jobs it was made of,** so `removeJob` only deletes a
   photo nobody else uses. It names a month only when every photo carries its own date, and
   towns only when every job has one: anything less would be a claim nobody checked.
+- **His voice** is `reel.voice` (when it was made, how long, and `marks`: when he was talking).
+  The recording sits in the `files` store under the job's id plus `:voice`, so it dies with
+  the job. Everything is worked out on the phone: no speech service, no key, no cost. That's
+  also the limit: the words on screen are the ones he read or typed, timed to his breaths
+  (`speakTimes`), not a transcript. Tested on 30 spoken clips: nine phrases in ten within
+  0.2 seconds, the worst half a second off.
+- **Words off by default.** A new reel has no tip on it until he taps for one. Every `say` in
+  `KINDS` is his own posted advice cut short; change one and it must still be true.
+- A reel lasts as long as its words. A tip slows the wash a little; his voice never changes
+  the picture's speed, because he timed himself to it.
+- **Don't trust focus for the keyboard.** Android's Back closes it and leaves the box
+  focused; `keyboard()` in `ui.js` watches the space left instead.
 - A reel's tool is `reel.tool`; a spot can have its own (`spot.tool`), which wins.
 - Reviews in `words.js` are word for word off his reviews page. Never shorten one.
 - `KINDS` in `words.js` decides which tool and tip a kind of spot starts with.
@@ -55,7 +68,8 @@ on an open web address and this repo is public:** nothing private goes in it.
 1. After any change in `public/studio/`: `node scripts/studio-sw.mjs` (updates the offline
    file list; `test/studio.test.js` fails until you do), and bump the build label as usual.
 2. `node test/run.mjs all studio`. The browser half imports photos, washes one by finger,
-   shoots with a pretend camera and opens it with no signal, in about a minute.
+   shoots with a pretend camera, talks into a pretend microphone and opens it with no
+   signal, in about two minutes.
 3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
    from the command line. A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
 4. A phone gets the new version the next time it opens the app on the jobs screen. It never
@@ -63,6 +77,6 @@ on an open web address and this repo is public:** nothing private goes in it.
 
 ## What a computer can't prove
 
-A real phone's camera, tilt, share sheet, encoder speed, installing, and how the sound
+A real phone's camera, microphone, tilt, share sheet, encoder speed, installing, and how the sound
 sounds out loud. Playwright's Chromium can't write H.264; real Chrome can, and that's what
 the video saving was checked in.

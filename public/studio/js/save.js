@@ -1,10 +1,10 @@
 // "Save video": makes the file, then hands it over ready to post, with a caption and
 // matching pictures. Everything's made on the phone.
 import { h, icon, btn, sheet, toast, buzz } from './ui.js';
-import { makeEngine, pairsOf } from './player.js';
+import { makeEngine, pairsOf, voiceOf } from './player.js';
 import { renderTrack } from './audio.js';
 import { saveVideo, canExport, toJpeg, Stopped } from './export.js';
-import { FORMATS } from './engine.js';
+import { FORMATS, DEFAULT_REEL } from './engine.js';
 import { keepFile, saveJob } from './store.js';
 import { captions, kindOf } from './words.js';
 import { makeCanvas, wait } from './util.js';
@@ -23,8 +23,8 @@ export async function saveSheet(job) {
     if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen').catch(() => null);
     const f = FORMATS[job.reel.format] || FORMATS['9:16'], c = makeCanvas(f.w, f.h); c.className = 'film'; screen.append(c); E = await makeEngine(c);
     const ps = await pairsOf(job), max = ps.length > 2 ? 1600 : ps.length > 1 ? 1900 : 2200; for (const p of ps) { E.addPair(p, max); await wait(0); }
-    E.set(job.reel); E.build(); E.draw(0);
-    const track = job.reel.sound || (job.reel.beat && job.reel.beat !== 'none') ? await renderTrack(E, { tools: job.reel.sound, beatId: job.reel.beat || 'none' }).catch(() => null) : null;
+    E.set({ ...DEFAULT_REEL, ...job.reel }); E.build(); E.draw(0); const voice = await voiceOf(job).catch(() => null);
+    const track = job.reel.sound || voice || (job.reel.beat && job.reel.beat !== 'none') ? await renderTrack(E, { tools: job.reel.sound, beatId: job.reel.beat || 'none', voice }).catch(() => null) : null;
     const t0 = performance.now(); let said = 0;
     line.textContent = 'Drawing every frame';
     const out = await saveVideo(E, track, { fps: 30, signal: sig, onprogress: (v) => { prog(v); const n = performance.now(); if (v > 0.04 && n - said > 900) { said = n; const left = (n - t0) / 1000 * (1 - v) / v; line.textContent = v > 0.985 ? 'Finishing up' : `Keep this open, ${secs(left)} left`; } } });
@@ -68,6 +68,6 @@ export async function stills(E, job) {
   const sq = makeCanvas(1080, 1080), g = sq.getContext('2d'), [b, a] = cut(rt, frame(rt, 1), 1080, 1080); g.drawImage(a, 0, 0); g.save(); g.beginPath(); g.rect(0, 0, 540, 1080); g.clip(); g.drawImage(b, 0, 0); g.restore();
   const t = art.tapeBlank(1200, 84, { color: job.reel.tape, seed: 5, cut: [false, false] }); g.save(); g.translate(540, 540); g.rotate(Math.PI / 2 + 0.011); g.drawImage(t, -t.width / 2, -t.height / 2); g.restore();
   art.put(g, art.tapeLabel('Before', 62, { seed: 2, color: job.reel.tape }), 250, 120, { rot: -0.05 }); art.put(g, art.tapeLabel('After', 62, { seed: 3, color: job.reel.tape }), 830, 124, { rot: 0.04 }); await add('Half and half', sq);
-  E.set({ ...job.reel, format: '4:5', end: true, hook: '', note: '' }); E.size(1080, 1350); E.build(); E.draw(E.duration); const p = makeCanvas(1080, 1350); p.getContext('2d').drawImage(E.out, 0, 0); await add('Both prints', p);
+  E.set({ ...job.reel, format: '4:5', end: true, hook: '', note: '', say: '', voice: null }); E.size(1080, 1350); E.build(); E.draw(E.duration); const p = makeCanvas(1080, 1350); p.getContext('2d').drawImage(E.out, 0, 0); await add('Both prints', p);
   return out;
 }

@@ -1,6 +1,7 @@
 // Everything drawn rather than photographed: painter's tape with marker on it, the tools
 // in his hand, and the wall the finished prints get taped to.
 import { clamp, lerp, rng, hash, makeCanvas, smooth } from './util.js';
+import { balance } from './say.js';
 
 export const MARKER = '"Covered By Your Grace"';
 export const SIGN = '"Barlow Condensed"';
@@ -334,4 +335,19 @@ export function tapeLines(ctx, text, maxW, size) {
   });
   return lines;
 }
+// Words that run along the bottom. Not tape: a plain white label in the sign lettering, one
+// strip to a line, so it's readable over anything and never fights with the marker.
+export function strip(text, size, k, maxW) {
+  const px = Math.max(8, Math.round(size * k)), font = `700 ${px}px ${SIGN}`;
+  return remember(`strip|${text}|${px}|${Math.round(maxW)}`, () => {
+    const probe = makeCanvas(4, 4).getContext('2d'); probe.font = font;
+    const lines = balance(text, (s) => probe.measureText(s).width, maxW), ws = lines.map((l) => probe.measureText(l).width), lh = Math.round(px * 1.20), side = px * 0.30, pad = Math.ceil(px * 0.5), w = Math.max(...ws) + side * 2, h = lh * lines.length;
+    const c = makeCanvas(w + pad * 2, h + pad * 2), g = c.getContext('2d'); g.translate(pad, pad);
+    const boxes = () => { g.beginPath(); ws.forEach((x, i) => g.roundRect((w - x) / 2 - side, i * lh - (i ? 0.5 : 0), x + side * 2, lh + 0.5, px * 0.07)); };
+    g.shadowColor = 'rgba(8,16,28,.38)'; g.shadowBlur = px * 0.28; g.shadowOffsetY = px * 0.08; g.fillStyle = '#fff'; boxes(); g.fill(); g.shadowColor = 'transparent'; boxes(); g.fill();
+    g.font = font; g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; lines.forEach((l, i) => g.fillText(l, w / 2, i * lh + lh * 0.5 + px * 0.335));
+    c.pad = pad; c.w0 = w; c.h0 = h; return c;
+  });
+}
+
 export { smooth };
