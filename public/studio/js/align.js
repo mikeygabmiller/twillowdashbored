@@ -74,7 +74,7 @@ export function features(gray, { levels = 5, per = 5, cells = 9 } = {}) {
       }
     });
   }
-  out.n = out.x.length;
+  out.n = out.x.length; out.tiny = tiny(gray);
   return out;
 }
 
@@ -243,12 +243,67 @@ function net(m, H, w, h, { bend = 0.55, tol = 0.012, rounds = 5 } = {}) {
 }
 const netAt = (g, x, y, w, h) => { const nx = NET.w, ny = NET.h, gx = clamp(x / w, 0, 0.99999) * (nx - 1), gy = clamp(y / h, 0, 0.99999) * (ny - 1), i = Math.floor(gx), j = Math.floor(gy), a = gx - i, b = gy - j, k = j * nx + i, c = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b], n = Math.max(w, h); return [(g.dx[k] * c[0] + g.dx[k + 1] * c[1] + g.dx[k + nx] * c[2] + g.dx[k + nx + 1] * c[3]) * n, (g.dy[k] * c[0] + g.dy[k + 1] * c[1] + g.dy[k + nx] * c[2] + g.dy[k + nx + 1] * c[3]) * n]; };
 
+/* ---- is it really the same spot? ----------------------------------------- */
+// Corners that agree prove little: any two car interiors manage a few dozen by luck. On 391
+// pairs of his job photos that show different spots, the first version said yes to 390. So two
+// more questions. Does the match fall apart when it's nudged? A true one does, a lucky one
+// doesn't care. And do the big shapes agree (seat edges, door frames, the console), whatever
+// the dirt or the light? The numbers in `sure` were fitted to those photos and scored on days
+// they had never seen: at 0 it finds 94 true ones in 100 and is fooled by 12 in 770.
+function hits(P, Q, H, w, h, rad, grid, sx, sy) {
+  let c = 0, seen = 0; const cell = grid.cell, nx = grid.nx, ny = grid.ny, R = rad * rad;
+  for (let i = 0; i < P.n; i++) {
+    const p = apply3(H, P.x[i], P.y[i]), u = p[0] + sx, v = p[1] + sy; if (!(u > 0 && v > 0 && u < w && v < h)) continue; seen++;
+    const cx = Math.floor(u / cell), cy = Math.floor(v / cell); let hit = false;
+    for (let y = Math.max(0, cy - 1); y <= Math.min(ny - 1, cy + 1) && !hit; y++) for (let x = Math.max(0, cx - 1); x <= Math.min(nx - 1, cx + 1) && !hit; x++) for (const j of grid.b[y * nx + x]) {
+      if (Math.abs(P.lev[i] - Q.lev[j]) > 1) continue; const dx = Q.x[j] - u, dy = Q.y[j] - v; if (dx * dx + dy * dy > R) continue;
+      if (likeness(P.d[i], Q.d[j]) > 0.82) { hit = true; break; }
+    }
+    if (hit) c++;
+  }
+  return [c, seen];
+}
+function nudge(P, Q, H, w, h) {
+  const n = Math.max(w, h), rad = 0.012 * n, cell = rad * 2, nx = Math.ceil(w / cell) + 1, ny = Math.ceil(h / cell) + 1, grid = { cell, nx, ny, b: Array.from({ length: nx * ny }, () => []) };
+  for (let j = 0; j < Q.n; j++) grid.b[Math.min(ny - 1, Math.floor(Q.y[j] / cell)) * nx + Math.min(nx - 1, Math.floor(Q.x[j] / cell))].push(j);
+  const [here, seen] = hits(P, Q, H, w, h, rad, grid, 0, 0); let off = 0;
+  for (let q = 0; q < 8; q++) for (const d of [0.05, 0.08]) { const [c, s] = hits(P, Q, H, w, h, rad, grid, Math.cos(q * Math.PI / 4) * d * n, Math.sin(q * Math.PI / 4) * d * n); off += c / Math.max(1, s) / 16; }
+  off *= seen; return (here - off) / Math.sqrt(Math.max(4, off));
+}
+function tiny(im, S = 112) { // small and blurred: just the big shapes
+  const s = S / Math.max(im.w, im.h), w = Math.max(8, Math.round(im.w * s)), h = Math.max(8, Math.round(im.h * s)), d = new Float32Array(w * h), kx = im.w / w, ky = im.h / h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let t = 0, c = 0; const x0 = Math.floor(x * kx), x1 = Math.min(im.w, Math.max(x0 + 1, Math.floor((x + 1) * kx))), y0 = Math.floor(y * ky), y1 = Math.min(im.h, Math.max(y0 + 1, Math.floor((y + 1) * ky)));
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { t += im.d[j * im.w + i]; c++; } d[y * w + x] = t / Math.max(1, c);
+  }
+  return { w, h, d };
+}
+function compass(d, ok, w, h, cell) {
+  const nx = Math.floor(w / cell), ny = Math.floor(h / cell), H = new Float32Array(nx * ny * 8), C = new Float32Array(nx * ny);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, cx = Math.floor(x / cell), cy = Math.floor(y / cell); if (cx >= nx || cy >= ny || !(ok[i] && ok[i - 1] && ok[i + 1] && ok[i - w] && ok[i + w])) continue; const c = cy * nx + cx; C[c]++;
+    const gx = d[i + 1] - d[i - 1], gy = d[i + w] - d[i - w], m = Math.hypot(gx, gy); if (m < 2) continue; const o = (Math.atan2(gy, gx) / Math.PI + 1) * 4, o0 = Math.floor(o), f = o - o0; H[c * 8 + (o0 & 7)] += m * (1 - f); H[c * 8 + ((o0 + 1) & 7)] += m * f;
+  }
+  for (let c = 0; c < nx * ny; c++) { let n = 0; for (let k = 0; k < 8; k++) n += H[c * 8 + k] ** 2; n = Math.sqrt(n) + cell * cell * 0.6; for (let k = 0; k < 8; k++) H[c * 8 + k] /= n; }
+  return { H, C, n: nx * ny };
+}
+function shapes(a, b, H, cell = 7) { // H in 0-1 coordinates
+  const { w, h } = a, d = new Float32Array(w * h), ok = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = apply3(H, (x + 0.5) / w, (y + 0.5) / h), X = p[0] * b.w - 0.5, Y = p[1] * b.h - 0.5; if (!(X >= 0 && Y >= 0 && X < b.w - 1.001 && Y < b.h - 1.001)) continue;
+    const x0 = X | 0, y0 = Y | 0, fx = X - x0, fy = Y - y0, i = y0 * b.w + x0, k = y * w + x; ok[k] = 1; d[k] = (b.d[i] * (1 - fx) + b.d[i + 1] * fx) * (1 - fy) + (b.d[i + b.w] * (1 - fx) + b.d[i + b.w + 1] * fx) * fy;
+  }
+  const A = compass(a.d, ok, w, h, cell), B = compass(d, ok, w, h, cell); let s = 0, W = 0;
+  for (let c = 0; c < A.n; c++) { if (A.C[c] < cell * cell * 0.5) continue; let t = 0, p = 0, q = 0; for (let k = 0; k < 8; k++) { const u = A.H[c * 8 + k], v = B.H[c * 8 + k]; t += u * v; p += u * u; q += v * v; } s += t; W += Math.max(p, q); }
+  return W ? s / W : 0;
+}
+
 /* ---- the whole job ------------------------------------------------------- */
 // before, after: {w,h,d} greys. Gives back where each spot of the before is found in the
 // after, in 0-1 coordinates: H (flat part) and net (the bend, as RG pairs), plus how sure.
 export function alignGray(B, A, opt = {}) {
   const P = opt.fb || features(B), Q = opt.fa || features(A), w = B.w, h = B.h;
-  const fail = (why) => ({ ok: false, conf: 0, why, H: null, net: null, safe: null, n: 0 });
+  const fail = (why) => ({ ok: false, sure: -9, conf: 0, why, H: null, net: null, safe: null, n: 0 });
   // Work in the before's pixels for both, so one tolerance means one thing.
   const kx = w / A.w, ky = h / A.h, Qn = { ...Q, x: Q.x.map((v) => v * kx), y: Q.y.map((v) => v * ky), w, h };
   let m = firstMatches(P, Qn, opt.reach || 0.34);
@@ -262,6 +317,8 @@ export function alignGray(B, A, opt = {}) {
   const near = m.filter((p) => errOf(H, p) < 0.012 * n).length;
   const strong = near / Math.max(1, m.length);
   if (near < 14 || !sane(H, w, h)) return fail('weak');
+  const HU = mul3([1 / w, 0, 0, 0, 1 / h, 0, 0, 0, 1], mul3(H, [w, 0, 0, 0, h, 0, 0, 0, 1])), sure = 2.8 * Math.log1p(Math.max(0, nudge(P, Qn, H, w, h))) + 32.5 * shapes(P.tiny, Q.tiny, HU) + 1.4 * Math.log(near / P.n) - 22.9;
+  if (sure < (opt.sure || 0)) return fail('other');           // looks alike, but it's a different spot
   let bend = null, used = near;
   if (opt.bend !== false) {
     let g = net(m, H, w, h);
@@ -271,11 +328,20 @@ export function alignGray(B, A, opt = {}) {
     // a bend that folds or runs wild is worse than none
     if (netOk(g, H, w, h)) { bend = g; used = m2.filter((p) => { const q = f(p.x, p.y); return Math.hypot(q[0] - p.u, q[1] - p.v) < 0.010 * n; }).length; }
   }
-  const HU = mul3([1 / w, 0, 0, 0, 1 / h, 0, 0, 0, 1], mul3(H, [w, 0, 0, 0, h, 0, 0, 0, 1]));
   const N = NET.w * NET.h, nd = new Float32Array(N * 2);
   if (bend) for (let i = 0; i < N; i++) { nd[i * 2] = bend.dx[i] * n / w; nd[i * 2 + 1] = bend.dy[i] * n / h; }
   const conf = clamp(smooth((used - 14) / 110) * 0.7 + strong * 0.3);
-  return { ok: true, conf, H: HU, net: nd, safe: safeRect(HU, nd), n: used, tries: m.length, flat: near };
+  return { ok: true, sure, conf, H: HU, net: nd, safe: safeRect(HU, nd), n: used, tries: m.length, flat: near };
+}
+
+// For sorting a pile: are these two the same spot, and how good a before-and-after would they
+// make? A closer crop can match harder than the shot from the same place, so how much of the
+// picture both of them show counts for more. A tall shot against a wide one is tried both ways
+// round: he shoots the before tall and the after wide as often as not.
+export function alike(A, B, fa = features(A), fb = features(B)) {
+  let r = alignGray(A, B, { fb: fa, fa: fb, bend: false }); const k = A.w / A.h / (B.w / B.h);
+  if ((!r.ok || r.sure < 2) && (k > 1.3 || k < 0.77)) { const q = alignGray(B, A, { fb, fa, bend: false }); if (q.ok && q.sure > r.sure) r = q; }
+  if (!r.ok) return null; const s = r.safe; return { sure: r.sure, worth: Math.min(4, r.sure) + (s ? 10 * (s.x1 - s.x0) * (s.y1 - s.y0) : -6) };
 }
 
 function netOk(g, H, w, h) {

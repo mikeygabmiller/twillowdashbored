@@ -83,6 +83,28 @@ try {
   await p.locator('.ask button', { hasText: 'Cargo area' }).first().click(); await p.waitForTimeout(400);
   const j2 = await jobNow(p); ok('one tap picks the tool that suits it', j2.kind === 'cargo' && j2.reel.tool === 'spray', j2.reel);
 
+  section('A whole day of photos at once');
+  const day = await p.evaluate(async () => {
+    const P = await import('/studio/js/photos.js'), U = await import('/studio/js/util.js'), T = Date.UTC(2026, 9, 1, 18), H = 3600e3;
+    const get = async (n, taken) => { const x = await P.readFile(new File([await (await fetch('/studio/samples/' + n + '.jpg')).blob()], n + '.jpg', { type: 'image/jpeg', lastModified: 1 })); return { ...x, id: n, taken }; };
+    const names = ['rav4-after', 'mat-before', 'seat-after', 'cargo-before', 'wheel-before', 'rav4-before', 'mat-after', 'seat-before', 'cargo-after', 'wheel-after'], list = [];
+    for (const [i, n] of names.entries()) list.push(await get(n, T + (/before/.test(n) ? 0 : 3 * H) + i * 20e3));
+    const all = await P.pairUp(list), as = (r) => ({ pairs: r.pairs.map((q) => q.before.id + '>' + q.after.id).sort(), loose: r.loose.map((x) => x.id), extra: r.extra.map((x) => x.id) });
+    // Two afters a few seconds apart look far more like each other than like the before.
+    const A = list.find((x) => x.id === 'mat-after'), k = U.makeCanvas(A.w * 0.97, A.h * 0.97); k.getContext('2d').drawImage(A.c, -A.w * 0.015, -A.h * 0.015);
+    const twice = await P.pairUp([list.find((x) => x.id === 'mat-before'), A, { ...A, c: k, w: k.width, h: k.height, id: 'mat-after again', taken: A.taken + 15e3 }]);
+    const mixed = []; for (const [b, a] of [['seat', 'wheel'], ['cargo', 'seat'], ['wheel', 'mat'], ['mat', 'rav4']]) if ((await P.lineUp(list.find((x) => x.id === b + '-before').c, list.find((x) => x.id === a + '-after').c)).ok) mixed.push(b + ' on ' + a);
+    // A side-by-side he made himself, next to ten ordinary photos that must never be cut in half.
+    const B = list.find((x) => x.id === 'seat-before'), S = list.find((x) => x.id === 'seat-after'), side = U.makeCanvas(1200, 800), g = side.getContext('2d'); [B, S].forEach((x, i) => g.drawImage(x.c, x.w * 0.08, 0, x.h * 0.75, x.h, i * 600, 0, 600, 800));
+    const two = await P.splitPicture({ c: side, w: 1200, h: 800, name: 'side.jpg' }), cut = []; for (const x of list) if (await P.splitPicture(x)) cut.push(x.id);
+    return { all: as(all), twice: as(twice), mixed, side: two && [two.before.w, two.after.w, two.fit.ok], cut };
+  });
+  ok('ten photos in any order come out as the five right pairs', day.all.pairs.join() === 'cargo,mat,rav4,seat,wheel'.split(',').map((n) => `${n}-before>${n}-after`).join() && !day.all.loose.length, day.all);
+  ok("two afters in a row don't pair with each other", day.twice.pairs.length === 1 && /^mat-before>mat-after/.test(day.twice.pairs[0]) && day.twice.extra.length === 1, day.twice);
+  ok('two photos of different spots are never bent onto each other', !day.mixed.length, day.mixed);
+  ok('a side-by-side is cut where the two photos meet', day.side && Math.abs(day.side[0] - 600) < 12 && Math.abs(day.side[1] - 600) < 12 && day.side[2], day.side);
+  ok('and an ordinary photo never is', !day.cut.length, day.cut);
+
   section('Every way to wash it draws a picture');
   const tools = await p.evaluate(async () => (await import('/studio/js/tools.js')).TOOLS.map((t) => t.id)), blank = [];
   await p.evaluate(() => { const b = document.querySelector('.mute'); if (b.getAttribute('aria-label') === 'Turn sound off') b.click(); });

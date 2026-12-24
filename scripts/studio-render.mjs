@@ -6,7 +6,9 @@
 //
 //   --pair B,A      two photos, in order. Repeat for more spots. One photo alone is taken as a
 //                   side-by-side (before on the left) and cut in two. Add tool=foam and
-//                   name=Back seat after the photos to give that spot its own.
+//                   name=Back seat after the photos to give that spot its own. Blur a plate or
+//                   a face with hidebefore=0.62:0.8:0.05 (across, down, size; + between two),
+//                   and hideafter= the same. Lining up happens on the blurred photo.
 //   --kind mat      what it is (see KINDS in words.js): picks the tool, the tip and the caption
 //   --tool spray    or choose the tool yourself (see TOOLS in tools.js)
 //   --say "text"    a tip to read while it washes, or `--say tip` for the one that suits --kind
@@ -57,7 +59,8 @@ const setup = async ({ n, own, reel, kind, scale, say, voice, recap, review }) =
   const c = document.createElement('canvas'), f = E0.FORMATS[reel.format]; c.width = Math.round(f.w * scale / 2) * 2; c.height = Math.round(f.h * scale / 2) * 2; const E = await P.makeEngine(c);
   const get = async (i, j) => { const r = await fetch(`/in/${i}/${j}`); return H.readFile(new File([await r.blob()], `${i}-${j}.jpg`, { type: r.headers.get('content-type') })); }; let ok = true;
   for (let i = 0; i < n.length; i++) {
-    let two; if (n[i] === 1) { two = await H.splitPicture(await get(i, 0)); if (!two) throw new Error(`photo ${i + 1} doesn't look like a side-by-side`); } else two = [await get(i, 0), await get(i, 1)];
+    let two; if (n[i] === 1) { two = await H.splitPicture(await get(i, 0)); if (!two) throw new Error(`photo ${i + 1} doesn't look like a side-by-side`); two = [two.before, two.after]; } else two = [await get(i, 0), await get(i, 1)];
+    ['hidebefore', 'hideafter'].forEach((k, j) => { const s = (own[i][k] || '').split('+').filter(Boolean).map((q) => q.split(':').map(Number)).map(([x, y, r]) => ({ x, y, r })); if (s.length) two[j] = { ...two[j], c: H.hideOn(two[j].c, s) }; });
     const fit = await H.lineUp(two[0].c, two[1].c); ok = ok && fit.ok; said.push(fit.ok ? `lined up (${fit.n} matching points, confidence ${fit.conf.toFixed(2)})` : "didn't line up"); E.addPair({ before: two[0].c, after: two[1].c, fit: fit.ok ? fit : {}, spot: 'p' + i, name: own[i].name || '', tool: own[i].tool || null }, n.length > 2 ? 1600 : n.length > 1 ? 1900 : 2200);
   }
   if (voice) { const b = window.V = await A.openVoice(await (await fetch('/voice')).blob()); reel.voice = { at: 1, dur: b.duration, marks: Y.talking(b.getChannelData(0), b.sampleRate) }; }

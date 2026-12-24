@@ -34,6 +34,15 @@ on an open web address and this repo is public:** nothing private goes in it.
 
 - **Photos never leave the phone.** That also means a phone reset loses the jobs, and the
   laptop doesn't see them. Saved videos are ordinary files.
+- **Sorting a pile** (`pairUp`, `alike`, `splitPicture`) was built against 435 pairs of his own
+  job photos, because the first version thought any two car interiors matched. Three things
+  decide it: eight minutes or more between the two (two afters in a row look more alike than
+  any before and after), the match falling apart when it's nudged, and the big shapes agreeing
+  (`sure` in `align.js`). On 14 whole days of his photos it found every pair, plus one wrong
+  one, the two sides of a white truck. Photos with no partner are normal and never hold up the
+  video. A side-by-side is known by the hard line near its middle, never by its halves looking
+  alike: that cut one ordinary photo in three. If you change any of it, test on real days, not
+  on the samples: the samples passed all along.
 - **Saving works down a list by itself** (`WAYS` in `export.js`): the phone's video chip at full
   size, its software, then both at 720p, and last, filming the screen. It opens the finished
   file and looks at it (`looksRight`), because a chip can say yes and hand back green. That
@@ -98,7 +107,8 @@ on an open web address and this repo is public:** nothing private goes in it.
    shoots with a pretend camera, talks into a pretend microphone and opens it with no
    signal, in about two minutes.
 3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
-   from the command line (`--say tip`, `--voice a.wav`, `--review "Name"`, `--recap`; one time in
+   from the command line (`--say tip`, `--voice a.wav`, `--review "Name"`, `--recap`,
+   `hidebefore=` and `hideafter=` to blur a plate; one time in
    `--stills` gives one full-size frame, good for a cover). A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
 4. A phone gets the new version the next time it opens the app on the jobs screen. It never
    swaps while he has a job open.
