@@ -1,5 +1,6 @@
 // The few interface pieces every screen shares.
 import * as art from './art.js';
+import { typeset } from './util.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -17,7 +18,6 @@ export function h(tag, attrs, ...kids) {
 }
 // Apostrophes get set the way a printer would. Not in a box he types in (it's his text), and not
 // in a customer's review (it's theirs).
-const typeset = (t) => t.replace(/(\w)'(\w)/g, '$1\u2019$2');
 function add(el, kids) { const own = /^(TEXTAREA|BLOCKQUOTE|OPTION)$/.test(el.tagName); kids.flat(9).forEach((c) => { if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : own ? String(c) : typeset(String(c))); }); }
 
 const P = {

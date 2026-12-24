@@ -70,3 +70,5 @@ export function apply3(m, x, y) {
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+// Straight apostrophes inside words become the curled ones a printer sets.
+export const typeset = (t) => t.replace(/(\w)'(\w)/g, '$1\u2019$2');
