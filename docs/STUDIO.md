@@ -74,10 +74,13 @@ on an open web address and this repo is public:** nothing private goes in it.
   also the limit: the words on screen are the ones he read or typed, timed to his breaths
   (`speakTimes`), not a transcript. Tested on 30 spoken clips: nine phrases in ten within
   0.2 seconds, the worst half a second off.
-- **Words off by default.** A new reel has no tip on it until he taps for one. The exception is
-  an idea from "One to shoot next": that post *is* the tip, so `teach()` puts it on. Every
+- **Words off by default.** A new reel has no tip on it until he taps for one, ideas included:
+  with nobody talking, a tip chopped into pieces read as strange (Mikey, 2026-12-24). Every
   `say` in `KINDS` and `IDEAS` is his own posted advice cut short (`GBP-POSTS.md` and
   `posts.cjs` in mikeysite; only moss was written here). Change one and it must still be true.
+- **Captions are a few plain sentences** (Mikey, 2026-12-24: the first ones were "strange and
+  unnatural"): `line` says what it was and how it came out, `tip` is one thing to try, then
+  stop. No lists, no quiz question at the end, no "Same X, before and after."
 - **An idea is a kind** (`kindOf` finds both), so naming a spot after one sets its tool, hook,
   tip and caption. `when` is the months it fits. It isn't offered again for about ten months
   after he shoots it. A new idea is one entry in `ideas.js`; the tests hold it to the rules.

@@ -222,7 +222,7 @@ try {
   ok('"Shoot this" opens the camera on that spot', await q.locator('.spotrow [aria-pressed=true]').textContent() === was); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting');
   ok('and home moves on to the next one', await next() !== was, [was, await next()]);
   await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const told = await jobNow(q), its = await q.evaluate(async (n) => (await import('/studio/js/ideas.js')).IDEAS.find((x) => x.name === n), was);
-  ok('its reel comes out with the words already on it', told.kind === its.id && told.reel.hook === its.hooks[0] && told.reel.say === its.say, [told.kind, told.reel.hook, told.reel.say]);
+  ok('its reel opens with its own words, and no tip until he taps for one', told.kind === its.id && told.reel.hook === its.hooks[0] && !told.reel.say, [told.kind, told.reel.hook, told.reel.say]);
   await q.evaluate(() => { sessionStorage.removeItem('after'); }); await go(q, '/'); await q.waitForSelector('.idea'); await q.click('text=Shoot a job'); await q.waitForFunction(() => { const b = document.querySelector('.shutter'); return b && !b.disabled; }); await q.waitForTimeout(300);
   await q.click('.spotrow >> text=Cargo area'); await q.click('.shutter'); await q.waitForSelector('.pile'); await q.click('text=Done'); await q.waitForSelector('.waiting'); ok('the before is saved and waiting for its after', true);
   await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForSelector('.ghost:not([hidden])'); ok('the before shows through for the second visit', true);
