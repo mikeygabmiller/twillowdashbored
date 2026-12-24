@@ -1,0 +1,562 @@
+// Turns a job (pairs of photos plus a few choices) into a reel. Nothing here keeps
+// state between frames: draw(t) always gives the same picture for the same t. That's
+// what lets the phone preview small and fast, then export full size and identical.
+import { clamp, lerp, inv, smooth, step, outCubic, outQuint, outBack, inCubic, inOutCubic, inOutSine, rng, hash, makeCanvas, I3 } from './util.js';
+import { compile, setU, texture, makeNoise } from './gl.js';
+import { VS_FULL, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from './shaders.js';
+import { plan, poseAt } from './tools.js';
+import * as art from './art.js';
+
+export const FORMATS = {
+  '9:16': { w: 1080, h: 1920, name: 'Reel' },
+  '4:5': { w: 1080, h: 1350, name: 'Post' },
+  '1:1': { w: 1080, h: 1080, name: 'Square' },
+  '4:3': { w: 1440, h: 1080, name: 'Google' },
+};
+export const DEFAULT_REEL = {
+  format: '9:16', tool: 'spray', speed: 1, hook: '', note: '', tape: 'blue',
+  labels: true, end: true, sound: true, gleam: true, tint: false, seed: 7, hand: null,
+};
+
+export class Engine {
+  constructor(out) {
+    this.out = out; this.ctx = out.getContext('2d', { alpha: false });
+    this.glc = makeCanvas(16, 16);
+    const gl = this.gl = this.glc.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('no-webgl');
+    this.glc.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.onlost) this.onlost(); });
+    this.vao0 = gl.createVertexArray();
+    this.progs = {}; this.pairs = []; this.reel = { ...DEFAULT_REEL };
+    this.noise = makeNoise(gl);
+    this.bake = compile(gl, VS_FULL, FS_BAKE);
+    this.jet = compile(gl, VS_BOX, FS_JET);
+    this.bits = compile(gl, VS_BIT, FS_BIT);
+    this.initBits();
+    this.logo = null; this.W = 0;
+    this.size(out.width, out.height);
+  }
+
+  size(w, h) {
+    if (this.W === w && this.H === h) return;
+    this.W = w; this.H = h; this.out.width = w; this.out.height = h; this.glc.width = w; this.glc.height = h;
+    this.k = Math.sqrt((w * h) / (1080 * 1920));
+    this.dirty = true;
+  }
+
+  prog(id) { return this.progs[id] || (this.progs[id] = compile(this.gl, VS_FULL, SURF[id])); }
+
+  initBits() {
+    const gl = this.gl, MAX = this.MAX = 900;
+    this.bitData = new Float32Array(MAX * 11); this.bitBuf = gl.createBuffer(); this.vaoB = gl.createVertexArray();
+    gl.bindVertexArray(this.vaoB); gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.bitData.byteLength, gl.DYNAMIC_DRAW);
+    [[0, 4, 0], [1, 4, 16], [2, 3, 32]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 44, o); gl.vertexAttribDivisor(l, 1); });
+    gl.bindVertexArray(null);
+  }
+
+  /* ---- photos ---------------------------------------------------------- */
+  // p: { before, after, HA, HB, lightA, lightB, safe, focus }. `max` caps the working size.
+  addPair(p, max = 1600) {
+    const gl = this.gl, sw = p.before.width || p.before.videoWidth, sh = p.before.height || p.before.videoHeight;
+    const s = Math.min(1, max / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s);
+    const rt = { w, h, asp: w / h, safe: p.safe || { x0: 0, y0: 0, x1: 1, y1: 1 }, src: p };
+    this.glc.width = w; this.glc.height = h; gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
+    const one = (img, H, li) => {
+      const t = texture(gl, img, { mip: true });
+      gl.useProgram(this.bake.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+      setU(gl, this.bake, { uSrc: 0, uFlip: 1, uH: H || I3(), uGain: (li && li.gain) || [1, 1, 1], uGamma: (li && li.gamma) || [1, 1, 1], uSat: (li && li.sat) || 1 });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const c = makeCanvas(w, h); c.getContext('2d').drawImage(this.glc, 0, 0);
+      gl.deleteTexture(t);
+      return { c, t: texture(gl, c, { mip: true }) };
+    };
+    rt.b = one(p.before, p.HB, p.lightB); rt.a = one(p.after, p.HA, p.lightA);
+    this.glc.width = this.W; this.glc.height = this.H;
+    Object.assign(rt, readPair(rt));
+    if (p.focus) rt.focus = p.focus;
+    this.pairs.push(rt); this.dirty = true;
+    return rt;
+  }
+  clearPairs() {
+    this.pairs.forEach((r) => { this.gl.deleteTexture(r.b.t); this.gl.deleteTexture(r.a.t); if (r.mapTex) this.gl.deleteTexture(r.mapTex); });
+    this.pairs = []; this.dirty = true;
+  }
+
+  set(reel) { Object.assign(this.reel, reel); this.dirty = true; }
+
+  /* ---- timeline -------------------------------------------------------- */
+  build() {
+    const gl = this.gl, R = this.reel, ao = this.W / this.H;
+    let t = 0;
+    this.segs = this.pairs.map((rt, i) => {
+      const S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
+      const sw = S.x1 - S.x0, sh = S.y1 - S.y0;
+      const vh = sw / sh > ao ? sh : sw / ao, vw = vh * ao;
+      const fx = clamp(rt.focus.x * rt.asp, S.x0 + vw / 2, S.x1 - vw / 2), fy = clamp(rt.focus.y, S.y0 + vh / 2, S.y1 - vh / 2);
+      const pl = plan(R.tool, { asp: rt.asp, S, vw, vh, seed: R.seed + i * 31, speed: R.speed * (this.pairs.length > 1 ? 1.25 : 1), hand: i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, cx: fx });
+      if (rt.mapTex) gl.deleteTexture(rt.mapTex);
+      rt.mapTex = texture(gl, { data: pl.map.data, times: true, w: pl.map.w, h: pl.map.h });
+      const first = i === 0, last = i === this.pairs.length - 1;
+      const lead = first ? (R.hook ? 1.55 : 1.0) : 0.55;
+      const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : 0.95);
+      const seg = { i, rt, S, vw, vh, fx, fy, pl, t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
+      t = t1; return seg;
+    });
+    this.wall = R.end && this.segs.length ? { t0: t, t1: t + 2.9 } : null;
+    if (this.wall) t = this.wall.t1;
+    this.duration = t; this.dirty = false;
+    return this.segs;
+  }
+  // The moment that makes the best cover: words on, everything dirty.
+  get coverTime() { return 0; }
+
+  /* ---- camera ---------------------------------------------------------- */
+  cam(sg, t) {
+    const { pl, S, vw, vh, fx, fy, r0, r1, t0 } = sg, u = t - r0;
+    const f0 = pl.follow(0), f = pl.follow(clamp(u, 0, pl.dur));
+    const push = inv(t0, sg.lay, t);                       // drift while the mess sinks in
+    let x, y, z;
+    if (t < r0) {
+      const go = pl.wide ? inOutCubic(inv(lerp(t0, sg.lay, 0.45), r0, t)) : inOutSine(inv(t0, r0, t));
+      x = lerp(fx, f0[0], go); y = lerp(fy, f0[1], go * 0.35); z = lerp(1.10, 1.02, smooth(push * 0.6 + go * 0.4));
+    } else {
+      const k = smooth(u / 0.5);
+      x = f[0]; y = lerp(lerp(fy, f0[1], 0.35), f[1], 0.35 * k); z = lerp(1.02, 1.0, k);
+    }
+    if (t > r1) { const e = inOutSine((t - r1) / 1.6); x = lerp(x, fx, e * (pl.wide ? 0.55 : 0.8)); y = lerp(y, fy, e * 0.7); z = lerp(z, 1.075, e); }
+    const w = vw / z, h = vh / z;
+    x = clamp(x, S.x0 + w / 2, S.x1 - w / 2); y = clamp(y, S.y0 + h / 2, S.y1 - h / 2);
+    return { x, y, w, h, z };
+  }
+
+  /* ---- a frame --------------------------------------------------------- */
+  draw(t) {
+    if (this.dirty) this.build();
+    if (!this.segs.length) return;
+    t = clamp(t, 0, this.duration);
+    const { ctx } = this;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (this.wall && t >= this.wall.t0) return this.drawWall(t);
+    const sg = this.segs.find((s) => t < s.t1) || this.segs[this.segs.length - 1];
+    this.scene(sg, t);
+    // whip across to the next spot
+    if (!sg.last && t > sg.t1 - 0.20) this.smear(inv(sg.t1 - 0.20, sg.t1, t), 1);
+    else if (!sg.first && t < sg.t0 + 0.24) this.smear(1 - outCubic((t - sg.t0) / 0.24), -1);
+  }
+
+  smear(a, dir) {
+    if (a <= 0.01) return;
+    const { ctx, W, H } = this, n = 9, c = this.tmp && this.tmp.width === W && this.tmp.height === H ? this.tmp : (this.tmp = makeCanvas(W, H));
+    c.getContext('2d').drawImage(this.out, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < n; i++) { ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(c, -dir * W * (inCubic(a) * 0.62 + (i / n) * a * 0.42), 0); }
+    ctx.globalAlpha = inCubic(a) * 0.55; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  }
+
+  scene(sg, t) {
+    const { gl, ctx, W, H, k, reel: R } = this, { rt, pl } = sg, now = t - sg.r0;
+    if (R.tool === 'snap') return this.snap(sg, t);
+    const cam = this.cam(sg, t), P = H / cam.h;           // px per photo height
+    const px = (x, y) => [(x - cam.x) * P + W / 2, (y - cam.y) * P + H / 2];
+    const id = { tape: 'plain', slide: 'plain' }[R.tool] || R.tool;
+    const pr = this.prog(id), pose = poseAt(pl.path, clamp(now, 0, pl.dur));
+    const lay = sg.lay, foamT = R.tool === 'foam' ? (t - lay) / 1.28 * R.speed : (t - lay) / 0.55;
+    const u = {
+      uFlip: 1, uB: 0, uA: 1, uT: 2, uNA: 3, uNB: 4, uTs: [pl.map.w, pl.map.h],
+      uCam: [cam.w / rt.asp, 0, (cam.x - cam.w / 2) / rt.asp, 0, cam.h, cam.y - cam.h / 2, 0, 0, 1],
+      uNow: now, uAsp: rt.asp, uDur: pl.dur, uClock: t, uRes: [W, H], uDirt: rt.dirt,
+      uGleam: R.gleam ? inv(sg.r1 + 0.12, sg.r1 + 1.05, t) : 0, uFoam: foamT, uTint: R.tint ? 1 : 0,
+      uTool: [pose.x, pose.y, 0, (R.seed % 97) / 97], uTool2: pl.nap ? [...pl.nap, 0] : [0, 0, 1, 0],
+    };
+    gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
+    [rt.b.t, rt.a.t, rt.mapTex, this.noise.a, this.noise.b].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
+    if (R.tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
+    if (R.tool === 'slide') u.uNow = 0;
+    gl.useProgram(pr.p); setU(gl, pr, u); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const st = { sg, t, now, cam, P, px, pose, pl, rt, on: now > -0.05 && now < pl.dur + 0.04 && pose.on ? 1 : 0 };
+    this.bitN = 0;
+    const T = this['fx_' + R.tool]; if (T) T.call(this, st);
+    if (this.bitN) this.flushBits();
+    ctx.drawImage(this.glc, 0, 0);
+    if (st.over) st.over();
+    this.words(sg, t, k);
+  }
+
+  /* ---- mist, drops, suds ------------------------------------------------ */
+  bit(x, y, w, h, ang, al, kind, seed, c) {
+    if (this.bitN >= this.MAX || al <= 0.004) return;
+    const d = this.bitData, o = this.bitN++ * 11;
+    d[o] = x; d[o + 1] = y; d[o + 2] = w; d[o + 3] = h; d[o + 4] = ang; d[o + 5] = al; d[o + 6] = kind; d[o + 7] = seed; d[o + 8] = c[0]; d[o + 9] = c[1]; d[o + 10] = c[2];
+  }
+  flushBits() {
+    const gl = this.gl;
+    gl.useProgram(this.bits.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.vaoB); gl.bindBuffer(gl.ARRAY_BUFFER, this.bitBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bitData.subarray(0, this.bitN * 11));
+    setU(gl, this.bits, { uRes: [this.W, this.H], uFlip: 1, uNA: 3 });
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.bitN);
+    gl.bindVertexArray(this.vao0); gl.disable(gl.BLEND);
+  }
+  // Every particle born in the last `life` seconds, worked out from its number alone.
+  each(t, rate, life, seed, fn) {
+    const a = Math.ceil((t - life) * rate), b = Math.floor(t * rate);
+    for (let i = a; i <= b; i++) { const born = i / rate, r = rng(Math.imul(i + 9176, 2654435761) ^ seed); fn(born, t - born, r, i); }
+  }
+
+  jetFan(tip, e1, e2, now, on, steam = 0) {
+    const gl = this.gl, m = 40 * this.k;
+    const xs = [tip[0], e1[0], e2[0]], ys = [tip[1], e1[1], e2[1]];
+    const ex = (Math.abs(e1[0] - e2[0]) + Math.abs(e1[1] - e2[1])) * 0.2 + m;
+    gl.useProgram(this.jet.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.vao0);
+    setU(gl, this.jet, { uBox: [Math.min(...xs) - ex, Math.min(...ys) - ex, Math.max(...xs) + ex, Math.max(...ys) + ex], uRes: [this.W, this.H], uFlip: 1, uNA: 3, uTip: tip, uE1: e1, uE2: e2, uNow: now, uOn: on, uSteam: steam });
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+  }
+
+  // Where the lance sits for a given contact point: pivots from a hand low on the right.
+  wandAt(C, t, dur) {
+    const { W, H } = this, Q = [W * 0.94 + (C[0] - W / 2) * 0.42, H * 1.22 + (C[1] - H / 2) * 0.10];
+    const dx = Q[0] - C[0], dy = Q[1] - C[1], L = Math.hypot(dx, dy), d = [dx / L, dy / L];
+    const come = outCubic((t + 0.42) / 0.40), leave = inCubic((t - dur - 0.02) / 0.34);
+    const back = (1 - come + leave) * H * 0.75, gap = H * 0.215 + back;
+    return { tip: [C[0] + d[0] * gap, C[1] + d[1] * gap], ang: Math.atan2(dy, dx), d, vis: come > 0 && leave < 1 };
+  }
+
+  washFx(st, { mist = 150, drops = 230, foamy = 0 } = {}) {
+    const { k, H } = this, { pl, px, P, now, pose } = st, hw = pl.brush.hw * P;
+    const C = px(pose.x, pose.y), w = this.wandAt(C, now, pl.dur), tg = pl.hand ? [w.d[1], -w.d[0]] : [Math.cos(pose.ang), Math.sin(pose.ang)];
+    const j = Math.sin(now * 91) * 1.6 * k * st.on; w.tip[0] += j; w.tip[1] += j * 0.6;
+    if (st.on) this.jetFan(w.tip, [C[0] + tg[0] * hw, C[1] + tg[1] * hw], [C[0] - tg[0] * hw, C[1] - tg[1] * hw], now, 1);
+    const white = [0.95, 0.97, 0.985], live = (b) => b > -0.05 && b < pl.dur;
+    this.each(now, mist, 1.0, 3, (b, age, r) => {
+      if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return;
+      const c = px(p.x, p.y), a = pl.hand ? 0 : p.ang, q = r() * 2 - 1, side = r() < 0.5 ? -1 : 1, life = 0.55 + r() * 0.45, u = age / life; if (u >= 1) return;
+      const v = (110 + r() * 420) * k * side, e = (1 - Math.exp(-3.4 * age)) / 3.4, sx = Math.cos(a), sy = Math.sin(a);
+      const x = c[0] + sx * q * hw + -sy * v * e * (pl.hand ? 1.4 : 1), y = c[1] + sy * q * hw + sx * v * e - 46 * k * age;
+      const s = (46 + r() * 90 + 190 * u) * k;
+      this.bit(x, y, s, s, r() * 6, (0.30 + foamy * 0.1) * smooth(age / 0.06) * Math.pow(1 - u, 1.6), 0, r(), white);
+    });
+    this.each(now, drops, 0.6, 17, (b, age, r) => {
+      if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return;
+      const c = px(p.x, p.y), a = p.ang, q = r() * 2 - 1, life = 0.26 + r() * 0.32, u = age / life; if (u >= 1) return;
+      const th = a + Math.PI / 2 + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5) * 1.5, sp = (420 + r() * 1150) * k, vx = Math.cos(th) * sp, vy = Math.sin(th) * sp - 190 * k, g = 1900 * k;
+      const x = c[0] + Math.cos(a) * q * hw + vx * age, y = c[1] + Math.sin(a) * q * hw + vy * age + 0.5 * g * age * age, wy = vy + g * age;
+      const s = (1.6 + r() * r() * 5.6) * k, L = 1 + Math.hypot(vx, wy) / (900 * k);
+      this.bit(x, y, s * L, s, Math.atan2(wy, vx), 0.85 * (1 - u * u), 1, r(), white);
+    });
+    if (!foamy) this.each(now, 46, 0.55, 29, (b, age, r) => {
+      if (!live(b)) return; const p = poseAt(pl.path, b); if (!p.on) return;
+      const c = px(p.x, p.y), a = p.ang, q = r() * 2 - 1, u = age / (0.32 + r() * 0.22); if (u >= 1) return;
+      const th = a + Math.PI / 2 + (r() < 0.5 ? Math.PI : 0) + (r() - 0.5), sp = (240 + r() * 760) * k;
+      const x = c[0] + Math.cos(a) * q * hw + Math.cos(th) * sp * age, y = c[1] + Math.sin(a) * q * hw + Math.sin(th) * sp * age + 800 * k * age * age, s = (2.5 + r() * 6) * k;
+      this.bit(x, y, s, s * (0.6 + r() * 0.4), r() * 6, 0.85 * (1 - u), 3, r(), st.rt.dirt.map((v) => v * 0.7));
+    });
+    st.over = () => {
+      if (!w.vis) return;
+      const { ctx } = this, img = art.drawWand(k);
+      ctx.save(); ctx.translate(w.tip[0], w.tip[1]); ctx.rotate(w.ang);
+      ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 30 * k; ctx.shadowOffsetX = 14 * k; ctx.shadowOffsetY = 34 * k;
+      ctx.drawImage(img, -img.ox, -img.oy); ctx.restore();
+    };
+  }
+
+  fx_spray(st) { this.washFx(st); }
+
+  fx_foam(st) {
+    const { k, W, H, reel: R } = this, { sg, t } = st, c = [0.95, 0.97, 1];
+    // foam raining on ahead of the blanket
+    const T = 1.28 / R.speed;
+    this.each(t - sg.lay, 120, 0.62, 41, (b, age, r) => {
+      if (b < -0.1 || b > T) return; const u = age / (0.30 + r() * 0.30); if (u >= 1) return;
+      const x = r() * W, y0 = H * (b / T * 1.18 - 0.10) + (r() - 0.35) * H * 0.16, s = (7 + r() * r() * 34) * k;
+      this.bit(x, y0 - (1 - u) * (1 - u) * 260 * k, s, s * (1 + (1 - u) * 0.9), 0, 0.95 * smooth(u * 5) * (1 - smooth((u - 0.82) / 0.18)), 2, r(), c);
+    });
+    if (st.now > -0.45) this.washFx(st, { mist: 130, drops: 200, foamy: 1 });
+  }
+
+  fx_squeegee(st) {
+    const { k, H } = this, { pl, px, P, now, pose } = st, hw = pl.brush.hw * P, C = px(pose.x, pose.y);
+    const come = outCubic((now + 0.40) / 0.36), leave = inCubic((now - pl.dur) / 0.30), lift = pose.lift || 0;
+    if (st.on) this.each(now, 70, 0.5, 51, (b, age, r) => {
+      if (b < 0 || b > pl.dur) return; const p = poseAt(pl.path, b); if (!p.on) return;
+      const c = px(p.x, p.y), u = age / (0.22 + r() * 0.2); if (u >= 1) return; const s = (2 + r() * 5) * k;
+      this.bit(c[0] + (r() * 2 - 1) * hw, c[1] + (30 + r() * 60) * k + 700 * k * age * age, s, s * 1.5, 0, 0.8 * (1 - u), 1, r(), [0.93, 0.96, 1]);
+    });
+    st.over = () => {
+      if (come <= 0 || leave >= 1) return;
+      const { ctx } = this, img = art.drawSqueegee(hw, k), off = (1 - come) * H * 0.5 * -1 + leave * H * 0.7;
+      ctx.save(); ctx.translate(C[0], C[1] + off); ctx.rotate(pose.ang); ctx.scale(1 + lift * 0.10, 1 + lift * 0.10);
+      ctx.shadowColor = 'rgba(6,12,20,.42)'; ctx.shadowBlur = (14 + lift * 46) * k; ctx.shadowOffsetY = (10 + lift * 60) * k; ctx.shadowOffsetX = (4 + lift * 20) * k;
+      ctx.drawImage(img, -img.ox, -img.oy); ctx.restore();
+    };
+  }
+
+  fx_extract(st) {
+    const { k, H } = this, { pl, px, P, now, pose, rt } = st, hw = pl.brush.hw * P, C = px(pose.x, pose.y);
+    const come = outCubic((now + 0.40) / 0.36), leave = inCubic((now - pl.dur) / 0.30), lift = pose.lift || 0;
+    st.over = () => {
+      if (come <= 0 || leave >= 1) return;
+      const { ctx } = this, off = -(1 - come) * H * 0.55 + leave * H * 0.7, z = 1 + lift * 0.08;
+      ctx.save(); ctx.translate(C[0], C[1] + off); ctx.rotate(pose.ang); ctx.scale(z, z);
+      ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.40)'; ctx.shadowBlur = (18 + lift * 40) * k; ctx.shadowOffsetY = (14 + lift * 50) * k;
+      ctx.fillStyle = 'rgba(60,72,84,.28)'; ctx.beginPath(); ctx.roundRect(-hw * 0.94, 4 * k, hw * 1.88, 120 * k, 30 * k); ctx.fill(); ctx.restore();
+      art.drawExtractor(ctx, hw, k * Math.min(1.25, hw / (190 * k)), now, rt.dirt, 1 - lift * 0.75);
+      ctx.restore();
+    };
+  }
+
+  fx_polish(st) {
+    const { k, H } = this, { pl, px, P, now, pose } = st, r = pl.brush.r * P, C = px(pose.x, pose.y);
+    const come = outCubic((now + 0.40) / 0.36), leave = inCubic((now - pl.dur) / 0.30);
+    this.each(now, 40, 0.45, 61, (b, age, q) => {
+      if (b < 0 || b > pl.dur) return; const p = poseAt(pl.path, b), c = px(p.x, p.y), a = q() * 6.283 + b * 30, u = age / (0.25 + q() * 0.2); if (u >= 1) return;
+      const s = (1.6 + q() * 3) * k, d = r * 0.98 + (300 + q() * 500) * k * age;
+      this.bit(c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d + 500 * k * age * age, s, s, 0, 0.8 * (1 - u), 2, q(), [0.95, 0.96, 0.97]);
+    });
+    st.over = () => {
+      if (come <= 0 || leave >= 1) return;
+      const { ctx } = this, im = art.drawPolisher(r, k), off = ((1 - come) + leave) * H * 0.8;
+      ctx.save(); ctx.translate(C[0], C[1] + off);
+      ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 26 * k; ctx.shadowOffsetY = 16 * k; ctx.rotate(now * 38); ctx.drawImage(im.pad, -im.pad.width / 2, -im.pad.height / 2); ctx.restore();
+      ctx.rotate(-0.16 + (C[0] / this.W - 0.5) * -0.5);
+      ctx.shadowColor = 'rgba(6,12,20,.50)'; ctx.shadowBlur = 30 * k; ctx.shadowOffsetY = 20 * k; ctx.drawImage(im.body, -im.ox, -im.oy); ctx.restore();
+    };
+  }
+
+  /* ---- painter's tape, stuck down the middle and pulled off -------------- */
+  fx_tape(st) {
+    const { ctx, H, k } = this, { pl, px, now } = st, tp = pl.tape;
+    st.over = () => {
+      const x = px(tp.x, 0)[0], w = 92 * k, L = H * 1.10, slap = inv(tp.slap - 0.26, tp.slap, now);
+      const off = inv(tp.off0, tp.off1, now);
+      if (slap <= 0 || off >= 1) return;
+      const strip = art.tapeBlank(L, w, { color: this.reel.tape, seed: 5, cut: [false, false] });
+      ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2);
+      if (off <= 0) {
+        const s = lerp(1.16, 1, outBack(slap, 1.1));
+        ctx.globalAlpha = smooth(slap * 3); ctx.scale(1, s); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2);
+      } else this.pullTape(strip, L, w, inOutSine(off));
+      ctx.restore();
+      if (slap >= 1 && now < tp.off0) {
+        const a = outBack(inv(tp.slap + 0.06, tp.slap + 0.30, now), 1.2), y = H * 0.23;
+        const A = art.tapeLabel('Before', 66, { seed: 2, k, color: this.reel.tape }), B = art.tapeLabel('After', 66, { seed: 3, k, color: this.reel.tape });
+        const out = smooth(inv(tp.off0 - 0.16, tp.off0, now));
+        art.put(ctx, A, x - 215 * k, y, { rot: -0.05, s: lerp(1.3, 1, a), a: clamp(a) * (1 - out) });
+        const a2 = outBack(inv(pl.marks[1] + 0.02, pl.marks[1] + 0.24, now), 1.2);
+        art.put(ctx, B, x + 205 * k, y + 6 * k, { rot: 0.04, s: lerp(1.3, 1, a2), a: clamp(a2) * (1 - out) });
+      }
+    };
+  }
+  // Drawn along x: what's still stuck, then the loose end folded back over itself.
+  pullTape(strip, L, w, u) {
+    const { ctx, k } = this, x0 = -L / 2, f = x0 + L * u * 1.04, pad = strip.pad, loose = Math.min((f - x0) * 0.92, L * 0.62);
+    ctx.save(); ctx.beginPath(); ctx.rect(f, -w * 2, L * 1.2, w * 4); ctx.clip(); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2); ctx.restore();
+    const lift = smooth(u * 1.6), bow = w * 0.55 * lift;
+    ctx.save();
+    ctx.shadowColor = 'rgba(8,16,28,.45)'; ctx.shadowBlur = 34 * k * lift + 8 * k; ctx.shadowOffsetX = 26 * k * lift; ctx.shadowOffsetY = 10 * k;
+    // back of the tape: paler, slightly shiny, bowed toward the hand pulling it
+    const g = ctx.createLinearGradient(f - 26 * k, 0, f + loose, 0);
+    g.addColorStop(0, '#5d8fb8'); g.addColorStop(clamp(40 * k / loose), '#e8f3fb'); g.addColorStop(clamp(110 * k / loose), '#a9cbe6'); g.addColorStop(0.6, '#bcd8ec'); g.addColorStop(1, '#93bbdb');
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(f - 20 * k, -w / 2); ctx.quadraticCurveTo(f + loose * 0.5, -w / 2 + bow * 0.4, f + loose, -w * 0.56 + bow);
+    ctx.lineTo(f + loose + 10 * k, -w * 0.1 + bow); ctx.lineTo(f + loose - 6 * k, w * 0.2 + bow); ctx.lineTo(f + loose + 6 * k, w * 0.58 + bow);
+    ctx.quadraticCurveTo(f + loose * 0.5, w / 2 + bow * 0.4, f - 20 * k, w / 2);
+    ctx.quadraticCurveTo(f - 34 * k, 0, f - 20 * k, -w / 2); ctx.fill(); ctx.restore();
+  }
+
+  /* ---- slide ------------------------------------------------------------ */
+  fx_slide(st) {
+    const { ctx, W, H, k } = this, { sg, now, pl, cam, rt } = st;
+    st.over = () => {
+      const x = W * pl.line(now);
+      const sx = (cam.x - cam.w / 2) / rt.asp * rt.w, sy = (cam.y - cam.h / 2) * rt.h, sw = cam.w / rt.asp * rt.w, sh = cam.h * rt.h;
+      const draw = (c, x0, x1) => { if (x1 > x0) ctx.drawImage(c, sx + sw * x0 / W, sy, sw * (x1 - x0) / W, sh, x0, 0, x1 - x0, H); };
+      const c = clamp(x, 0, W); draw(rt.a.c, 0, c); draw(rt.b.c, c, W);
+      if (x > -60 * k && x < W + 60 * k) {
+        const strip = art.tapeBlank(H * 1.10, 78 * k, { color: this.reel.tape, seed: 5, cut: [false, false] });
+        ctx.save(); ctx.translate(x, H / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(strip, -strip.width / 2, -strip.height / 2); ctx.restore();
+        const s = smooth(inv(0.1, 0.4, now)) * (1 - smooth(inv(pl.dur - 0.75, pl.dur - 0.45, now)));
+        const A = art.tapeLabel('After', 62, { seed: 3, k, color: 'white' }), B = art.tapeLabel('Before', 62, { seed: 2, k, color: 'white' });
+        art.put(ctx, A, x - 190 * k, H * 0.225, { rot: -0.05, a: s }); art.put(ctx, B, x + 200 * k, H * 0.225, { rot: 0.04, a: s });
+      }
+    };
+    void sg;
+  }
+
+  /* ---- peel ------------------------------------------------------------- */
+  peelU(sg, now, cam) {
+    const { S, pl } = sg, a = 0.92, d = [-Math.cos(a), -Math.sin(a)];       // pulled from the bottom right, up and away
+    // fold line travels from the corner past the far one; d points where the sheet is going
+    const dd = [-d[0], -d[1]], far = (x, y) => x * dd[0] + y * dd[1];
+    const hi = far(S.x1, S.y1), lo = far(S.x0, S.y0), R = 0.085 * cam.h;
+    const u = now < 0 ? 0 : inOutCubic(now / pl.dur) * 0.98 + 0.02 * smooth(now / 0.2);
+    const peek = now < 0 ? 0 : 1;
+    const x = lerp(hi + R * 1.2, lo - R * 5, u * peek);
+    if (!this.backTex) this.backTex = texture(this.gl, this.backing(), { mip: true, repeat: true });
+    this.gl.activeTexture(this.gl.TEXTURE5); this.gl.bindTexture(this.gl.TEXTURE_2D, this.backTex);
+    return { uTool: [x, 0, dd[0], dd[1]], uCurl: R, uBack: 5 };
+  }
+  // The paper on the back of the sticker, with his name printed on it in rows.
+  backing() {
+    const c = makeCanvas(512, 512), g = c.getContext('2d');
+    g.fillStyle = '#f3f1ec'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = 'rgba(227,25,36,.30)'; g.font = `800 50px ${art.SIGN}`; g.textBaseline = 'middle';
+    for (let y = 0; y < 4; y++) for (let x = -1; x < 3; x++) g.fillText("MIKEY'S", x * 256 + (y % 2 ? 128 : 0) + 24, y * 128 + 64);
+    return c;
+  }
+
+  /* ---- quick cuts ------------------------------------------------------- */
+  snap(sg, t) {
+    const { ctx, W, H, k } = this, { rt, pl, S, vw, vh } = sg, now = t - sg.r0, spots = rt.spots, ao = W / H;
+    const shot = (c, cx, cy, z) => {
+      const h = vh / z, w = h * ao, x = clamp(cx, S.x0 + w / 2, S.x1 - w / 2), y = clamp(cy, S.y0 + h / 2, S.y1 - h / 2);
+      ctx.drawImage(c, (x - w / 2) / rt.asp * rt.w, (y - h / 2) * rt.h, w / rt.asp * rt.w, h * rt.h, 0, 0, W, H);
+    };
+    const tag = (txt, a) => art.put(ctx, art.tapeLabel(txt, 84, { seed: 4, k, color: this.reel.tape }), W * 0.5, H * 0.20, { rot: txt === 'After' ? 0.03 : -0.035, s: lerp(1.35, 1, outBack(a, 1.3)), a: smooth(a * 4) });
+    if (now < 0 || now >= pl.dur) {
+      const c = this.cam(sg, t); shot(now < 0 ? rt.b.c : rt.a.c, c.x, c.y, vh / c.h);
+      if (now >= pl.dur && this.reel.gleam) { /* the last cut lands on the full view */ }
+    } else {
+      const n = spots.length, beat = pl.dur / n, i = Math.min(n - 1, Math.floor(now / beat)), f = now / beat - i, sp = spots[i];
+      const after = f > 0.46, g = after ? (f - 0.46) / 0.54 : f / 0.46, z = sp.z * (after ? lerp(1.10, 1.02, outQuint(g)) : lerp(1.0, 1.07, g));
+      shot(after ? rt.a.c : rt.b.c, sp.x * rt.asp, sp.y, z);
+      if (after && g < 0.16) { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - g / 0.16)})`; ctx.fillRect(0, 0, W, H); }
+      tag(after ? 'After' : 'Before', inv(0, 0.16, (after ? f - 0.46 : f) * beat));
+    }
+    this.words(sg, t, k);
+  }
+
+  /* ---- words on tape ---------------------------------------------------- */
+  words(sg, t, k) {
+    const { ctx, W, H, reel: R } = this, u = t - sg.t0;
+    if (sg.first && R.hook) {
+      const size = R.hook.length > 44 ? 82 : R.hook.length > 26 ? 96 : 112, end = sg.lay - sg.t0 + (R.tool === 'foam' ? 0.10 : R.tool === 'tape' ? -0.55 : -0.05);
+      const lines = art.tapeLines(ctx, R.hook, W * 0.80, size * k), rr = rng(hash(R.hook)), top = H * (H / W > 1.5 ? 0.175 : 0.10);
+      lines.forEach((ln, i) => {
+        const c = art.tapeLabel(ln, size, { seed: i, k, color: R.tape }), rot = (rr() - 0.5) * 0.045 + (i % 2 ? 0.012 : -0.016), dx = (rr() - 0.5) * 60 * k;
+        const go = inCubic(inv(end + i * 0.05, end + 0.34 + i * 0.05, u)), y = top + i * size * 1.22 * k + size * 0.6 * k;
+        const set = outBack(inv(0, 0.22 + i * 0.05, u), 1.6);
+        if (go >= 1) return;
+        art.put(ctx, c, W / 2 + dx + go * W * 0.55, y - go * H * 0.16, { rot: rot - go * 0.42, s: lerp(1.07, 1, set) * (1 + go * 0.22), a: 1 - smooth((go - 0.55) / 0.45) });
+      });
+    } else if (R.labels && R.tool !== 'snap' && t < sg.r0) {
+      const inn = outBack(inv(0.02, 0.24, u), 1.3), go = inCubic(inv(sg.lay - sg.t0 - 0.05, sg.lay - sg.t0 + 0.25, u));
+      art.put(ctx, art.tapeLabel('Before', 84, { seed: 2, k, color: R.tape }), W * 0.5 + go * W * 0.4, H * 0.19 - go * H * 0.1, { rot: -0.035 - go * 0.4, s: lerp(1.3, 1, inn), a: smooth(inv(0, 0.08, u)) * (1 - go) });
+    }
+    const v = t - sg.r1;
+    if (R.labels && v > 0.06 && R.tool !== 'snap') {
+      const a = inv(0.06, 0.28, v), out = sg.last && this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
+      art.put(ctx, art.tapeLabel('After', 92, { seed: 3, k, color: R.tape }), W * 0.5, H * (H / W > 1.5 ? 0.19 : 0.13), { rot: 0.03, s: lerp(1.35, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
+    }
+    if (sg.last && R.note && v > 0.34) {
+      const size = R.note.length > 24 ? 70 : 82, lines = art.tapeLines(ctx, R.note, W * 0.78, size * k), out = this.wall ? smooth(inv(sg.t1 - 0.14, sg.t1, t)) : 0;
+      lines.forEach((ln, i) => {
+        const a = inv(0.34 + i * 0.09, 0.56 + i * 0.09, v);
+        art.put(ctx, art.tapeLabel(ln, size, { seed: 20 + i, k, color: 'white' }), W * 0.5 + (i % 2 ? 18 : -14) * k, H * 0.655 + i * size * 1.24 * k, { rot: i % 2 ? 0.018 : -0.02, s: lerp(1.3, 1, outBack(a, 1.4)), a: smooth(a * 4) * (1 - out) });
+      });
+    }
+  }
+
+  /* ---- the wall: both prints taped up, his name and number underneath ----- */
+  drawWall(t) {
+    const { ctx, W, H, k, reel: R } = this, u = t - this.wall.t0, segs = this.segs, sg = segs[segs.length - 1];
+    ctx.drawImage(art.wallPaint(W, H), 0, 0);
+    const tall = H / W > 1.5, n = Math.min(segs.length, 4), spots = this.wallSpots(n, tall);
+    const e = inOutCubic(u / 0.72);
+    const crop = (rt, asp) => { // the biggest piece of the shared area with that shape
+      const S = rt.safe, sw = (S.x1 - S.x0) * rt.asp, sh = S.y1 - S.y0, w = Math.min(sw, sh * asp), h = w / asp;
+      const cx = clamp(rt.focus.x * rt.asp, S.x0 * rt.asp + w / 2, S.x1 * rt.asp - w / 2), cy = clamp(rt.focus.y, S.y0 + h / 2, S.y1 - h / 2);
+      return { x: cx, y: cy, w, h };
+    };
+    const toSrc = (rt, c) => ({ x: (c.x - c.w / 2) / rt.asp * rt.w, y: (c.y - c.h / 2) * rt.h, w: c.w / rt.asp * rt.w, h: c.h * rt.h });
+    const shown = segs.slice(-n), tapeOn = (key, x, y, rot, text, a) => {
+      if (a <= 0) return;
+      const c = art.tapeLabel(text, n > 1 ? 44 : 60, { seed: hash(key) % 50, k, color: R.tape });
+      art.put(ctx, c, x, y, { rot, s: lerp(1.4, 1, outBack(a, 1.4)), a: smooth(a * 4) });
+    };
+    const cam = this.cam(sg, this.wall.t0 - 1e-4);
+    shown.forEach((s, i) => {
+      const sp = spots[i], rt = s.rt, isLast = s === sg, c = crop(rt, sp.asp), wait = 0.30 + (n > 1 ? i * 0.10 : 0);
+      const drop = (delay) => outQuint(inv(delay, delay + 0.5, u));
+      // before
+      const d = drop(wait), bx = sp.b[0], by = sp.b[1];
+      if (d > 0) art.drawPrint(ctx, rt.b.c, lerp(bx - W * 0.30, bx, d), lerp(by - H * 0.42, by, d), sp.w * lerp(1.12, 1, d), { rot: lerp(sp.br - 0.35, sp.br, d), asp: sp.asp, lift: 1 - d, src: toSrc(rt, c) });
+      const tb = inv(wait + 0.34, wait + 0.56, u);
+      tapeOn('b' + i, bx + sp.tl[0], by + sp.tl[1], sp.br - 0.03, 'Before', tb);
+      // after: the last one is the reel itself, shrinking onto the paper
+      if (!isLast) {
+        const a = drop(wait + 0.06);
+        if (a > 0) art.drawPrint(ctx, rt.a.c, lerp(sp.a[0] + W * 0.3, sp.a[0], a), lerp(sp.a[1] - H * 0.42, sp.a[1], a), sp.w * lerp(1.12, 1, a), { rot: lerp(sp.ar + 0.35, sp.ar, a), asp: sp.asp, lift: 1 - a, src: toSrc(rt, c) });
+        tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(wait + 0.40, wait + 0.62, u));
+      }
+    });
+    const i = shown.length - 1, sp = spots[i], rt = sg.rt, c1 = crop(rt, sp.asp);
+    const dw = lerp(W, sp.w, e), dh = lerp(H, sp.w / sp.asp, e), asp = dw / dh;
+    let sh = lerp(cam.h, c1.h, e), sw = sh * asp; const S = rt.safe, mw = (S.x1 - S.x0) * rt.asp, mh = S.y1 - S.y0, fit = Math.min(1, mw / sw, mh / sh); sw *= fit; sh *= fit;
+    const cx = clamp(lerp(cam.x, c1.x, e), S.x0 * rt.asp + sw / 2, S.x1 * rt.asp - sw / 2), cy = clamp(lerp(cam.y, c1.y, e), S.y0 + sh / 2, S.y1 - sh / 2);
+    art.drawPrint(ctx, rt.a.c, lerp(W / 2, sp.a[0], e), lerp(H / 2, sp.a[1], e), dw, { rot: sp.ar * e, asp, border: 0.028 * smooth(e * 2), lift: Math.sin(Math.PI * clamp(e)) * 0.9, src: toSrc(rt, { x: cx, y: cy, w: sw, h: sh }) });
+    tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(0.74, 0.96, u));
+    // his name
+    if (this.logo) {
+      const a = outCubic(inv(0.80, 1.25, u)), lw = (tall ? 620 : 470) * k, lh = lw * this.logo.height / this.logo.width, y = H * (tall ? 0.735 : 0.845);
+      ctx.globalAlpha = a; ctx.drawImage(this.logo, W / 2 - lw / 2, y - lh / 2 + (1 - a) * 26 * k, lw, lh);
+      ctx.font = `700 ${(tall ? 74 : 58) * k}px ${art.SIGN}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+      const a2 = outCubic(inv(0.98, 1.4, u)); ctx.globalAlpha = a2;
+      ctx.fillText(R.phone || '425-600-7897', W / 2, y + lh / 2 + (tall ? 58 : 40) * k + (1 - a2) * 20 * k);
+      ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    }
+  }
+
+  // Where the prints hang, for one to four pairs, wide or tall photos, any frame shape.
+  wallSpots(n, tall) {
+    const { W, H, k } = this, rt = this.segs[this.segs.length - 1].rt, S = rt.safe;
+    const asp = clamp((S.x1 - S.x0) * rt.asp / (S.y1 - S.y0), 0.70, 1.5), wide = asp >= 1;
+    const top = H * (tall ? 0.115 : 0.05), room = H * (tall ? 0.665 : 0.755) - top;
+    if (n === 1) {
+      if (wide) {
+        const h = Math.min(room / 1.93, W * 0.76 / asp), w = h * asp;
+        return [{ asp, w, b: [W * 0.445, top + h * 0.53], a: [W * 0.555, top + room - h * 0.53], br: -0.032, ar: 0.024, tl: [-w * 0.30, -h * 0.5], tr: [w * 0.30, -h * 0.5] }];
+      }
+      const w = Math.min(W * 0.545, room * 0.80 * asp), h = w / asp;
+      return [{ asp, w, b: [W * 0.305, top + h * 0.54], a: [W * 0.685, top + room - h * 0.56], br: -0.045, ar: 0.030, tl: [-w * 0.12, -h * 0.5], tr: [w * 0.12, -h * 0.5] }];
+    }
+    const gap = 26 * k, a2 = wide ? asp : 1, h = Math.min((room - gap * (n - 1)) / n * 0.97, W * 0.445 / a2), w = h * a2, pad = (room - h * n) / Math.max(1, n - 1 + 0.6);
+    return Array.from({ length: n }, (_, i) => ({ asp: a2, w, b: [W * 0.262, top + h * 0.5 + i * (h + pad)], a: [W * 0.738, top + h * 0.5 + i * (h + pad) + 10 * k], br: i % 2 ? 0.018 : -0.024, ar: i % 2 ? -0.016 : 0.022, tl: [-w * 0.18, -h * 0.5], tr: [w * 0.18, -h * 0.5] }));
+  }
+
+  /* A single still, for a cover or a Google photo. */
+  still(t) { this.draw(t); return this.out; }
+}
+
+/* Looks at the two shots once they line up: where did the most change (that's what the
+ * camera should linger on), which few spots tell the story, and what colour the dirt is. */
+export function readPair(rt) {
+  const w = rt.asp >= 1 ? 72 : Math.round(72 * rt.asp), h = rt.asp >= 1 ? Math.round(72 / rt.asp) : 72;
+  const px = (c) => { const m = makeCanvas(w, h), g = m.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+  const b = px(rt.b.c), a = px(rt.a.c), d = new Float32Array(w * h), S = rt.safe;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, u = (x + 0.5) / w, v = (y + 0.5) / h;
+    if (u < S.x0 || u > S.x1 || v < S.y0 || v > S.y1) continue;
+    const lb = b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11, la = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
+    const cb = Math.abs((b[i] - b[i + 2]) - (a[i] - a[i + 2])) + Math.abs((b[i + 1] - b[i + 2]) - (a[i + 1] - a[i + 2]));
+    // dirt is brighter or more coloured than what's under it; a blown-out window isn't dirt
+    const blown = la > 235 || lb > 245 ? 0.1 : 1;
+    d[y * w + x] = (Math.max(0, lb - la) * 0.9 + Math.abs(lb - la) * 0.25 + cb * 0.8) * blown;
+  }
+  const blur = (r) => { // box blur, twice
+    let s = d; for (let p = 0; p < 2; p++) { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let n = 0, q = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; q += s[Y * w + X]; n++; } o[y * w + x] = q / n; } s = o; } return s; };
+  const m = blur(4), spots = [], used = m.slice();
+  const best = () => { let k = -1, v = -1; for (let i = 0; i < used.length; i++) { const x = (i % w + 0.5) / w, y = (Math.floor(i / w) + 0.5) / h, edge = Math.min(x, 1 - x, y, 1 - y); const s = used[i] * (0.55 + 0.45 * smooth(edge / 0.25)); if (s > v) { v = s; k = i; } } return [k, v]; };
+  for (let n = 0; n < 3; n++) {
+    const [k] = best(), x = k % w, y = Math.floor(k / w); spots.push({ x: (x + 0.5) / w, y: (y + 0.5) / h, z: [2.1, 2.5, 2.3][n] });
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const e = ((i - x) ** 2 + (j - y) ** 2) / (14 * 14); used[j * w + i] *= 1 - Math.exp(-e * 0.9) < 0.0001 ? 0 : 1 - Math.exp(-e); }
+  }
+  // colour of the mess: the before, averaged over the spots that changed most
+  const idx = Array.from(d.keys()).sort((p, q) => d[q] - d[p]).slice(0, Math.max(20, Math.round(w * h * 0.06)));
+  let r = 0, g = 0, bl = 0, W8 = 0; idx.forEach((i) => { const q = d[i]; r += b[i * 4] * q; g += b[i * 4 + 1] * q; bl += b[i * 4 + 2] * q; W8 += q; });
+  let c = W8 > 0 ? [r / W8, g / W8, bl / W8] : [120, 96, 70];
+  // pull it toward road-dirt brown so runoff never reads as blue or white water
+  const L = clamp((c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255, 0.22, 0.52), brown = [1.16, 0.96, 0.72];
+  const dirt = c.map((v, i) => clamp(lerp(v / 255, L * brown[i], 0.55), 0, 1));
+  return { focus: { x: spots[0].x, y: spots[0].y }, spots: [...spots, { x: 0.5, y: 0.5, z: 1.0 }], dirt, heat: { w, h, m } };
+}
