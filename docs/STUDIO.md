@@ -23,7 +23,7 @@ on an open web address and this repo is public:** nothing private goes in it.
 | `home.js` `studio.js` `save.js` `show.js` | jobs list, the editor, the finished video and captions, the customer's full-screen view |
 | `shoot.js` | the camera: the before shows through, says one thing at a time, takes the after itself |
 | `importer.js` `photos.js` `fit.worker.js` `align.js` | open photos, work out pairs and order, line them up, match the light |
-| `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, blur a plate or face, the live sound |
+| `wash.js` `fix.js` `live.js` | wash it by finger, line up by hand, choose what a wide photo shows, blur a plate or face, the live sound |
 | `recap.js` | one reel out of several jobs: picks the spots, the order and a different tool for each |
 | `say.js` `talk.js` | words along the bottom (a tip, or what he's saying) and the screen that records his voice over a reel |
 | `engine.js` `shaders.js` `tools.js` `art.js` `gl.js` | the picture. Every frame is worked out from the time alone, so the small preview and the full video match |
@@ -38,11 +38,17 @@ on an open web address and this repo is public:** nothing private goes in it.
   job photos, because the first version thought any two car interiors matched. Three things
   decide it: eight minutes or more between the two (two afters in a row look more alike than
   any before and after), the match falling apart when it's nudged, and the big shapes agreeing
-  (`sure` in `align.js`). On 14 whole days of his photos it found every pair, plus one wrong
-  one, the two sides of a white truck. Photos with no partner are normal and never hold up the
-  video. A side-by-side is known by the hard line near its middle, never by its halves looking
+  (`sure` in `align.js`). On 14 whole days of his photos it found every pair shot from about
+  the same place, plus one wrong one, the two sides of a white truck. Photos with no partner
+  are normal and never hold up the video. A side-by-side is known by the hard line near its middle, never by its halves looking
   alike: that cut one ordinary photo in three. If you change any of it, test on real days, not
   on the samples: the samples passed all along.
+- **Where the camera looks** (`readPair` and `bestView` in `engine.js`). A tall video shows about
+  a third of a wide photo, so it has to pick. What changed is measured half by light and color
+  and half by texture (crumbs, mud, hair). On light alone, a sunnier driveway beat the dirty
+  wheel next to it. The opening, the last look and the prints use the same pick, and on a wide
+  photo the washing ends there, so the big change is the last thing you see. He can overrule it
+  under Look, "Choose what to show" (`spot.focus`).
 - **Saving works down a list by itself** (`WAYS` in `export.js`): the phone's video chip at full
   size, its software, then both at 720p, and last, filming the screen. It opens the finished
   file and looks at it (`looksRight`), because a chip can say yes and hand back green. That
@@ -105,10 +111,10 @@ on an open web address and this repo is public:** nothing private goes in it.
    file list; `test/studio.test.js` fails until you do), and bump the build label as usual.
 2. `node test/run.mjs all studio`. The browser half imports photos, washes one by finger,
    shoots with a pretend camera, talks into a pretend microphone and opens it with no
-   signal, in about two minutes.
+   signal, in about three minutes.
 3. **Look at frames.** `node scripts/studio-render.mjs` makes stills or a full video
    from the command line (`--say tip`, `--voice a.wav`, `--review "Name"`, `--recap`,
-   `hidebefore=` and `hideafter=` to blur a plate; one time in
+   `hidebefore=` and `hideafter=` to blur a plate, `focus=0.7:0.6` to aim it; one time in
    `--stills` gives one full-size frame, good for a cover). A test can't tell you the soap looks like smoke, marble or whipped cream; it did, all three.
 4. A phone gets the new version the next time it opens the app on the jobs screen. It never
    swaps while he has a job open.

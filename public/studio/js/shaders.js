@@ -235,15 +235,21 @@ vec3 surf(vec2 p){
   vec4 h=texture(uNF,f+.13); float go=laid(f,uFoam),low=texture(uNF,f+.13+vec2(-.016,-.024)).b;
   float eat=smoothstep(-.085,.035,a);                                                // rinsed away from the creases in
   float b1=texture(uNF,f*2.1+.37).a-.5,b2=texture(uNF,f*3.7+.81).a-.5;                // the edge breaks up along the bubbles
-  float th=go*(.55+.75*h.b)-eat*1.22+(b1*.55+b2*.35)*.28;
+  // The car under it. Foam settles into the gaps and rounds off the edges, so its shape still
+  // reads. Without this a covered car is a blank white screen.
+  float lv=log2(float(textureSize(uB,0).y)); vec2 q=p+(h.rg-.5)*vec2(.020/uAsp,.020)-vec2(0.,.006);
+  float near=lum(textureLod(uB,q,max(0.,lv-7.4)).rgb),far=lum(textureLod(uB,q,max(0.,lv-4.7)).rgb);
+  float form=clamp((near-far)*6.5,-1.,1.);
+  float th=go*(.55+.75*h.b-.50*max(0.,-form))-eat*1.22+(b1*.55+b2*.35)*.28;
   float cov=smoothstep(.13,.245,th),gone=smoothstep(-.045,.055,a);
   // Light goes into foam and comes back out everywhere, so it has almost no lit side: what you
   // see is the creases between the puffs, a little shade, and the bubbles.
   vec3 nn=normalize(vec3(-(h.rg-.5)*2.,1.));
   float lit=dot(nn,normalize(L)),wide=textureLod(uNF,f+.13,5.).b,mid=textureLod(uNF,f+.13,3.).b;
-  float sh=clamp(.66+(h.b-mid)*2.6+(mid-wide)*1.6+(lit-.72)*.62-(1.-smoothstep(.30,.62,th))*.25,0.,1.);
+  float sh=clamp(.66+(h.b-mid)*2.6+(mid-wide)*1.6+(lit-.72)*.62-(1.-smoothstep(.30,.62,th))*.25+form*.42,0.,1.);
   vec3 fm=mix(vec3(.735,.785,.825),vec3(.925,.943,.955),smoothstep(.0,.52,sh));
   fm=mix(fm,vec3(1.),smoothstep(.50,.98,sh));
+  fm*=mix(vec3(.80,.832,.864),vec3(1.),smoothstep(.02,.48,near));                       // dark paint makes it look a little darker
   float grain=texture(uNA,s*2.1+.3).a;
   fm*=1.+(grain-.5)*.07; fm+=(b1*.34+b2*.22)*mix(1.,.55,smoothstep(.55,.95,sh));
   if(uTint>.5){                                              // three-colour foam
@@ -325,9 +331,10 @@ vec3 fabric(vec2 p){
   b=mix(b,fm,soap*max(sd.x*.70,sd.y*.90));
   }
   vec3 c=A(p);
-  // damp behind the head, then the nap lies one way, then the other: fresh vacuum lines
+  // damp behind the head, then the nap lies one way, then the other: fresh vacuum lines. They're
+  // gone by the last look, because that one has to be his photo and nothing else.
   c*=1.-.17*exp(-max(a,0.)*1.1);
-  c*=1.+uTool2.x*.05*sign(sin((s.x-uTool2.y)*3.14159/uTool2.z))*smoothstep(.1,.6,a);
+  c*=1.+uTool2.x*.05*clamp(sin((s.x-uTool2.y)*3.14159/uTool2.z)*5.,-1.,1.)*smoothstep(.1,.6,a)*(1.-smoothstep(.8,2.4,a));
   return mix(b,c,m);
 }
 float half_(float v){return mix(1.,.250,smoothstep(.02,1.,pow(clamp(v,0.,1.),.80)));}

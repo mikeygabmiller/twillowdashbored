@@ -1,6 +1,7 @@
 // The live 50/50: before on the left, after on the right, a strip of tape on the line.
 // Drag it anywhere on the picture, use the arrow keys, or tip the phone.
 import * as art from './art.js';
+import { bestView } from './engine.js';
 import { h, tape } from './ui.js';
 import { clamp, lerp, makeCanvas, outCubic } from './util.js';
 
@@ -11,7 +12,7 @@ export function cut(rt, cam, w, h_) {
 // The best window of that shape: full height or width of what both photos share.
 export function frame(rt, ao, zoom = 1) {
   const S = rt.safe, sw = (S.x1 - S.x0) * rt.asp, sh = S.y1 - S.y0, w = Math.min(sw, sh * ao) / zoom, hh = w / ao;
-  return { w, h: hh, x: clamp(rt.focus.x * rt.asp, S.x0 * rt.asp + w / 2, S.x1 * rt.asp - w / 2), y: clamp(rt.focus.y, S.y0 + hh / 2, S.y1 - hh / 2) };
+  return { ...bestView(rt, { x0: S.x0 * rt.asp, x1: S.x1 * rt.asp, y0: S.y0, y1: S.y1 }, w, hh), w, h: hh };
 }
 
 export function splitView({ before, after, at = 0.5, over = 14, width = 38, color = 'blue', labels = true, name = 'Before and after' }) {

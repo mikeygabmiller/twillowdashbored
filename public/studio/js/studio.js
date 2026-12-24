@@ -111,8 +111,9 @@ export default async function studio(page, id) {
         flip('Tool sounds', R.sound, (v) => change({ sound: v }, 'reveal'), 'Spray, suction, tape, all in time with the picture'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Beat'), seg('Beat', Object.entries(BEATS), R.beat, (v) => change({ beat: v }, 'reveal'))), h('p', { class: 'hint' }, 'Putting a song on it in Instagram? Leave the beat off and keep the tool sounds. They sit nicely under music.')];
     },
     look() {
-      const on = job.spots.filter((s) => s.on && s.before && s.after), pick = (t, f) => (on.length < 2 ? f(on[0]) : which(t, on, f));
+      const on = job.spots.filter((s) => s.on && s.before && s.after), pick = (t, f) => (!on.length ? toast('Turn on a spot first.') : on.length < 2 ? f(on[0]) : which(t, on, f));
       return [h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Shape'), seg('Shape', Object.entries(FORMATS).map(([k, f]) => [k, f.name]), R.format, (v) => { change({ format: v }, 'reveal'); })),
+        btn('Choose what to show', () => pick('Which spot?', aim), { ic: 'frame', kind: 'white', cls: 'wide' }),
         h('div', { class: 'pair' }, btn('Line up photos', () => pick('Line up which spot?', lineUp), { ic: 'align', kind: 'white' }), btn('Blur something', () => pick('Blur on which spot?', blur), { ic: 'blur', kind: 'white' })),
         live().some((s) => toolOf(s) === 'foam') ? flip('Three-color foam', R.tint, (v) => change({ tint: v }, 'reveal')) : null,
         flip('End with both photos and my logo', R.end, (v) => change({ end: v }, v ? 'end' : 'after')), flip('Shine at the end', R.gleam, (v) => change({ gleam: v }, 'after')),
@@ -162,8 +163,8 @@ export default async function studio(page, id) {
     const item = (ic, t, f) => h('button', { type: 'button', class: 'item', onclick: async () => { await sh.close(); f(); } }, icon(ic), t);
     const sh = sheet({ title: nm, onclose: () => { const v = inp.value.trim(); if (v === was) return; s.name = v; const p = E.pairs.find((x) => x.src.spot === s.id); if (p && many) p.src.name = v; E.dirty = true; change({}); if (tab === 'spots') draw(); }, body: h('div', null,
       h('div', { class: 'form' }, h('label', { for: 'sp-n' }, many ? 'Name, shown on the tape' : 'Name'), inp, h('div', { class: 'chips slim' }, SPOTS.map(([n]) => h('button', { type: 'button', onclick: () => { inp.value = n; } }, n)))),
-      h('div', { class: 'items after' }, item('align', 'Line it up by hand', () => lineUp(s)), item('blur', 'Blur something', () => blur(s)),
-        item('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }),
+      h('div', { class: 'items after' }, s.on ? item('frame', 'Choose what to show', () => aim(s)) : null, item('align', 'Line it up by hand', () => lineUp(s)), item('blur', 'Blur something', () => blur(s)),
+        item('swap', 'Swap before and after', async () => { [s.before, s.after] = [s.after, s.before]; s.fit = null; s.hand = null; s.focus = null; s.ver = (s.ver || 0) + 1; toast('Swapped'); const { fitSpot } = await import('./importer.js'); await fitSpot(s); reload(); }),
         list.length > 1 ? item('eye', s.on ? 'Leave it out of the video' : 'Put it back in the video', () => { s.on = !s.on; reload(); }) : null,
         list.length > 1 ? item('trash', 'Remove', () => { const k = job.spots.indexOf(s); job.spots.splice(k, 1); reload(); toast(`Removed ${nm}`, { act: 'Undo', onact: () => { job.spots.splice(k, 0, s); reload(); } }); }) : null)) });
   }
@@ -185,6 +186,7 @@ export default async function studio(page, id) {
   async function wash(s) { P.pause(); const m = await import('./wash.js'); m.washIt(job, s, P, async (pts) => { page.isConnected && reattach(); if (pts) { s.hand = pts; await reload({ thumbs: false }); P.t = 0; P.play(); } else { P.reel(R); setMarks(); } }); }
   const reattach = () => { reelBox.prepend(E.out); };
   async function lineUp(s) { P.pause(); const m = await import('./fix.js'); m.lineUpSheet(s, async (fit) => { s.fit = fit; s.hand = null; s.ver = (s.ver || 0) + 1; await reload(); P.t = 0; P.play(); }); }
+  async function aim(s) { const rt = E.pairs.find((x) => x.src.spot === s.id); if (!rt) return; P.pause(); const m = await import('./fix.js'); m.aimSheet(rt, E.W / E.H, async (f) => { s.focus = f; s.hand = null; s.ver = (s.ver || 0) + 1; await reload(); P.t = 0; P.play(); }); }
   async function blur(s) { P.pause(); const m = await import('./fix.js'); m.blurSheet(s, async () => { s.ver = (s.ver || 0) + 1; await reload(); }); }
   function details() {
     const t = h('input', { type: 'text', id: 'd-t', value: job.title, maxlength: '40', placeholder: 'RAV4 cargo mat', autocomplete: 'off' }), pick = (label, list, key, get) => { const g = h('div', { class: 'chips wrap', role: 'radiogroup', 'aria-label': label }, list.map((x) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(job[key] === get(x)), onclick: (e) => { const v = job[key] === get(x) ? '' : get(x); job[key] = v; [...g.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget && !!v))); if (key === 'kind' && v) fromKind(); keep(); } }, x.name || x))); return g; };

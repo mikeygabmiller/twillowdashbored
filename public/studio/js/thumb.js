@@ -16,7 +16,7 @@ async function draw(job) {
   if (!s.after) cover(b);
   else {
     if (!E) E = await makeEngine(makeCanvas(64, 64)); E.clearPairs();
-    const rt = E.addPair({ before: b, after: await picture(s.after), fit: s.fit && s.fit.ok ? reviveFit(s.fit) : {}, light: s.light }, 640), [x, y] = cut(rt, frame(rt, 1), 400, 400);
+    const rt = E.addPair({ before: b, after: await picture(s.after), fit: s.fit && s.fit.ok ? reviveFit(s.fit) : {}, light: s.light, focus: s.focus || null }, 640), [x, y] = cut(rt, frame(rt, 1), 400, 400);
     g.drawImage(y, 0, 0); g.save(); g.beginPath(); g.rect(0, 0, 200, 400); g.clip(); g.drawImage(x, 0, 0); g.restore(); E.clearPairs();
     const t = art.tapeBlank(440, 34, { color: job.reel.tape, seed: 5, cut: [false, false] }); g.translate(200, 200); g.rotate(Math.PI / 2 + 0.012); g.drawImage(t, -t.width / 2, -t.height / 2);
   }
@@ -27,7 +27,7 @@ async function collage(job) {
   const c = makeCanvas(400, 400), g = c.getContext('2d'), list = job.spots.filter((s) => s.before && s.after).slice(0, 4), w = 400 / list.length; if (!list.length) return null;
   if (!E) E = await makeEngine(makeCanvas(64, 64)); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400);
   for (let i = 0; i < list.length; i++) {
-    const s = list[i]; E.clearPairs(); const rt = E.addPair({ before: await picture(s.before), after: await picture(s.after), fit: s.fit && s.fit.ok ? reviveFit(s.fit) : {}, light: s.light }, 480), W = Math.round(w) - 4, [b, a] = cut(rt, frame(rt, W / 400), W, 400), x = Math.round(i * w) + 2;
+    const s = list[i]; E.clearPairs(); const rt = E.addPair({ before: await picture(s.before), after: await picture(s.after), fit: s.fit && s.fit.ok ? reviveFit(s.fit) : {}, light: s.light, focus: s.focus || null }, 480), W = Math.round(w) - 4, [b, a] = cut(rt, frame(rt, W / 400), W, 400), x = Math.round(i * w) + 2;
     g.drawImage(b, 0, 0, W, 200, x, 0, W, 200); g.drawImage(a, 0, 200, W, 200, x, 200, W, 200);
   }
   E.clearPairs(); const t = art.tapeBlank(440, 34, { color: job.reel.tape, seed: 8, cut: [false, false] }); g.translate(200, 200); g.rotate(-0.012); g.drawImage(t, -t.width / 2, -t.height / 2);

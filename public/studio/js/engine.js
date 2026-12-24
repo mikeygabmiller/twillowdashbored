@@ -132,7 +132,7 @@ export class Engine {
       const S = { x0: rt.safe.x0 * rt.asp, x1: rt.safe.x1 * rt.asp, y0: rt.safe.y0, y1: rt.safe.y1 };
       const sw = S.x1 - S.x0, sh = S.y1 - S.y0;
       const vh = sw / sh > ao ? sh : sw / ao, vw = vh * ao;
-      const fx = clamp(rt.focus.x * rt.asp, S.x0 + vw / 2, S.x1 - vw / 2), fy = clamp(rt.focus.y, S.y0 + vh / 2, S.y1 - vh / 2);
+      const { x: fx, y: fy } = bestView(rt, S, vw, vh);
       // Working out the tool's path is the slow part, so it's only done again when something it depends on changes.
       const tool = rt.src.tool || R.tool, hand = i === 0 || !R.hand ? (rt.src.hand || R.hand) : null, key = [tool, vw, vh, R.seed + i * 31, pace, fx].join();
       if (!rt.plan || rt.plan.key !== key || rt.plan.hand !== hand) {
@@ -141,8 +141,8 @@ export class Engine {
       }
       const pl = rt.plan.pl;
       const first = i === 0, last = i === this.pairs.length - 1;
-      const lead = first ? (R.hook ? 1.55 : 1.0) : N > 3 ? 0.46 : 0.55;
-      const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : N > 3 ? 0.78 : 0.95);
+      const lead = first ? (R.hook ? 1.55 : 1.0) : N > 3 ? 0.46 : pl.wide ? 0.85 : 0.55;   // a wide shot needs a moment to be seen before the camera moves off
+      const r0 = t + lead + pl.pre * 0.82, r1 = r0 + pl.dur, t1 = r1 + (last ? 1.35 : N > 3 ? 0.78 : pl.wide ? 1.3 : 0.95);
       const seg = { i, rt, S, vw, vh, fx, fy, pl, tool, pace, name: rt.src.name || '', noteAt: 0.34, hold: 0, peeks: [], t0: t, lay: t + lead - pl.pre * 0.18, r0, r1, t1, first, last };
       t = t1; return seg;
     });
@@ -178,7 +178,8 @@ export class Engine {
       const k = smooth(u / 0.5);
       x = f[0]; y = lerp(lerp(fy, f0[1], 0.35), f[1], 0.35 * k); z = lerp(1.02, 1.0, k);
     }
-    if (t > r1) { const e = inOutSine((t - r1) / 1.6); x = lerp(x, fx, e * (pl.wide ? 0.55 : 0.8)); y = lerp(y, fy, e * 0.7); z = lerp(z, 1.075, e); }
+    // Settle back on the best view, so "After" shows what changed and not wherever the tool ran out.
+    if (t > r1) { const span = clamp(sg.t1 - r1 - 0.1, 0.65, 1.5), e = inOutSine((t - r1) / span); x = lerp(x, fx, e * (pl.wide ? lerp(0.5, 1, inv(0.65, 1.25, span)) : 0.8)); y = lerp(y, fy, e * 0.7); z = lerp(z, 1.075, e); }
     // Still talking: lean in on one dirty spot after another. Each sits left of the middle, which is
     // the side the tape uncovers.
     if (sg.peeks && sg.peeks.length) {
@@ -742,10 +743,23 @@ export class Engine {
   still(t) { this.draw(t); return this.out; }
 }
 
+// Where to stand so a view this size takes in the most change. Leans to the middle, because
+// that's what he aimed the phone at.
+export function bestView(rt, S, vw, vh, lean = 2.4) {
+  if (rt.src.focus) return { x: clamp(rt.src.focus.x * rt.asp, S.x0 + vw / 2, S.x1 - vw / 2), y: clamp(rt.src.focus.y, S.y0 + vh / 2, S.y1 - vh / 2) };
+  const { w, h, m } = rt.heat, sum = new Float64Array((w + 1) * (h + 1)); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sum[(y + 1) * (w + 1) + x + 1] = m[y * w + x] + sum[y * (w + 1) + x + 1] + sum[(y + 1) * (w + 1) + x] - sum[y * (w + 1) + x];
+  const at = (x, y) => sum[clamp(Math.round(y * h), 0, h) * (w + 1) + clamp(Math.round(x / rt.asp * w), 0, w)], all = sum[sum.length - 1] || 1, N = 24, mid = (a, b, i) => (b > a ? lerp(a, b, i / N) : (a + b) / 2);
+  const x0 = S.x0 + vw / 2, x1 = S.x1 - vw / 2, y0 = S.y0 + vh / 2, y1 = S.y1 - vh / 2; let best = null;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const x = mid(x0, x1, i), y = mid(y0, y1, j), l = x - vw / 2, r = x + vw / 2, a = y - vh / 2, b = y + vh / 2, off = Math.hypot(x / rt.asp - 0.5, y - 0.5);
+    const s = (at(r, b) - at(l, b) - at(r, a) + at(l, a)) / all - lean * off * off; if (!best || s > best.s + 1e-9) best = { x, y, s };
+  }
+  return best;
+}
 // The biggest piece of what both photos share, in a given shape, around the part that changed most.
 const crop = (rt, asp) => {
   const S = rt.safe, sw = (S.x1 - S.x0) * rt.asp, sh = S.y1 - S.y0, w = Math.min(sw, sh * asp), h = w / asp;
-  return { x: clamp(rt.focus.x * rt.asp, S.x0 * rt.asp + w / 2, S.x1 * rt.asp - w / 2), y: clamp(rt.focus.y, S.y0 + h / 2, S.y1 - h / 2), w, h };
+  return { ...bestView(rt, { x0: S.x0 * rt.asp, x1: S.x1 * rt.asp, y0: S.y0, y1: S.y1 }, w, h), w, h };
 };
 const toSrc = (rt, c) => ({ x: (c.x - c.w / 2) / rt.asp * rt.w, y: (c.y - c.h / 2) * rt.h, w: c.w / rt.asp * rt.w, h: c.h * rt.h });
 
@@ -764,9 +778,14 @@ export function readPair(rt) {
     const blown = 1 - 0.92 * smooth(inv(196, 232, Math.max(la, lb)));
     d[y * w + x] = (Math.max(0, lb - la) * 0.9 + Math.abs(lb - la) * 0.25 + cb * 0.8) * blown;
   }
-  const blur = (r) => { // box blur, twice
-    let s = d; for (let p = 0; p < 2; p++) { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let n = 0, q = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; q += s[Y * w + X]; n++; } o[y * w + x] = q / n; } s = o; } return s; };
-  const m = blur(4), spots = [], used = m.slice();
+  const blur = (s, r) => { // box blur, twice
+    for (let p = 0; p < 2; p++) { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let n = 0, q = 0; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; q += s[Y * w + X]; n++; } o[y * w + x] = q / n; } s = o; } return s; };
+  // How much the surface changed, whatever the light did: crumbs gone, dull gone glossy. Going by
+  // brightness alone, a sunnier driveway beat the wheel standing on it.
+  const grain = (c) => { const k = 4, m = makeCanvas(w * k, h * k), g = m.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, w * k, h * k); const q = g.getImageData(0, 0, w * k, h * k).data, o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, s2 = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const v = q[((y * k + j) * w * k + x * k + i) * 4 + 1]; s += v; s2 += v * v; } o[y * w + x] = Math.sqrt(Math.max(0, s2 / (k * k) - (s / (k * k)) ** 2)); } return blur(o, 2); };
+  const gb = grain(rt.b.c), ga = grain(rt.a.c), f = d.map((v, i) => { const u = (i % w + 0.5) / w, y = (Math.floor(i / w) + 0.5) / h; return u < S.x0 || u > S.x1 || y < S.y0 || y > S.y1 ? 0 : Math.abs(Math.log((gb[i] + 3) / (ga[i] + 3))); });
+  const even = (s) => { const t = Array.from(s).filter((v) => v > 0).sort((p, q) => p - q), top = t[Math.floor(t.length * 0.95)] || 1; return s.map((v) => Math.min(1.25, v / top)); }, D = even(blur(d, 4)), T = even(blur(f, 4));
+  const m = D.map((v, i) => v * 0.5 + T[i] * 0.5), spots = [], used = m.slice();
   const best = () => { let k = -1, v = -1; for (let i = 0; i < used.length; i++) { const x = (i % w + 0.5) / w, y = (Math.floor(i / w) + 0.5) / h, edge = Math.min(x, 1 - x, y, 1 - y); const s = used[i] * (0.55 + 0.45 * smooth(edge / 0.25)); if (s > v) { v = s; k = i; } } return [k, v]; };
   for (let n = 0; n < 3; n++) {
     const [k] = best(), x = k % w, y = Math.floor(k / w); spots.push({ x: (x + 0.5) / w, y: (y + 0.5) / h, z: [2.1, 2.5, 2.3][n] });

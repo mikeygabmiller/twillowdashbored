@@ -16,7 +16,7 @@ export async function pairsOf(job, only) {
   const on = job.spots.filter((s) => s.on && s.before && s.after && (!only || only.includes(s.id))).slice(0, 6), out = [];
   for (const s of on) {
     const [before, after] = await Promise.all([picture(s.before), picture(s.after)]), fit = s.fit && s.fit.ok ? reviveFit(s.fit) : {};
-    out.push({ before, after, fit, light: s.light, hand: s.hand && toolById(s.tool || job.reel.tool).hand ? s.hand : null, spot: s.id, tool: s.tool || null, name: on.length > 1 ? s.name : '' });
+    out.push({ before, after, fit, light: s.light, hand: s.hand && toolById(s.tool || job.reel.tool).hand ? s.hand : null, spot: s.id, focus: s.focus || null, tool: s.tool || null, name: on.length > 1 ? s.name : '' });
   }
   return out;
 }

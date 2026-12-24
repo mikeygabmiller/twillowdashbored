@@ -113,6 +113,30 @@ try {
   for (const t of ['words', 'sound', 'look', 'spots']) { await p.click('#tab-' + t); await p.waitForTimeout(150); await chk(t); }
   await p.click('#tab-wash'); await p.waitForTimeout(150); await chk('wash');
 
+  section('Where the camera looks');
+  const look = await p.evaluate(async () => {
+    const P = await import('/studio/js/photos.js'), Y = await import('/studio/js/player.js'), U = await import('/studio/js/util.js'), D = await import('/studio/js/engine.js');
+    const base = (await P.readFile(new File([await (await fetch('/studio/samples/rav4-after.jpg')).blob()], 'x.jpg', { type: 'image/jpeg' }))).c, E = await Y.makeEngine(U.makeCanvas(270, 480)), out = {};
+    // Crumbs on one side of a wide photo, and the sun moved on the other, which isn't dirt.
+    for (const [side, x0, sun] of [['left', 0.04, 0.68], ['right', 0.72, 0]]) {
+      const b = U.makeCanvas(base.width, base.height), a = U.makeCanvas(base.width, base.height), gb = b.getContext('2d'), ga = a.getContext('2d'), W = base.width, H = base.height; gb.drawImage(base, 0, 0); ga.drawImage(base, 0, 0);
+      let s = 9; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 700; i++) { gb.fillStyle = r() < 0.5 ? '#c9a06a' : '#e8d3ab'; gb.fillRect((x0 + r() * 0.24) * W, (0.3 + r() * 0.6) * H, 5 + r() * 9, 4 + r() * 7); }
+      ga.fillStyle = 'rgba(255,240,205,.30)'; ga.fillRect(sun * W, 0, 0.32 * W, H);
+      const fit = await P.lineUp(b, a); E.clearPairs(); E.addPair({ before: b, after: a, fit: fit.ok ? fit : {} }, 700); E.set({ ...D.DEFAULT_REEL, tool: 'steam', hook: 'x', say: '', end: false }); E.build();
+      const g = E.segs[0], path = g.pl.path; out[side] = { looks: g.fx / g.rt.asp, lands: E.cam(g, g.t1 - 0.02).x / g.rt.asp, from: path[0].x / g.rt.asp, to: path[path.length - 1].x / g.rt.asp };
+    }
+    E.dispose(); return out;
+  });
+  ok('it opens on the crumbs, not on the sunny side', look.left.looks < 0.4 && look.right.looks > 0.6, look);
+  ok('the crumbs get cleaned last', look.left.from > look.left.to && look.right.from < look.right.to, look);
+  ok('and the after is a picture of where they were', Math.abs(look.left.lands - look.left.looks) < 0.06 && Math.abs(look.right.lands - look.right.looks) < 0.06, look);
+  const aim = () => p.evaluate(async () => { const S = await import('/studio/js/store.js'), j = await S.getJob('s-rav4'); return j.spots[0].focus || null; });
+  await go(p, '/job/s-rav4'); await p.waitForSelector('.tool'); await p.click('#tab-look'); await p.click('text=Choose what to show'); await p.waitForSelector('.w-pic'); await p.waitForTimeout(300); await chk('choose what to show');
+  const pic = await p.locator('.w-pic').boundingBox(); await p.mouse.move(pic.x + pic.width * 0.5, pic.y + pic.height * 0.5); await p.mouse.down(); await p.mouse.move(pic.x + pic.width * 0.08, pic.y + pic.height * 0.5, { steps: 4 }); await p.mouse.up();
+  await p.click('text=Show this part'); await p.waitForSelector('.washer', { state: 'detached' }); await p.waitForTimeout(700); const own = await aim(); ok('he can drag the frame onto the part he wants', own && own.x < 0.3, own);
+  await p.click('text=Choose what to show'); await p.waitForSelector('.w-pic'); await p.click('text=Pick for me'); await p.waitForSelector('.washer', { state: 'detached' }); await p.waitForTimeout(700); ok('and hand it back', (await aim()) === null, await aim());
+  await p.click('#tab-wash');
+
   section('Washing it with a finger');
   await p.click('[data-tool=spray]'); await p.click('text=Wash it yourself'); await p.waitForSelector('.w-pad'); await p.waitForTimeout(900); await chk('finger wash');
   const box = await p.locator('.w-pad').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];

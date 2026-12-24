@@ -10,10 +10,10 @@ export const TOWNS = ['Snohomish', 'Lake Stevens', 'Everett', 'Monroe', 'Mill Cr
 // for the screen. Both come from his own posts (mikeysite: posts.cjs, GBP-POSTS.md).
 export const KINDS = [
   { id: 'mat', name: 'Floor mat', it: 'floor mat', tool: 'spray', also: ['foam', 'peel'], hooks: ['Same floor mat.', "Yes, it's the same mat", "Let's find this floor mat"],
-    of: 'floor mats', say: 'Pull it out and shake it off outside. Soap and a stiff brush, along the grooves. Dry both sides before it goes back in.',
+    of: 'floor mats', say: 'Pull the mat out and shake it off outside. Soap and a stiff brush, along the grooves. Dry both sides before it goes back in.',
     tip: 'If yours looks like the first one: pull it out, shake it off outside, then car wash soap and a stiff brush along the grooves. Dry both sides before it goes back in, or it traps water against the carpet.', ask: "What's the strangest thing you've found under a floor mat?" },
   { id: 'cargo', name: 'Cargo area', it: 'cargo area', tool: 'spray', also: ['peel', 'extract'], hooks: ['Same cargo area.', 'The back gets the worst of it', 'When I opened the hatch'],
-    of: 'the cargo area', say: 'Scrub along the grooves. Across them just skips over the dirt sitting in the bottom. Then dry both sides before it goes back.',
+    of: 'the cargo area', say: 'Scrub the mat along the grooves. Across them just skips over the dirt sitting in the bottom. Then dry both sides before it goes back.',
     tip: 'Cargo areas take a beating: groceries, sports gear, dogs, wet boots. If you have a rubber mat back there, scrub along the grooves. Scrubbing across them skips right over the dirt at the bottom.', ask: "What's in the back of yours right now?" },
   { id: 'seat', name: 'Seats', it: 'back seat', tool: 'steam', also: ['extract', 'peel'], hooks: ['Same back seat.', "No judgment, I've seen it all", 'What the car seat was hiding'],
     of: 'seats', say: 'Everything loose comes out first. Then vacuum before any cleaner touches it, or the crumbs turn to paste.',

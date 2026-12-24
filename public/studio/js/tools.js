@@ -249,7 +249,7 @@ export function plan(id, ctx) {
     map.done = true;
   } else if (id === 'peel') {
     out.dur = 2.5 * k;
-    out.path = track(out.dur, (t) => ({ x: lerp(S.x0 + vw / 2, S.x1 - vw / 2, 0.5), y: 0.5, p: t / out.dur }));
+    out.path = track(out.dur, (t) => ({ x: ctx.cx, y: 0.5, p: t / out.dur }));
     map.done = true;
   } else if (id === 'slide') {
     // In to the middle, stop, back a touch to tease, then all the way.
@@ -267,6 +267,8 @@ export function plan(id, ctx) {
     map.done = true;
   }
 
+  // The mess goes last, so the reveal ends on it. When it's on the left, start from the right.
+  if (wide && !out.hand && !map.done && ctx.cx < S.x0 + W * 0.46) out.path.forEach((p) => { p.x = S.x0 + S.x1 - p.x; p.ang = -p.ang; });
   if (!map.done) fillMap(map, out.path, out.brush);
   if (out.hand) finishMap(map, out.dur, S);
   out.map = map;
