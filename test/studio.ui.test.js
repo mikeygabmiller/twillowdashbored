@@ -102,6 +102,18 @@ try {
   await go(p, '/show/s-rav4'); await p.waitForSelector('.big .split'); await p.waitForTimeout(300); await chk('customer view');
   ok('full screen, with his logo', await p.locator('.sig').isVisible());
 
+  section('Keeping his photos, and deleting by accident');
+  const mine = (await p.evaluate(async () => { const S = await import('/studio/js/store.js'); await S.saveJob(S.newJob({ title: 'Throwaway', spots: [S.newSpot({ before: 'sample:mat-before', after: 'sample:mat-after' })] })); return (await S.listJobs()).find((j) => !j.sample && j.title !== 'Throwaway').id; }));
+  await go(p, '/'); await p.waitForSelector('.tile'); await p.waitForTimeout(500);
+  const got = [], more = async (name, item) => { await p.locator('.tile', { hasText: name }).first().locator('[aria-label^="More for"]').click(); await p.waitForSelector('.sheet .items'); await p.waitForTimeout(300); await chk('job menu'); await p.locator('.sheet .item', { hasText: item }).click(); await p.waitForSelector('.sheet', { state: 'detached' }); };
+  const title = await p.evaluate(async (id) => (await (await import('/studio/js/store.js')).getJob(id)).title, mine); p.on('download', (d) => got.push(d.suggestedFilename()));
+  await more(title, 'Save photos to phone'); await p.waitForSelector('text=2 photos saved to your downloads'); await p.waitForTimeout(200);
+  ok('both photos come out, named before and after', got.length === 2 && /-before\.jpg$/.test(got[0]) && /-after\.jpg$/.test(got[1]), got);
+  ok('the newest job is the big one at the top', /Throwaway/.test(await p.textContent('.hero'))); await more('Throwaway', 'Delete'); await p.waitForTimeout(700); const hid = [await p.locator('.tile', { hasText: 'Throwaway' }).count(), /Throwaway/.test(await p.textContent('.hero'))];
+  await more(title, 'Delete'); await p.waitForTimeout(500); await p.click('.toast button'); await p.waitForTimeout(6800);
+  const left = await p.evaluate(async (id) => { const S = await import('/studio/js/store.js'), l = await S.listJobs(); return { mine: l.some((j) => j.id === id), thrown: l.some((j) => j.title === 'Throwaway') }; }, mine);
+  ok('a deleted job is off the whole screen, the big picture too', !hid[0] && !hid[1], hid); ok('Undo keeps the job, and a job he meant to delete is really gone', left.mine && !left.thrown && await p.locator('.tile', { hasText: title }).first().isVisible(), left);
+
   section('A recap of several jobs');
   await go(p, '/'); await p.waitForSelector('.tile'); await p.click('text=Make a recap'); await p.waitForSelector('.picks'); await p.waitForTimeout(500); await chk('recap');
   ok('it picks the jobs for him', /from 5 jobs/.test(await p.textContent('.foot .btn')), await p.textContent('.foot .btn'));

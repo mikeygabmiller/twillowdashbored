@@ -1,8 +1,8 @@
 // Home: his latest job as a live 50/50, two ways to start a new one, and every job so far.
 import { h, icon, btn, iconBtn, tape, sheet, toast, calm } from './ui.js';
-import { listJobs, removeJob, saveJob, getFile } from './store.js';
+import { listJobs, deleteJob, sweep, saveJob, getFile } from './store.js';
 import { seed } from './samples.js';
-import { getPlayer, go, install, shared } from './app.js';
+import { getPlayer, go, route, install, shared } from './app.js';
 import { splitView, frame, cut } from './split.js';
 import { jobThumb } from './thumb.js';
 import { usePhotos } from './importer.js';
@@ -15,7 +15,7 @@ const day = (t) => { const d = new Date(t), n = new Date(); if (d.toDateString()
 
 export default async function home(page) {
   let gone = false, hero = null;
-  await seed().catch(() => {});
+  await seed().catch(() => {}); sweep().catch(() => {});
   const jobs = await listJobs(), top = jobs.find((j) => full(j).length);
   const bar = h('header', { class: 'bar' }, h('h1', { class: 'mark' }, tape('50/50', 34, { seed: 4, rot: -0.025 })), iconBtn('help', 'How this works', how));
   const start = h('div', { class: 'start' }, btn('Shoot a job', () => go('/shoot'), { ic: 'camera', kind: 'red' }), btn('Use photos', () => usePhotos(), { ic: 'photos', kind: 'white' }));
@@ -64,15 +64,17 @@ export default async function home(page) {
       full(j).length ? [item('film', 'Open the reel', () => go('/job/' + j.id)), item('tilt', 'Show the customer', () => go('/show/' + j.id))] : null,
       file ? item('share', 'Share the last video', async () => { const m = await import('./save.js'); m.shareFile(file.blob, j); }) : null,
       j.sample ? null : item('camera', full(j).length < j.spots.length ? 'Shoot the afters' : 'Add another spot', () => go(`/shoot/${j.id}${full(j).length < j.spots.length ? '/after' : ''}`)),
-      item('trash', 'Delete', () => { // gone from the screen now, gone for good only once the undo runs out
-        el.hidden = true; let back = false; toast(`Deleted ${j.title || 'the job'}`, { act: 'Undo', onact: () => { back = true; el.hidden = false; } }); setTimeout(() => { if (!back) removeJob(j); }, 6200); })) });
+      j.sample || j.recap ? null : item('save', 'Save photos to phone', async () => { const m = await import('./save.js'); m.savePhotos(j); }),
+      item('trash', 'Delete', async () => { // the screen is drawn again if it was the big one at the top, or if he came back to it
+        const undo = await deleteJob(j), again = async () => { const y = window.scrollY; if (/^(#\/?)?$/.test(location.hash)) { await route(); window.scrollTo(0, y); } };
+        if (j === top) again(); else el.remove(); toast(`Deleted ${j.title || 'the job'}`, { act: 'Undo', onact: async () => { await undo(); again(); } }); })) });
   }
   function how() {
     const add = install.ev && h('button', { type: 'button', class: 'btn white wide', onclick: async () => { const e = install.ev; install.ev = null; s.close(); e.prompt(); } }, icon('plus'), h('span', null, 'Put 50/50 on your home screen'));
     const s = sheet({ title: 'How this works', body: h('div', { class: 'how' },
       h('p', null, 'Give it two photos of the same spot, one before and one after. It lines them up, washes one into the other, and hands you a finished video with sound.'),
       h('h3', null, 'The best photos'), h('p', null, 'Hold the phone upright. Shoot the first one before you touch anything, then the second from the same place at the same zoom. "Shoot a job" shows you the first one see-through on the camera, so you can match it.'),
-      h('h3', null, 'Your photos stay here'), h('p', null, 'Everything happens on this phone. Nothing is uploaded, and the location is stripped out of every photo and video.'), add) });
+      h('h3', null, 'Your photos stay here'), h('p', null, 'Everything happens on this phone. Nothing is uploaded, and the location is stripped out of every photo and video. Photos you shoot in here live only in here, so to keep copies, tap the three dots on a job and choose "Save photos to phone".'), add) });
   }
   return () => { gone = true; if (hero) hero.destroy(); if (shared.player) { shared.player.muted = false; shared.player.E.out.classList.remove('fade'); shared.player.E.out.remove(); } };
 }

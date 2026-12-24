@@ -24,7 +24,7 @@ const all = async (s) => { await ready; return db ? run(s, 'readonly', (o) => o.
 export const newJob = (o = {}) => ({ id: uid(), title: '', kind: '', town: '', created: Date.now(), updated: Date.now(), spots: [], reel: { ...DEFAULT_REEL, seed: 1 + Math.floor(Math.random() * 900) }, ...o });
 export const newSpot = (o = {}) => ({ id: uid(), name: '', before: null, after: null, fit: null, light: 1, on: true, hand: null, tool: null, ...o });
 
-export const listJobs = async () => (await all('jobs')).sort((a, b) => b.updated - a.updated);
+export const listJobs = async () => (await all('jobs')).filter((j) => !j.gone).sort((a, b) => b.updated - a.updated);
 export const getJob = (id) => get('jobs', id);
 export async function saveJob(j, touch = true) {
   if (touch) j.updated = Date.now();
@@ -38,6 +38,14 @@ export async function removeJob(j) {
   await del('jobs', j.id); await del('files', j.id); await del('files', j.id + ':voice'); const used = new Set((await all('jobs')).flatMap((x) => x.spots.flatMap((s) => [s.before, s.after])));
   for (const s of j.spots) for (const p of [s.before, s.after]) if (p && !used.has(p) && !String(p).startsWith('sample:')) await del('photos', p);
 }
+
+// Deleting: off every screen now, off the phone once there's been time to take it back. It's marked
+// first, so closing the app in between can't bring it back. Hands back the way to undo it.
+export async function deleteJob(j) {
+  j.gone = Date.now(); await saveJob(j, false); const t = setTimeout(() => removeJob(j).catch(() => {}), 6200);
+  return async () => { clearTimeout(t); delete j.gone; await saveJob(j, false); };
+}
+export async function sweep() { for (const j of await all('jobs')) if (j.gone && Date.now() - j.gone > 9000) await removeJob(j); }
 
 export const addPhoto = (blob, meta) => put('photos', { id: uid(), blob, ...meta });
 export const getPhoto = async (id) => (await get('photos', id)) || (String(id).startsWith('sample:') ? sample(String(id).slice(7)) : undefined);

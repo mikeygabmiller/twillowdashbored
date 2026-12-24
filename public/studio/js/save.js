@@ -7,6 +7,7 @@ import { saveVideo, canExport, toJpeg, Stopped } from './export.js';
 import { FORMATS, DEFAULT_REEL } from './engine.js';
 import { keepFile, saveJob } from './store.js';
 import { captions, kindOf } from './words.js';
+import { picture } from './photos.js';
 import { makeCanvas, wait } from './util.js';
 import { frame, cut } from './split.js';
 import * as art from './art.js';
@@ -43,7 +44,20 @@ export async function shareFile(blob, job, { ext, text } = {}) {
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], ...(text ? { text } : {}) }); return true; } catch (err) { if (err && err.name === 'AbortError') return false; } }
   keepOnPhone(blob, job, e); return false;
 }
-export function keepOnPhone(blob, job, e, tail = '') { const u = URL.createObjectURL(blob), a = h('a', { href: u, download: `${slug(job.title)}${tail}.${e}` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast(e === 'jpg' ? 'Picture saved to your downloads' : 'Video saved to your downloads'); }
+const download = (blob, name) => { const u = URL.createObjectURL(blob), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+export function keepOnPhone(blob, job, e) { download(blob, `${slug(job.title)}.${e}`); toast(e === 'jpg' ? 'Picture saved to your downloads' : 'Video saved to your downloads'); }
+
+/* The photos themselves, out of the app and into his phone: which spot and which side in the
+ * name, and blurred wherever he blurred them. What the in-app camera takes lives nowhere else. */
+export async function savePhotos(job) {
+  const list = job.spots.flatMap((s, i) => [['before', s.before], ['after', s.after]].filter((x) => x[1]).map(([side, id]) => ({ id, name: `${slug(job.title)}${job.spots.length > 1 ? '-' + (s.name ? slug(s.name) : i + 1) : ''}-${side}.jpg` })));
+  const seen = {}; let n = 0; toast(list.length === 1 ? 'Saving the photo' : `Saving ${list.length} photos`);
+  for (const p of list) {
+    try { const pic = await picture(p.id), c = makeCanvas(pic.width, pic.height); c.getContext('2d').drawImage(pic, 0, 0); const again = (seen[p.name] = (seen[p.name] || 0) + 1); download(await toJpeg(c, 0.95), again > 1 ? p.name.replace(/(\.jpg)$/, `-${again}$1`) : p.name); n++; } catch (e) { console.warn('photo', e.message); }
+    await wait(300);                                        // one at a time, or the phone drops some
+  }
+  toast(n === list.length ? (n === 1 ? 'Photo saved to your downloads' : `${n} photos saved to your downloads`) : `Saved ${n} of ${list.length}. The rest are missing from this phone.`);
+}
 
 function finished(s, job, out, cover, E) {
   E.held = true; const u = URL.createObjectURL(out.blob), v = h('video', { src: u, loop: true, playsinline: true, autoplay: true, poster: URL.createObjectURL(cover), controls: true, 'aria-label': 'Your finished video' });
