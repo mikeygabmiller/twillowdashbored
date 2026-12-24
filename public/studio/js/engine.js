@@ -193,7 +193,7 @@ export class Engine {
       uCam: [cam.w / rt.asp, 0, (cam.x - cam.w / 2) / rt.asp, 0, cam.h, cam.y - cam.h / 2, 0, 0, 1],
       uNow: now, uAsp: rt.asp, uDur: pl.dur, uClock: t, uRes: [W, H], uDirt: rt.dirt,
       uGleam: R.gleam ? inv(sg.r1 + 0.12, sg.r1 + 1.05, t) : 0, uFoam: foamT, uTint: R.tint ? 1 : 0,
-      uTool: [pose.x, pose.y, 0, (R.seed % 97) / 97], uTool2: pl.nap ? [...pl.nap, 0] : [0, 0, 1, 0],
+      uTool: [pose.x, pose.y, 0, (R.seed % 97) / 97], uHead: [0, 0, 0, 0], uTool2: pl.nap ? [...pl.nap, 0] : [0, 0, 1, 0],
     };
     gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.bindVertexArray(this.vao0);
     [rt.b.t, rt.a.t, rt.mapTex, this.noise.a, this.noise.b].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
@@ -202,6 +202,7 @@ export class Engine {
       const C = px(pose.x, pose.y), w = this.wandAt(C, now, pl.dur), tg = pl.hand ? [w.d[1], -w.d[0]] : [Math.cos(pose.ang), Math.sin(pose.ang)];
       u.uTool2 = [tg[0], tg[1], pl.brush.hw, on * smooth(inv(-0.05, 0.05, now)) * (1 - smooth(inv(pl.dur - 0.03, pl.dur + 0.04, now)))];
     }
+    if (R.tool === 'extract') { const h = this.headAt(pl, pose, now, cam); u.uTool[2] = pose.ang; u.uHead = [h.hw, h.off, h.flow, h.on ? 1 : 0]; }
     if (R.tool === 'peel') Object.assign(u, this.peelU(sg, now, cam));
     if (R.tool === 'slide') u.uNow = 0;
     gl.useProgram(pr.p); setU(gl, pr, u); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -316,24 +317,29 @@ export class Engine {
     });
     st.over = () => {
       if (come <= 0 || leave >= 1) return;
-      const { ctx } = this, img = art.drawSqueegee(hw, k), off = (1 - come) * H * 0.5 * -1 + leave * H * 0.7;
-      ctx.save(); ctx.translate(C[0], C[1] + off); ctx.rotate(pose.ang); ctx.scale(1 + lift * 0.10, 1 + lift * 0.10);
-      ctx.shadowColor = 'rgba(6,12,20,.42)'; ctx.shadowBlur = (14 + lift * 46) * k; ctx.shadowOffsetY = (10 + lift * 60) * k; ctx.shadowOffsetX = (4 + lift * 20) * k;
-      ctx.drawImage(img, -img.ox, -img.oy); ctx.restore();
+      const { ctx, W } = this, img = art.drawSqueegee(hw, k), pole = art.drawPole(k), off = -(1 - come) * H * 0.5 + leave * H * 0.7, z = 1 + lift * 0.10, x = C[0], y = C[1] + off;
+      ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.42)'; ctx.shadowBlur = (16 + lift * 46) * k; ctx.shadowOffsetY = (14 + lift * 60) * k; ctx.shadowOffsetX = (12 + lift * 20) * k;
+      ctx.save(); ctx.translate(x, y + 24 * k); ctx.rotate(Math.atan2(H * 1.62 - y, W * 0.68 + (x - W / 2) * 0.45 - x)); ctx.scale(z, z); ctx.drawImage(pole, 0, -pole.oy); ctx.restore();
+      ctx.translate(x, y); ctx.rotate(pose.ang); ctx.scale(z, z); ctx.drawImage(img, -img.ox, -img.oy); ctx.restore();
     };
   }
 
-  fx_extract(st) {
-    const { k, H } = this, { pl, px, P, now, pose, rt } = st, hw = pl.brush.hw * P, C = px(pose.x, pose.y);
+  // Where the clear head is. The shader draws the head itself; the grip and hose go on top.
+  headAt(pl, pose, now, cam) {
     const come = outCubic((now + 0.40) / 0.36), leave = inCubic((now - pl.dur) / 0.30), lift = pose.lift || 0;
+    return { hw: pl.brush.hw * 1.02 * (1 + lift * 0.06), off: (-(1 - come) * 0.62 + leave * 0.95) * cam.h - lift * 0.02, flow: clamp(1 - lift * 0.8) * (now > pl.dur ? 0.35 : 1), on: come > 0 && leave < 1, lift };
+  }
+  fx_extract(st) {
+    const { k, H, W } = this, { pl, px, P, now, pose, cam } = st, h = this.headAt(pl, pose, now, cam), C = px(pose.x, pose.y + h.off);
     st.over = () => {
-      if (come <= 0 || leave >= 1) return;
-      const { ctx } = this, off = -(1 - come) * H * 0.55 + leave * H * 0.7, z = 1 + lift * 0.08;
-      ctx.save(); ctx.translate(C[0], C[1] + off); ctx.rotate(pose.ang); ctx.scale(z, z);
-      ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.40)'; ctx.shadowBlur = (18 + lift * 40) * k; ctx.shadowOffsetY = (14 + lift * 50) * k;
-      ctx.fillStyle = 'rgba(60,72,84,.28)'; ctx.beginPath(); ctx.roundRect(-hw * 0.94, 4 * k, hw * 1.88, 120 * k, 30 * k); ctx.fill(); ctx.restore();
-      art.drawExtractor(ctx, hw, k * Math.min(1.25, hw / (190 * k)), now, rt.dirt, 1 - lift * 0.75);
-      ctx.restore();
+      if (!h.on) return;
+      const { ctx } = this, L = h.hw * 1.46 * P, nk = h.hw * P * 0.25, g = art.drawGrip(k * Math.max(0.9, nk / (70 * k))), a = pose.ang + Math.PI / 2;
+      const nx = C[0] + Math.cos(a) * (L - 6 * k), ny = C[1] + Math.sin(a) * (L - 6 * k), tilt = a - 0.10 - (C[0] / W - 0.5) * 0.22;
+      const ex = nx + Math.cos(tilt) * g.len, ey = ny + Math.sin(tilt) * g.len;
+      art.drawHose(ctx, k * 1.05, ex, ey, tilt, W * 0.80 + (C[0] - W / 2) * 0.35, H * 1.30 + Math.max(0, ey - H * 0.8));
+      ctx.save(); ctx.translate(nx, ny); ctx.rotate(tilt);
+      ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 26 * k; ctx.shadowOffsetX = 12 * k; ctx.shadowOffsetY = 26 * k;
+      ctx.drawImage(g, -g.ox, -g.oy); ctx.restore();
     };
   }
 
@@ -420,10 +426,11 @@ export class Engine {
     const { S, pl } = sg, a = 0.92, d = [-Math.cos(a), -Math.sin(a)];       // pulled from the bottom right, up and away
     // fold line travels from the corner past the far one; d points where the sheet is going
     const dd = [-d[0], -d[1]], far = (x, y) => x * dd[0] + y * dd[1];
-    const hi = far(S.x1, S.y1), lo = far(S.x0, S.y0), R = 0.085 * cam.h;
-    const u = now < 0 ? 0 : inOutCubic(now / pl.dur) * 0.98 + 0.02 * smooth(now / 0.2);
+    // Timed to what's on screen, not to the whole photo, or most of the peel happens unseen.
+    const hi = Math.min(far(S.x1, S.y1), far(cam.x + cam.w / 2, cam.y + cam.h / 2)), lo = Math.max(far(S.x0, S.y0), far(cam.x - cam.w / 2, cam.y - cam.h / 2)), R = 0.085 * cam.h;
+    const u = now < 0 ? 0 : lerp(clamp(now / pl.dur), inOutSine(now / pl.dur), 0.75);
     const peek = now < 0 ? 0 : 1;
-    const x = lerp(hi + R * 1.2, lo - R * 5, u * peek);
+    const x = now > pl.dur + 0.5 ? -99 : lerp(hi + R * 1.2, lo - R * 4.2, u * peek) - (now > pl.dur ? (now - pl.dur) * 3 * cam.h : 0);
     if (!this.backTex) this.backTex = texture(this.gl, this.backing(), { mip: true, repeat: true });
     this.gl.activeTexture(this.gl.TEXTURE5); this.gl.bindTexture(this.gl.TEXTURE_2D, this.backTex);
     return { uTool: [x, 0, dd[0], dd[1]], uCurl: R, uBack: 5 };
@@ -528,32 +535,38 @@ export class Engine {
     const cx = clamp(lerp(cam.x, c1.x, e), S.x0 * rt.asp + sw / 2, S.x1 * rt.asp - sw / 2), cy = clamp(lerp(cam.y, c1.y, e), S.y0 + sh / 2, S.y1 - sh / 2);
     art.drawPrint(ctx, rt.a.c, lerp(W / 2, sp.a[0], e), lerp(H / 2, sp.a[1], e), dw, { rot: sp.ar * e, asp, border: 0.028 * smooth(e * 2), lift: Math.sin(Math.PI * clamp(e)) * 0.9, src: toSrc(rt, { x: cx, y: cy, w: sw, h: sh }) });
     tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(0.74, 0.96, u));
-    // his name
+    // his name, under the prints with room to breathe
     if (this.logo) {
-      const a = outCubic(inv(0.80, 1.25, u)), lw = (tall ? 620 : 470) * k, lh = lw * this.logo.height / this.logo.width, y = H * (tall ? 0.735 : 0.845);
-      ctx.globalAlpha = a; ctx.drawImage(this.logo, W / 2 - lw / 2, y - lh / 2 + (1 - a) * 26 * k, lw, lh);
-      ctx.font = `700 ${(tall ? 74 : 58) * k}px ${art.SIGN}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
-      const a2 = outCubic(inv(0.98, 1.4, u)); ctx.globalAlpha = a2;
-      ctx.fillText(R.phone || '425-600-7897', W / 2, y + lh / 2 + (tall ? 58 : 40) * k + (1 - a2) * 20 * k);
+      const a = outCubic(inv(0.80, 1.25, u)), box = this.wallFoot(tall), lh = box.h * (tall ? 0.70 : 0.70), lw = lh * this.logo.width / this.logo.height;
+      ctx.globalAlpha = a; ctx.drawImage(this.logo, W / 2 - lw / 2, box.y + (1 - a) * 26 * k, lw, lh);
+      const a2 = outCubic(inv(0.98, 1.4, u)), fs = box.h * 0.27;
+      ctx.font = `700 ${fs}px ${art.SIGN}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#000'; ctx.globalAlpha = a2;
+      ctx.fillText(R.phone || '425-600-7897', W / 2, box.y + box.h + (1 - a2) * 20 * k);
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
     }
   }
+  // Instagram lays its own buttons over the bottom sixth of a reel, so nothing goes there.
+  wallFoot(tall) { const { H } = this; return tall ? { y: H * 0.688, h: H * 0.150 } : { y: H * 0.792, h: H * 0.165 }; }
 
   // Where the prints hang, for one to four pairs, wide or tall photos, any frame shape.
   wallSpots(n, tall) {
     const { W, H, k } = this, rt = this.segs[this.segs.length - 1].rt, S = rt.safe;
-    const asp = clamp((S.x1 - S.x0) * rt.asp / (S.y1 - S.y0), 0.70, 1.5), wide = asp >= 1;
-    const top = H * (tall ? 0.115 : 0.05), room = H * (tall ? 0.665 : 0.755) - top;
+    const asp = clamp((S.x1 - S.x0) * rt.asp / (S.y1 - S.y0), 0.72, 1.5), wide = asp >= 1;
+    const top = H * (tall ? 0.108 : 0.045), room = (this.logo ? this.wallFoot(tall).y - H * 0.022 : H * 0.95) - top;
     if (n === 1) {
-      if (wide) {
-        const h = Math.min(room / 1.93, W * 0.76 / asp), w = h * asp;
-        return [{ asp, w, b: [W * 0.445, top + h * 0.53], a: [W * 0.555, top + room - h * 0.53], br: -0.032, ar: 0.024, tl: [-w * 0.30, -h * 0.5], tr: [w * 0.30, -h * 0.5] }];
+      if (W / H > 1.15) { // a wide frame: side by side
+        const w = Math.min(W * 0.455, room * asp * 0.94), h = w / asp;
+        return [{ asp, w, b: [W * 0.262, top + room * 0.5 - h * 0.02], a: [W * 0.738, top + room * 0.5 + h * 0.02], br: -0.022, ar: 0.018, tl: [0, -h * 0.5], tr: [0, -h * 0.5] }];
       }
-      const w = Math.min(W * 0.545, room * 0.80 * asp), h = w / asp;
-      return [{ asp, w, b: [W * 0.305, top + h * 0.54], a: [W * 0.685, top + room - h * 0.56], br: -0.045, ar: 0.030, tl: [-w * 0.12, -h * 0.5], tr: [w * 0.12, -h * 0.5] }];
+      if (wide) {
+        const h = Math.min(room / 1.99, W * 0.80 / asp), w = h * asp, dx = Math.min(W * 0.055, (W * 0.955 - w) / 2);
+        return [{ asp, w, b: [W * 0.5 - dx, top + h * 0.5], a: [W * 0.5 + dx, top + room - h * 0.5], br: -0.026, ar: 0.020, tl: [-w * 0.32, -h * 0.5], tr: [w * 0.32, -h * 0.5] }];
+      }
+      const w = Math.min(W * 0.560, room * 0.80 * asp), h = w / asp;
+      return [{ asp, w, b: [W * 0.312, top + h * 0.515], a: [W * 0.680, top + room - h * 0.515], br: -0.040, ar: 0.028, tl: [-w * 0.14, -h * 0.5], tr: [w * 0.14, -h * 0.5] }];
     }
-    const gap = 26 * k, a2 = wide ? asp : 1, h = Math.min((room - gap * (n - 1)) / n * 0.97, W * 0.445 / a2), w = h * a2, pad = (room - h * n) / Math.max(1, n - 1 + 0.6);
-    return Array.from({ length: n }, (_, i) => ({ asp: a2, w, b: [W * 0.262, top + h * 0.5 + i * (h + pad)], a: [W * 0.738, top + h * 0.5 + i * (h + pad) + 10 * k], br: i % 2 ? 0.018 : -0.024, ar: i % 2 ? -0.016 : 0.022, tl: [-w * 0.18, -h * 0.5], tr: [w * 0.18, -h * 0.5] }));
+    const a2 = wide ? asp : 1, gap = 34 * k, h = Math.min((room - gap * (n - 1)) / n, W * 0.448 / a2), w = h * a2, pad = n > 1 ? Math.min(gap * 1.6, (room - h * n) / (n - 1)) : 0, y0 = top + (room - h * n - pad * (n - 1)) / 2;
+    return Array.from({ length: n }, (_, i) => ({ asp: a2, w, b: [W * 0.262, y0 + h * 0.5 + i * (h + pad)], a: [W * 0.738, y0 + h * 0.5 + i * (h + pad) + 10 * k], br: i % 2 ? 0.018 : -0.024, ar: i % 2 ? -0.016 : 0.022, tl: [-w * 0.18, -h * 0.5], tr: [w * 0.18, -h * 0.5] }));
   }
 
   /* A single still, for a cover or a Google photo. */

@@ -44,8 +44,7 @@ uniform mat3 uCam;
 uniform float uNow,uAsp,uDur,uClock,uGleam,uSide,uFoam,uTint;
 uniform vec2 uRes;
 uniform vec3 uDirt;
-uniform vec4 uTool;
-uniform vec4 uTool2;
+uniform vec4 uTool,uTool2,uHead;
 vec3 B(vec2 p){return texture(uB,p).rgb;}
 vec3 A(vec2 p){return texture(uA,p).rgb;}
 float Tf(ivec2 i){return min(texelFetch(uT,clamp(i,ivec2(0),ivec2(uTs)-1),0).r,uDur+.12);}
@@ -84,6 +83,21 @@ vec2 sheet(vec2 s,float spd){
   return a*1.0+b*.75+c*.45;
 }
 float glint(vec2 n,float k){return pow(max(dot(normalize(vec3(n*2.3,1.)),normalize(L)),0.),k);}
+// Shampoo suds, worked in with a brush: soft clumps full of little bubbles, dragged into
+// arcs. x = how much, y = how lit.
+vec2 suds(vec2 s){
+  vec2 cell=floor(s*1.55),o=s*1.55-cell-.5; float tw=fract(sin(dot(cell,vec2(12.98,78.23)))*437.5);
+  float rad=length(o-vec2(tw-.5,fract(tw*7.3)-.5)*.5);
+  vec2 q=s+.035*vec2(sin(s.y*9.+s.x*4.),cos(s.x*8.-s.y*3.));
+  float a=texture(uNA,q*1.3).r,b=texture(uNA,q*3.6+.37).r;
+  float arc=mix(.5,texture(uNA,vec2(rad*2.1+tw,.3+tw)).r,smoothstep(.5,.24,max(abs(o.x),abs(o.y))));
+  vec4 b1=texture(uNA,s*2.7+.1),b2=texture(uNA,s*5.3+.6);
+  float bub=.34+b1.b*.32+b1.g*.16+b2.b*.20;
+  float am=smoothstep(.40,.66,a*.54+b*.24+arc*.22+(bub-.5)*.10);
+  vec2 g=(texture(uNB,q*3.6+.37).rg-.5)*.9+(b1.g>.02?(texture(uNB,s*2.7+.1).ba-.5)*.55:vec2(0.));
+  float lit=clamp(dot(normalize(vec3(-g*1.3,1.)),normalize(L)),0.,1.);
+  return vec2(am,clamp(lit*.70+bub*.42,0.,1.));
+}
 // Hands and water never leave a ruler-straight edge, so the map is read slightly off.
 vec2 wander(vec2 p,vec2 s,float k){
   vec2 w=(texture(uNB,s*2.1).rg-.5)*.052+(texture(uNB,s*6.1+.3).rg-.5)*.012;
@@ -152,47 +166,50 @@ vec3 surf(vec2 p){
 
   // Snow foam laid on thick, left to dwell, then rinsed. uFoam is the laying-on clock.
   foam: HEAD + WATER + `
+// How deep it is here. Blobs land top first, meet, and sag a little while they sit.
+float deep(vec2 s,float go){
+  float big=texture(uNA,s*vec2(1.05,.74)+.4).r;
+  float drip=texture(uNA,vec2(s.x*1.9+.13,s.y*.34)).r;
+  float ord=s.y*.62+(1.-big)*.46-(drip-.5)*.34;
+  float c=smoothstep(0.,.17,go*1.32-ord);
+  return c*(.50+.44*texture(uNA,s*1.45).r+.26*texture(uNA,s*3.7+.2).r+.10*texture(uNA,s*9.+.6).r);
+}
 vec3 surf(vec2 p){
   vec2 s=sq(p);
-  float drip=texture(uNA,vec2(s.x*2.7+.13,s.y*.22)).r;
-  float lump=texture(uNA,s*1.25+.4).r;
-  float tf=p.y*.80+.05-(drip-.42)*.62-(lump-.5)*.16;
-  float cov=smoothstep(0.,.20,uFoam-tf);
-  vec4 n0=texture(uNA,s*1.9), n1=texture(uNA,s*5.1+.21);
-  float a=uNow-T(wander(p,s,1.4))-(n0.r-.5)*.14-(n1.g-.4)*.06;
+  vec4 n0=texture(uNA,s*1.9);
+  float a=uNow-T(wander(p,s,1.5))-(n0.r-.5)*.15;
   float gone=smoothstep(-.03,.05,a);
-  float slip=uClock*.010+smoothstep(-.55,0.,a)*.05;
-  vec2 f=s-vec2(0.,slip);
-  vec4 c1=texture(uNA,f*1.6), b1=texture(uNA,f*2.5+.3), b2=texture(uNA,f*5.2+.7);
-  float h=c1.r*.44+b1.g*.28+b1.b*.18+b2.b*.10;
-  vec4 g1=texture(uNB,f*1.6)-.5, g2=texture(uNB,f*2.5+.3)-.5, g3=texture(uNB,f*5.2+.7)-.5;
-  vec2 sl=g1.rg*.9+g2.ba*1.5+g3.ba*.8;
-  float th=cov*(1.-gone)*(.66+.55*c1.r);
-  float al=smoothstep(.16,.50,th*(.55+.95*h));
-  float edge=smoothstep(.0,.55,cov)*(1.-smoothstep(.55,1.,cov));
-  float lit=clamp(dot(normalize(vec3(-sl*1.5,1.)),normalize(L)),0.,1.);
-  vec3 fm=mix(vec3(.63,.70,.78),vec3(1.),smoothstep(.36,.96,lit*.76+h*.40));
-  fm=mix(fm,vec3(.70,.77,.84),edge*.30);
-  fm+=pow(lit,22.)*.10;
-  if(uTint>.5){ // three-colour foam
-    float band=fract(s.x*.62+c1.r*.55+s.y*.18);
-    vec3 t=band<.33?vec3(1.,.36,.52):band<.66?vec3(.30,.62,1.):vec3(1.,.86,.28);
-    fm*=mix(vec3(1.),t,.42*smoothstep(.25,.7,c1.r+.15));
+  vec2 f=s-vec2(0.,uClock*.012+smoothstep(-.5,0.,a)*.045);
+  float th=deep(f,uFoam),up=deep(f+vec2(-.0052,-.0074),uFoam),up2=deep(f+vec2(-.021,-.030),uFoam);
+  float cov=smoothstep(.06,.34,th)*(1.-gone);
+  float lit=.60+(th-up)*3.1+(th-up2)*.85;
+  vec3 fm=mix(vec3(.66,.73,.80),vec3(.90,.93,.955),smoothstep(.05,.55,lit));
+  fm=mix(fm,vec3(1.),smoothstep(.50,.95,lit));
+  fm*=.955+.075*texture(uNA,s*3.4).b;                       // the faintest bubble grain
+  if(uTint>.5){                                              // three-colour foam
+    float band=fract(s.x*.80+(texture(uNA,s*.9).r-.5)*1.1+s.y*.22);
+    vec3 t=mix(vec3(1.,.30,.50),vec3(.22,.58,1.),smoothstep(.28,.40,band)); t=mix(t,vec3(1.,.83,.20),smoothstep(.61,.73,band)); t=mix(t,vec3(1.,.30,.50),smoothstep(.92,1.,band));
+    fm=mix(fm,fm*t*1.12+.05,.50);
   }
-  float wet=max(cov*.8*(1.-gone),smoothstep(-.05,.02,a)*exp(-max(a,0.)*1.1));
+  float wet=max(smoothstep(0.,.2,th)*.8*(1.-gone),smoothstep(-.05,.02,a)*exp(-max(a,0.)*.95));
   vec2 n=sheet(s,1.1);
-  vec2 r=n*vec2(.013/uAsp,.013)*wet;
+  vec2 r=n*vec2(.0105/uAsp,.0105)*wet;
   vec3 b=B(p+r); b=mix(b,wetDirt(b),wet);
   vec3 c=A(p+r);
-  vec3 col=mix(b,c,smoothstep(-.02,.03,a));
-  col+=glint(n,30.)*wet*gone*vec3(.6,.65,.7)*.9;
-  // suds left on the clean side, sliding off
-  vec2 fs=s-vec2(0.,uNow*.10);
-  float sud=smoothstep(.60,.78,texture(uNA,fs*vec2(2.2,1.3)+.5).r*.72+texture(uNA,fs*6.).b*.34)*gone*exp(-max(a,0.)*2.1);
-  col=mix(col,vec3(.96,.98,1.),sud*.85);
-  float sh=smoothstep(.10,.55,al)*(1.-smoothstep(.55,.95,al));
-  col*=1.-sh*.22;
-  col=mix(col,fm,al);
+  vec3 col=mix(b,c,smoothstep(-.02,.04,a));
+  col*=1.-.15*wet*gone;
+  float sky=texture(uNA,s*vec2(1.7,.62)+vec2(.2,-uNow*.33)).r+n.x*.35;
+  col+=smoothstep(.50,.86,sky)*wet*gone*vec3(.115,.13,.145);
+  col+=glint(n,26.)*wet*gone*vec3(.6,.65,.7)*.75;
+  // suds left behind on the clean side, sliding off
+  vec2 fs=s-vec2(0.,uNow*.11);
+  float sl=texture(uNA,fs*vec2(2.3,1.15)+.5).r*.70+texture(uNA,fs*vec2(6.5,4.)).r*.38;
+  float sud=smoothstep(.62,.80,sl+.20*exp(-max(a,0.)*3.))*gone*exp(-max(a,0.)*1.7);
+  col=mix(col,vec3(.955,.97,.985)*(.93+.10*texture(uNA,s*4.).b),sud*.88);
+  // the shade under its edge, then the foam itself
+  float sh=deep(f+vec2(-.010,-.016),uFoam);
+  col*=1.-.34*smoothstep(.10,.5,sh)*(1.-cov)*(1.-gone);
+  col=mix(col,fm,smoothstep(0.,1.,cov));
   return mix(col,vec3(.96,.98,.99),splash(s)*.92);
 }` + TAIL,
 
@@ -203,49 +220,80 @@ vec3 surf(vec2 p){
   float a=uNow-T(p);
   float soap=smoothstep(0.,1.,uFoam);
   float m=smoothstep(-.004,.006,a);
-  vec4 n0=texture(uNA,s*1.35+vec2(0.,-uClock*.014)), n1=texture(uNA,s*3.3+.2), n2=texture(uNA,s*7.);
-  // arcs left by a scrub pad
-  vec2 g=fract(s*2.1+vec2(.5*step(1.,mod(s.y*2.1,2.)),0.))-.5;
-  float ring=sin(length(g)*46.+n0.r*7.)*.5+.5;
-  float sud=clamp((n0.r-.36)*1.25+ring*.20+(n1.b-.5)*.44+(n2.b-.5)*.20,0.,1.)*soap;
-  vec2 n=sheet(s,.32)*soap+(texture(uNB,s*3.3+.2).ba-.5)*.6*sud;
-  vec2 r=n*vec2(.026/uAsp,.026)*(1.-m);
-  vec3 b=B(p+r); b=mix(b,wetDirt(b),soap*.75);
-  vec3 fm=mix(vec3(.74,.80,.87),vec3(1.),clamp(dot(normalize(vec3(-n*2.6,1.)),normalize(L))*.7+n1.b*.42,0.,1.));
-  b=mix(b,fm,smoothstep(.16,.80,sud)*.86);
-  b+=glint(n,34.)*soap*vec3(.5,.55,.6)*.7;
+  vec2 f=s-vec2(0.,uClock*.012);
+  vec2 sd=suds(f);
+  vec2 n=sheet(s,.30)*soap;
+  vec2 r=n*vec2(.012/uAsp,.012)*(1.-m);
+  vec3 b=B(p+r); b=mix(b,wetDirt(b),soap*.70);
+  vec3 fm=mix(vec3(.72,.79,.86),vec3(1.),smoothstep(.30,.86,sd.y));
+  b=mix(b,vec3(.86,.90,.93),soap*(.20+.16*texture(uNA,f*vec2(2.6,1.1)).r)); // the thin film everywhere
+  b=mix(b,fm,sd.x*soap*.90);                                 // the thick of it
+  b+=glint(n,30.)*soap*vec3(.5,.55,.6)*.6;
   vec3 c=A(p);
   // thin lines of water the blade leaves, gone in half a second
-  float ln=texture(uNA,vec2(s.x*24.,s.y*.35+uTool.w)).a;
-  c+=smoothstep(.70,.82,ln)*m*exp(-max(a,0.)*4.2)*.26;
-  c+=exp(-max(a,0.)*7.)*m*.05;
+  float ln=texture(uNA,vec2(s.x*17.,s.y*.30+uTool.w)).r;
+  c+=smoothstep(.66,.80,ln)*m*exp(-max(a,0.)*3.6)*.20;
+  c+=exp(-max(a,0.)*6.)*m*.045;
   vec3 col=mix(b,c,m);
   // the roll of dirty water pushed along by the blade
-  float roll=smoothstep(-.075,-.012,a)*(1.-smoothstep(-.004,.004,a));
-  vec2 rr=(texture(uNB,s*4.+vec2(uNow*.3,-uNow*.5)).ba-.5);
-  col=mix(col,mix(fm,uDirt*.8+.25,.22+.2*n1.r)*(.90+rr.y*.5),roll*.88);
+  float roll=smoothstep(-.070,-.010,a)*(1.-smoothstep(-.004,.004,a));
+  vec2 rs=suds(s*1.3+vec2(uNow*.10,-uNow*.55));
+  col=mix(col,mix(vec3(.78,.83,.87),vec3(1.),rs.y)*mix(vec3(1.),uDirt*1.35+.12,.30),roll*(.55+.40*rs.x));
   return col;
 }` + TAIL,
 
-  // Carpet and seats: shampoo, then a clear extractor head pulling it back out.
+  /* Carpet and seats: shampoo, then a clear extractor head pulling it back out. The head
+   * is drawn here rather than on top, so the seat really does bend through the plastic.
+   * uHead = half width, how far off its line it is, how hard it's pulling, in frame or not. */
   extract: HEAD + WATER + `
-vec3 surf(vec2 p){
+vec3 fabric(vec2 p){
   vec2 s=sq(p);
-  float a=uNow-T(p);
-  float m=smoothstep(-.006,.012,a);
+  float a=uNow-T(wander(p,s,.16));
+  float m=smoothstep(-.008,.016,a);
   float soap=smoothstep(0.,1.,uFoam);
-  vec4 n0=texture(uNA,s*2.0+.1), n1=texture(uNA,s*5.2);
-  float sud=clamp((n0.r-.42)*1.5+(n1.b-.45)*.6,0.,1.)*soap;
-  vec3 b=B(p+(texture(uNB,s*5.2).ba-.5)*.006*soap);
-  b=mix(b,wetDirt(b),soap*.8);
-  vec3 fm=mix(vec3(.80,.80,.78),vec3(1.),n1.b);
-  b=mix(b,mix(fm,uDirt+.35,.20),smoothstep(.10,.75,sud)*.62);
+  vec2 sd=suds(s);
+  vec3 b=B(p); b=mix(b,wetDirt(b),soap*.75);
+  vec3 fm=mix(vec3(.75,.765,.77),vec3(.995),smoothstep(.30,.86,sd.y));
+  fm=mix(fm,uDirt*1.1+.30,.14);
+  b=mix(b,vec3(.80,.80,.79),soap*.13);
+  b=mix(b,fm,sd.x*soap*.80);
   vec3 c=A(p);
   // damp behind the head, then the nap lies one way, then the other: fresh vacuum lines
-  float damp=exp(-max(a,0.)*1.3);
-  c*=1.-.16*damp;
-  c*=1.+uTool2.x*.055*sign(sin((s.x-uTool2.y)*3.14159/uTool2.z))*smoothstep(.1,.5,a);
+  c*=1.-.17*exp(-max(a,0.)*1.1);
+  c*=1.+uTool2.x*.05*sign(sin((s.x-uTool2.y)*3.14159/uTool2.z))*smoothstep(.1,.6,a);
   return mix(b,c,m);
+}
+float half_(float v){return mix(1.,.250,smoothstep(.02,1.,pow(clamp(v,0.,1.),.80)));}
+float inside(vec2 d,float soft){float v=d.y/(uHead.x*1.46),u=abs(d.x)/uHead.x;return smoothstep(-soft,soft,half_(v)-u)*smoothstep(-.03-soft,-.03+soft,v)*(1.-smoothstep(1.-soft,1.+soft,v));}
+vec3 surf(vec2 p){
+  vec3 col=fabric(p);
+  if(uHead.w<.5)return col;
+  vec2 s=sq(p),d=s-vec2(uTool.x,uTool.y+uHead.y); float c=cos(uTool.z),n=sin(uTool.z); d=vec2(d.x*c+d.y*n,-d.x*n+d.y*c);
+  col*=1.-.46*inside(d-uHead.x*vec2(.07,.13),.16);
+  float al=inside(d,.012); if(al<=0.)return col;
+  float v=d.y/(uHead.x*1.46),w=half_(v),u=d.x/uHead.x,q=u/w,e=w-abs(u);
+  // seen through thick plastic: pulled toward the middle, a touch cooler
+  vec2 off=vec2(-q*abs(q)*.030,.012)*smoothstep(0.,.3,v+.1);
+  vec3 g=fabric(p+vec2((off.x*c-off.y*n)/uAsp,off.x*n+off.y*c))*vec3(.86,.905,.93)+vec3(.030,.036,.040);
+  float t=uNow*1.15;
+  vec2 fl=vec2(q*.30+.35,v*.36);
+  float n1=texture(uNA,fl*vec2(1.7,.9)+vec2(0.,t*.52)).r,n2=texture(uNA,fl*vec2(5.2,1.5)+vec2(.3,t*.95)).r,n3=texture(uNA,fl*vec2(12.,2.6)+vec2(.7,t*1.7)).r;
+  float murk=smoothstep(.30,.74,n1*.55+n2*.40+n3*.12);
+  vec3 dirty=mix(uDirt,vec3(lum(uDirt)),-.25)*vec3(.66,.57,.46),froth=vec3(.90,.875,.83);
+  vec3 wc=mix(dirty,froth,smoothstep(.56,.80,n2*.52+n3*.55));
+  wc*=.86+.28*n3;
+  float wa=uHead.z*(.34+.60*murk)*smoothstep(-.02,.10,v);
+  g=mix(g,wc,clamp(wa,0.,.96));
+  // moulded ribs, edges and the light running down it
+  float rib=min(abs(q-.34),abs(q+.34)); g*=1.-.20*(1.-smoothstep(.0,.035,rib))*smoothstep(.1,.3,v); g+=.13*(1.-smoothstep(.0,.03,abs(rib-.035)))*smoothstep(.1,.3,v);
+  g*=1.-.34*(1.-smoothstep(.03,.13,e));
+  g+=(1.-smoothstep(.0,.045,abs(e-.045)))*vec3(.50,.54,.56);
+  g+=((1.-smoothstep(0.,.13,abs(q+.60)))*.26+(1.-smoothstep(0.,.05,abs(q+.36)))*.16+(1.-smoothstep(0.,.07,abs(q-.66)))*.15)*smoothstep(.06,.24,v)*vec3(.95,.98,1.);
+  // the lip that rides on the seat
+  float lip=smoothstep(-.045,-.035,v)*(1.-smoothstep(.055,.070,v));
+  float lv=(v+.04)/.105;
+  g=mix(g,mix(vec3(.80,.84,.87),vec3(.30,.34,.38),smoothstep(.25,1.,lv))+.35*(1.-smoothstep(0.,.16,abs(lv-.22))),lip*.94);
+  return mix(col,g,al);
 }` + TAIL,
 
   // Polisher: milky compound under the pad, depth and gloss behind it.

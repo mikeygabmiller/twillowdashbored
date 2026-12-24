@@ -173,20 +173,14 @@ export function drawWand(k) {
 export function drawSqueegee(hw, k) {
   hw = Math.round(hw);
   return remember(`sq|${hw}|${k.toFixed(3)}`, () => {
-    const W = hw * 2 + 60 * k, H = 1500 * k, c = makeCanvas(W, H), g = c.getContext('2d');
+    const W = hw * 2 + 60 * k, H = 200 * k, c = makeCanvas(W, H), g = c.getContext('2d');
     g.translate(W / 2, 30 * k);
-    // handle first, so the channel sits on top of it
-    g.save(); g.scale(k, k); g.rotate(Math.PI / 2);
-    bar(g, 40, 128, 60, 34, BLACK); bar(g, 128, 176, 26, 24, STEEL); bar(g, 176, 196, 32, 32, RED);
-    bar(g, 196, 1500, 32, 40, BLACK);
-    g.fillStyle = 'rgba(255,255,255,.055)'; for (let i = 0; i < 30; i++) g.fillRect(222 + i * 22, -33, 8, 66);
-    g.restore();
     // brushed channel
     const g1 = g.createLinearGradient(0, 6 * k, 0, 46 * k);
     ['#6c757d', '#eef2f5', '#c9d0d6', '#9aa3ab', '#dfe4e8', '#7a838b'].forEach((s, i) => g1.addColorStop(i / 5, s));
     g.fillStyle = g1; g.beginPath(); g.roundRect(-hw, 6 * k, hw * 2, 40 * k, 7 * k); g.fill();
-    const r = rng(4); g.globalAlpha = 0.10;
-    for (let i = 0; i < 150; i++) { g.fillStyle = r() < 0.5 ? '#fff' : '#2a3036'; g.fillRect(-hw + r() * hw * 2, (8 + r() * 36) * k, (30 + r() * 120) * k, 1 * k); }
+    const r = rng(4);
+    for (let i = 0; i < 150; i++) { g.globalAlpha = 0.05 + r() * 0.07; g.fillStyle = r() < 0.5 ? '#fff' : '#2a3036'; const x = -hw + r() * hw * 1.8; g.fillRect(x, (8 + r() * 36) * k, Math.min(hw - x, (30 + r() * 120) * k), 1 * k); }
     g.globalAlpha = 1;
     // rubber
     const g2 = g.createLinearGradient(0, -14 * k, 0, 10 * k);
@@ -201,43 +195,45 @@ export function drawSqueegee(hw, k) {
     return c;
   });
 }
+// The pole swings on the clip toward whoever is holding it, so it's its own piece.
+export function drawPole(k) {
+  return remember('pole|' + k.toFixed(3), () => {
+    const L = 2500 * k, c = makeCanvas(L, 150 * k), g = c.getContext('2d');
+    g.translate(0, 75 * k); g.scale(k, k);
+    bar(g, 34, 128, 60, 34, BLACK); bar(g, 128, 176, 26, 24, STEEL); bar(g, 176, 196, 32, 32, RED);
+    bar(g, 196, 760, 24, 26, STEEL); bar(g, 760, 790, 34, 36, BLACK); bar(g, 790, 2500, 33, 42, BLACK);
+    g.fillStyle = 'rgba(255,255,255,.055)'; for (let i = 0; i < 70; i++) g.fillRect(810 + i * 22, -33, 8, 66);
+    c.oy = 75 * k;
+    return c;
+  });
+}
 
-// Upholstery head: clear on purpose, because watching the dirt go up it is the point.
-export function drawExtractor(ctx, hw, k, t, dirt, flow) {
-  const H = 300 * k, neck = 62 * k, lip = 26 * k;
-  const shape = () => {
-    ctx.beginPath(); ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0); ctx.lineTo(hw - 4 * k, lip);
-    ctx.bezierCurveTo(hw * 0.92, H * 0.42, neck * 1.25, H * 0.60, neck, H);
-    ctx.lineTo(-neck, H); ctx.bezierCurveTo(-neck * 1.25, H * 0.60, -hw * 0.92, H * 0.42, -hw + 4 * k, lip); ctx.closePath();
-  };
-  // wand
-  ctx.save(); ctx.translate(0, H - 6 * k); ctx.rotate(Math.PI / 2); ctx.scale(k, k);
-  bar(ctx, 0, 70, 70, 66, BLACK); bar(ctx, 70, 96, 58, 58, RED); bar(ctx, 96, 1700, 46, 46, STEEL);
+// Behind the clear head: a collar, a grip with a trigger, and the hose back to the machine.
+export function drawGrip(k) {
+  return remember('grip|' + k.toFixed(3), () => {
+    const c = makeCanvas(520 * k, 260 * k), g = c.getContext('2d');
+    g.translate(20 * k, 130 * k); g.scale(k, k);
+    bar(g, 0, 40, 74, 68, BLACK); bar(g, 40, 58, 74, 74, RED); bar(g, 58, 96, 62, 54, BLACK);
+    bar(g, 96, 430, 50, 56, BLACK);
+    g.save(); g.beginPath(); g.moveTo(150, 0); g.bezierCurveTo(170, -34, 300, -36, 330, 0); g.bezierCurveTo(300, 26, 170, 24, 150, 0); g.closePath(); // trigger
+    const t = g.createLinearGradient(0, -34, 0, 26); t.addColorStop(0, '#ff5b64'); t.addColorStop(0.4, '#e31924'); t.addColorStop(1, '#8a0d15'); g.fillStyle = t; g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(235, -17, 62, 5, 0, 0, 7); g.fill(); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 5; i++) g.fillRect(352 + i * 14, -54, 6, 108);
+    bar(g, 430, 462, 62, 62, BLACK);
+    c.ox = 20 * k; c.oy = 130 * k; c.len = 455 * k;
+    return c;
+  });
+}
+export function drawHose(ctx, k, x0, y0, ang, x1, y1) {
+  const r = 50 * k, L = Math.hypot(x1 - x0, y1 - y0) * 0.5;
+  const path = () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x0 + Math.cos(ang) * L, y0 + Math.sin(ang) * L, x1 - 60 * k, y1 - L * 1.1, x1, y1); };
+  ctx.save(); ctx.lineCap = 'butt';
+  ctx.save(); ctx.shadowColor = 'rgba(6,12,20,.45)'; ctx.shadowBlur = 34 * k; ctx.shadowOffsetX = 20 * k; ctx.shadowOffsetY = 36 * k;
+  path(); ctx.strokeStyle = '#0d0f11'; ctx.lineWidth = r * 2; ctx.stroke(); ctx.restore();
+  [['#1b1e21', 1.72, 0], ['#2a2e32', 1.30, -5], ['#3d4247', 0.78, -13], ['#565c62', 0.34, -20]].forEach(([c, w, dy]) => { ctx.save(); ctx.translate(dy * k * 0.4, dy * k * 0.6); path(); ctx.strokeStyle = c; ctx.lineWidth = r * w; ctx.stroke(); ctx.restore(); });
+  path(); ctx.setLineDash([9 * k, 13 * k]); ctx.strokeStyle = 'rgba(0,0,0,.42)'; ctx.lineWidth = r * 2.04; ctx.stroke();
+  ctx.save(); ctx.translate(-9 * k, -13 * k); path(); ctx.lineDashOffset = -9 * k; ctx.setLineDash([4 * k, 18 * k]); ctx.strokeStyle = 'rgba(255,255,255,.17)'; ctx.lineWidth = r * 0.9; ctx.stroke(); ctx.restore();
   ctx.restore();
-  ctx.save(); shape(); ctx.clip();
-  ctx.fillStyle = 'rgba(214,226,234,.30)'; ctx.fillRect(-hw, 0, hw * 2, H);
-  // dirty water running up into the wand
-  const d = dirt.map((v) => Math.round(v * 255)), r = rng(12), n = 26;
-  for (let i = 0; i < n; i++) {
-    const u0 = (i + 0.5) / n * 2 - 1 + (r() - 0.5) * 0.06, sp = 1.5 + r() * 1.6, wd = (7 + r() * 17) * k, ph = r();
-    ctx.strokeStyle = r() < 0.34 ? `rgba(246,240,228,${0.55 * flow})` : `rgba(${Math.round(d[0] * 0.62)},${Math.round(d[1] * 0.56)},${Math.round(d[2] * 0.50)},${(0.34 + r() * 0.42) * flow})`;
-    ctx.lineWidth = wd; ctx.lineCap = 'round';
-    ctx.setLineDash([H * (0.16 + r() * 0.30), H * (0.05 + r() * 0.22)]);
-    ctx.lineDashOffset = -(t * sp + ph) * H * 1.6 * -1 * -1;
-    ctx.beginPath(); ctx.moveTo(u0 * hw * 0.98, 2 * k);
-    ctx.bezierCurveTo(u0 * hw * 0.86, H * 0.42, u0 * neck * 1.1, H * 0.62, u0 * neck * 0.82, H); ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  const g = ctx.createLinearGradient(-hw, 0, hw, 0);
-  g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.10, 'rgba(255,255,255,.10)'); g.addColorStop(0.42, 'rgba(255,255,255,0)');
-  g.addColorStop(0.60, 'rgba(255,255,255,.26)'); g.addColorStop(0.68, 'rgba(255,255,255,.04)'); g.addColorStop(1, 'rgba(30,50,70,.30)');
-  ctx.fillStyle = g; ctx.fillRect(-hw, 0, hw * 2, H);
-  ctx.restore();
-  shape(); ctx.lineWidth = 5 * k; ctx.strokeStyle = 'rgba(245,250,253,.78)'; ctx.stroke();
-  ctx.lineWidth = 1.6 * k; ctx.strokeStyle = 'rgba(40,58,74,.55)'; ctx.stroke();
-  // the lip against the fabric
-  const l = ctx.createLinearGradient(0, -8 * k, 0, 16 * k); l.addColorStop(0, '#59626a'); l.addColorStop(0.4, '#eef2f4'); l.addColorStop(1, '#8a949c');
-  ctx.fillStyle = l; ctx.beginPath(); ctx.roundRect(-hw - 6 * k, -7 * k, hw * 2 + 12 * k, 20 * k, 8 * k); ctx.fill();
 }
 
 export function drawPolisher(rad, k) {
