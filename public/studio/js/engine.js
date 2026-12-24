@@ -689,8 +689,8 @@ export function readPair(rt) {
     if (u < S.x0 || u > S.x1 || v < S.y0 || v > S.y1) continue;
     const lb = b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11, la = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
     const cb = Math.abs((b[i] - b[i + 2]) - (a[i] - a[i + 2])) + Math.abs((b[i + 1] - b[i + 2]) - (a[i + 1] - a[i + 2]));
-    // dirt is brighter or more coloured than what's under it; a blown-out window isn't dirt
-    const blown = la > 235 || lb > 245 ? 0.1 : 1;
+    // dirt is brighter or more coloured than what's under it; glare off a window isn't dirt
+    const blown = 1 - 0.92 * smooth(inv(196, 232, Math.max(la, lb)));
     d[y * w + x] = (Math.max(0, lb - la) * 0.9 + Math.abs(lb - la) * 0.25 + cb * 0.8) * blown;
   }
   const blur = (r) => { // box blur, twice
