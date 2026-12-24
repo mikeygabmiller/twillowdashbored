@@ -61,8 +61,9 @@ vec3 wetDirt(vec3 b){return mix(vec3(lum(b)),b,1.28)*.70;}
 vec3 gleam(vec3 c,vec2 p){
   if(uGleam<=0.||uGleam>=1.)return c;
   float x=(p.x+p.y*.38)-mix(-.35,1.75,uGleam);
-  float g=exp(-x*x*52.)*.55+exp(-(x+.13)*(x+.13)*420.)*.4;
-  return c+g*(.10+.75*smoothstep(.12,.75,lum(c)))*vec3(.52,.55,.58);
+  float g=exp(-x*x*52.)*.55+exp(-(x+.13)*(x+.13)*420.)*.4,l=lum(c);
+  // light added to what's still dark enough to take it, so pale trim never burns out to white
+  return c+(1.-c)*g*(.09+.62*smoothstep(.10,.55,l)*(1.-.55*smoothstep(.60,.95,l)))*vec3(.92,.96,1.);
 }
 `;
 
@@ -97,6 +98,32 @@ vec2 suds(vec2 s){
   vec2 g=(texture(uNB,q*3.6+.37).rg-.5)*.9+(b1.g>.02?(texture(uNB,s*2.7+.1).ba-.5)*.55:vec2(0.));
   float lit=clamp(dot(normalize(vec3(-g*1.3,1.)),normalize(L)),0.,1.);
   return vec2(am,clamp(lit*.70+bub*.42,0.,1.));
+}
+// Suds as a thin layer with real edges. The middle is soft foam; the edge breaks up into
+// single round bubbles, which is what tells the eye it's soap and not fog.
+// round_ = 1 scrubbed in circles with a brush, 0 wiped on in long strokes with a mitt.
+float sudsH(vec2 s,float round_){
+  vec2 q=s+.055*vec2(sin(s.y*6.3+s.x*2.1),cos(s.x*5.1-s.y*2.7));
+  float f=texture(uNA,q*1.5+.21).r*.60+texture(uNA,q*4.3+.37).r*.28+texture(uNA,q*9.7+.11).r*.12,st=0.;
+  if(round_>.5){
+    for(int i=0;i<4;i++){
+      vec2 g=q*1.75+vec2(float(i&1)*.5+float(i)*.11,float(i>>1)*.5+float(i)*.07),c=floor(g),o=g-c-.5;
+      float h=fract(sin(dot(c+float(i)*17.,vec2(12.98,78.23)))*437.5); o+=(vec2(h,fract(h*91.7))-.5)*.16;
+      float r=length(o); st=max(st,smoothstep(.47,.34,r)*(.25+.75*smoothstep(.34,.66,texture(uNA,vec2(r*2.5+h*3.,h)+o*.10).r)));
+    }
+  } else st=smoothstep(.30,.70,texture(uNA,vec2(q.x*.55+q.y*2.9,q.y*.35-q.x*.22)).r);
+  return f*.62+st*.38;
+}
+vec2 lather(vec2 s,float round_){
+  float h=sudsH(s,round_),up=sudsH(s+vec2(-.007,-.010),round_);
+  float big=texture(uNA,s*2.3+.1).g,small=texture(uNA,s*3.1+.6).b,bub=max(big*.95,small*.80);
+  float e=h-.475+(bub-.52)*.17;
+  float cov=smoothstep(-.012,.022,e);
+  vec2 g=(texture(uNB,s*2.3+.1).ba-.5);
+  float dome=clamp(dot(normalize(vec3(-g*1.8,1.)),normalize(L)),0.,1.);
+  float edge=1.-smoothstep(.02,.16,e);                                  // how close to the rim
+  float lit=.55+(h-up)*4.6+(dome-.66)*mix(.35,1.1,edge)+(bub-.5)*mix(.14,.42,edge);
+  return vec2(cov,clamp(lit,0.,1.));
 }
 // Hands and water never leave a ruler-straight edge, so the map is read slightly off.
 vec2 wander(vec2 p,vec2 s,float k){
@@ -221,14 +248,18 @@ vec3 surf(vec2 p){
   float soap=smoothstep(0.,1.,uFoam);
   float m=smoothstep(-.004,.006,a);
   vec2 f=s-vec2(0.,uClock*.012);
-  vec2 sd=suds(f);
+  vec3 b=vec3(0.);
+  if(m<1.){
+  vec2 sd=lather(f,0.);
   vec2 n=sheet(s,.30)*soap;
   vec2 r=n*vec2(.012/uAsp,.012)*(1.-m);
-  vec3 b=B(p+r); b=mix(b,wetDirt(b),soap*.70);
-  vec3 fm=mix(vec3(.72,.79,.86),vec3(1.),smoothstep(.30,.86,sd.y));
+  b=B(p+r); b=mix(b,wetDirt(b),soap*.70);
+  vec3 fm=mix(vec3(.66,.73,.80),vec3(1.),smoothstep(.22,.78,sd.y));
   b=mix(b,vec3(.86,.90,.93),soap*(.20+.16*texture(uNA,f*vec2(2.6,1.1)).r)); // the thin film everywhere
-  b=mix(b,fm,sd.x*soap*.90);                                 // the thick of it
+  b*=1.-.22*soap*lather(f+vec2(-.006,-.010),0.).x*(1.-sd.x);
+  b=mix(b,fm,sd.x*soap*.93);                                 // the thick of it
   b+=glint(n,30.)*soap*vec3(.5,.55,.6)*.6;
+  }
   vec3 c=A(p);
   // thin lines of water the blade leaves, gone in half a second
   float ln=texture(uNA,vec2(s.x*17.,s.y*.30+uTool.w)).r;
@@ -251,12 +282,17 @@ vec3 fabric(vec2 p){
   float a=uNow-T(wander(p,s,.16));
   float m=smoothstep(-.008,.016,a);
   float soap=smoothstep(0.,1.,uFoam);
-  vec2 sd=suds(s);
-  vec3 b=B(p); b=mix(b,wetDirt(b),soap*.75);
-  vec3 fm=mix(vec3(.75,.765,.77),vec3(.995),smoothstep(.30,.86,sd.y));
-  fm=mix(fm,uDirt*1.1+.30,.14);
-  b=mix(b,vec3(.80,.80,.79),soap*.13);
-  b=mix(b,fm,sd.x*soap*.80);
+  vec3 b=B(p);
+  if(m<1.&&soap>0.){
+  vec2 sd=lather(s,1.);
+  b=mix(b,wetDirt(b),soap*.75);
+  vec3 fm=mix(vec3(.66,.685,.70),vec3(1.),smoothstep(.22,.78,sd.y));
+  fm=mix(fm,uDirt*1.1+.30,.13);
+  float film=texture(uNA,s*vec2(3.1,2.2)+.4).r;
+  b=mix(b,vec3(.86,.865,.87),soap*(.10+.20*smoothstep(.35,.75,film)));   // wet, soapy, see-through
+  b*=1.-.22*soap*lather(s+vec2(-.006,-.010),1.).x*(1.-sd.x);              // the foam's own shade
+  b=mix(b,fm,sd.x*soap*.93);
+  }
   vec3 c=A(p);
   // damp behind the head, then the nap lies one way, then the other: fresh vacuum lines
   c*=1.-.17*exp(-max(a,0.)*1.1);
@@ -321,7 +357,7 @@ float puff(vec2 s,float t){
   float a=texture(uNA,s*1.05+vec2(t*.05,t*.36)).r;
   float b=texture(uNA,s*2.5+vec2(-t*.09,t*.62)+a*.17).r;
   float c=texture(uNA,s*6.3+vec2(t*.12,t*1.05)+b*.11).r;
-  return a*.46+b*.35+c*.19;
+  return a*.54+b*.33+c*.13;
 }
 // Tight where it lands, wide and thin above.
 float plume(vec2 s,vec2 at,float r){
@@ -344,9 +380,9 @@ vec3 surf(vec2 p){
   if(uTool2.w+uTool2.y+uTool2.z>.01){
     k=max(uTool2.w*plume(s,uTool.xy,r),max(uTool2.y*.84*plume(s,uHead.xy-vec2(0.,r*.30),r*1.12),uTool2.z*.58*plume(s,uHead.zw-vec2(0.,r*.75),r*1.36)));
     float f=puff(s,uClock),up=puff(s+vec2(.013,.020),uClock);
-    float den=smoothstep(.30,.80,f*.72+k*.52)*smoothstep(.02,.34,k);
-    vec3 fc=mix(vec3(.77,.815,.86),vec3(1.),clamp(.60+(f-up)*5.2,0.,1.));
-    col=mix(col,fc,clamp(den*1.02,0.,.90));
+    float den=smoothstep(.22,.92,f*.62+k*.60)*smoothstep(.02,.42,k);
+    vec3 fc=mix(vec3(.80,.84,.88),vec3(1.),clamp(.62+(f-up)*4.2,0.,1.));
+    col=mix(col,fc,clamp(den*1.04,0.,.90));
   }
   return col;
 }` + TAIL,

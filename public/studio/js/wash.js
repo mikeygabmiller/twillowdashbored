@@ -3,12 +3,12 @@ import { h, iconBtn, btn, tape, buzz, toast } from './ui.js';
 import { LiveSound } from './live.js';
 import { clamp, wait } from './util.js';
 
-const SAY = { spray: 'Drag to wash', foam: 'Drag to rinse', squeegee: 'Drag to squeegee', extract: 'Drag to extract', polish: 'Drag to polish' };
+const SAY = { spray: 'Drag to wash', foam: 'Drag to rinse', squeegee: 'Drag to squeegee', extract: 'Drag to extract', polish: 'Drag to polish', steam: 'Drag to steam' };
 
 export function washIt(job, spot, P, back) {
   const E = P.E, i = Math.max(0, E.pairs.findIndex((p) => p.src.spot === spot.id)), rt = E.pairs[i], S = rt.safe, asp = (S.x1 - S.x0) * rt.asp / (S.y1 - S.y0);
   let W = null, t0 = 0, raf = 0, over = false, down = null, cur = null, snd = null, pts = [], last = 0, v = 0, touched = false, was = 0;
-  const fill = h('i'), pct = h('output', null, '0% clean'), done = btn('Finish it', () => finish(), { kind: 'red' }), hint = h('div', { class: 'w-hint' }, tape(SAY[E.reel.tool], 30, { seed: 6, rot: -0.02 }));
+  const fill = h('i'), pct = h('output', null, '0% clean'), done = btn('Finish it', () => finish(), { kind: 'red' }), hint = h('div', { class: 'w-hint' }, tape(SAY[E.reel.tool] || 'Drag to clean', 30, { seed: 6, rot: -0.02 }));
   const stage = h('div', { class: 'w-stage' }), pad = h('div', { class: 'w-pad' }, E.out, hint); stage.append(pad); done.disabled = true;
   const el = h('div', { class: 'washer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Wash it yourself' }, h('header', { class: 'bar' }, iconBtn('close', 'Cancel', () => leave(null)), h('h2', null, 'Wash it yourself'), iconBtn('flip', 'Start over', begin)), stage, h('div', { class: 'w-foot' }, h('div', { class: 'going' }, fill), h('div', { class: 'line' }, pct, done)));
   document.body.append(el); history.pushState({ wash: 1 }, '');

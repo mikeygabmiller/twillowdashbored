@@ -177,13 +177,18 @@ export class Engine {
     else if (!sg.first && t < sg.t0 + 0.24) this.smear(1 - outCubic((t - sg.t0) / 0.24), -1);
   }
 
+  // The frame and its mirror image side by side, dragged past, so there's never an empty edge.
+  // Squashed sideways and stretched back out first: that's the blur, and it has no comb lines in it.
   smear(a, dir) {
     if (a <= 0.01) return;
-    const { ctx, W, H } = this, n = 9, c = this.tmp && this.tmp.width === W && this.tmp.height === H ? this.tmp : (this.tmp = makeCanvas(W, H));
-    c.getContext('2d').drawImage(this.out, 0, 0);
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < n; i++) { ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(c, -dir * W * (inCubic(a) * 0.62 + (i / n) * a * 0.42), 0); }
-    ctx.globalAlpha = inCubic(a) * 0.55; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    const { ctx, W, H } = this, n = 6, e = inCubic(a), sw = Math.max(20, Math.round(W / (1 + a * 26)));
+    const c = this.tmp || (this.tmp = makeCanvas(8, 8)); if (c.width !== sw * 2 || c.height !== H) { c.width = sw * 2; c.height = H; }
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.setTransform(1, 0, 0, 1, dir > 0 ? 0 : sw, 0); g.drawImage(this.out, 0, 0, sw, H);
+    g.setTransform(-1, 0, 0, 1, dir > 0 ? 2 * sw : sw, 0); g.drawImage(this.out, 0, 0, sw, H);
+    ctx.save(); ctx.imageSmoothingQuality = 'high';
+    for (let i = 0; i < n; i++) { ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(c, (dir > 0 ? 0 : -W) - dir * W * Math.min(0.999, e * 0.62 + (i / n) * a * 0.24), 0, W * 2, H); }
+    ctx.globalAlpha = e * 0.26; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.restore();
   }
 
   scene(sg, t) {

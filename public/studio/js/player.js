@@ -84,7 +84,7 @@ export class Player {
     this.ms = this.ms ? this.ms * 0.92 + ms * 0.08 : ms; this.gap = this.gap ? this.gap * 0.92 + gap * 0.08 : gap;
     if (this.n % 24) return;
     const was = this.q; if ((this.ms > 24 || this.gap > 34) && this.q > 0.5) this.q = Math.max(0.5, this.q * 0.75); else if (this.ms < 7 && this.gap < 19 && this.q < 1.35 && !this.fell) this.q = 1.35;
-    if (this.q !== was) { if (this.q < was) this.fell = true; this.n = 0; this.ms = 0; this.gap = 0; this.E.size(...sizeFor(this.E.reel.format, this.q)); }
+    if (this.q !== was) { if (this.q < was) this.fell = true; this.n = 0; this.ms = 0; this.gap = 0; this.E.size(...sizeFor(this.E.reel.format, this.q)); this.E.draw(this.t); }  // resizing wipes the picture, so draw it again before anyone sees
   }
   stop() { this.pause(); this.ver++; clearTimeout(this.sT); }
 }
