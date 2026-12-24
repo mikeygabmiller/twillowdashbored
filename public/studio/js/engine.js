@@ -7,7 +7,7 @@ import { VS_FULL, VS_MESH, FS_BAKE, SURF, VS_BOX, FS_JET, VS_BIT, FS_BIT } from 
 import { plan, poseAt, newMap, sweepDisc, finishMap, soften, REACH, NEVER } from './tools.js';
 import * as art from './art.js';
 import { where, matchLight } from './align.js';
-import { phrases, readTimes, speakTimes, PEEK, looksBack } from './say.js';
+import { phrases, readTimes, speakTimes, PEEK, looksBack, READ } from './say.js';
 
 export const FORMATS = {
   '9:16': { w: 1080, h: 1920, name: 'Reel' },
@@ -17,7 +17,7 @@ export const FORMATS = {
 };
 export const DEFAULT_REEL = {
   format: '9:16', tool: 'spray', speed: 1, hook: '', note: '', tape: 'blue',
-  labels: true, end: true, sound: true, beat: 'none', gleam: true, tint: false, seed: 7, hand: null,
+  labels: true, end: true, review: null, sound: true, beat: 'none', gleam: true, tint: false, seed: 7, hand: null,
   say: '', sayOn: true, voice: null,                       // words along the bottom, and his voice: { at, dur, marks }
 };
 
@@ -154,7 +154,8 @@ export class Engine {
       z.hold = Math.max(0, z.t1 - z.r1 - 1.35); t = z.t1;
       if (said || R.live) z.peeks = looksBack(z.r1, R.note && said ? said - 0.1 : z.t1 - 0.45);
     }
-    this.wall = R.end && this.segs.length ? { t0: t, t1: t + (N > 4 ? 3.3 : 2.9) } : null;
+    const card = R.end && N && R.review ? this.reviewSpot(N) : null;
+    this.wall = R.end && N ? { t0: t, t1: t + Math.max(N > 4 ? 3.3 : 2.9, card ? card.at + 1.25 + R.review.text.length / READ : 0), card, split: N > 4 || (!!card && N > 1) } : null;
     if (this.wall) t = this.wall.t1;
     this.duration = t; this.dirty = false; this.grid = null;
     return this.segs;
@@ -619,10 +620,30 @@ export class Engine {
 
   /* ---- the wall: both prints taped up, his name and number underneath ----- */
   drawWall(t) {
-    const { ctx, W, H, k, reel: R } = this, u = t - this.wall.t0, segs = this.segs, sg = segs[segs.length - 1];
+    const { ctx, W, H } = this, u = t - this.wall.t0, tall = H / W > 1.5, q = this.wall.card, up = q ? inOutCubic(inv(q.at, q.at + 0.6, u)) : 0;
     ctx.drawImage(art.wallPaint(W, H), 0, 0);
-    if (segs.length > 4) { this.gallery(u); return this.signOff(u, H / W > 1.5); }
-    const tall = H / W > 1.5, n = Math.min(segs.length, 4), spots = this.wallSpots(n, tall);
+    // room for a review: one pair slides together, more than one is laid out smaller from the start
+    if (this.wall.split) this.gallery(u); else this.prints(u, tall, up);
+    this.signOff(u, tall); if (q) this.review(u, q);
+  }
+  // A real review, taped up under the prints. Where it goes, how far they move, when it lands.
+  reviewSpot(N) {
+    const { W, H, k, reel: R } = this, tall = H / W > 1.5, foot = this.logo ? this.wallFoot(tall).y : H * 0.95, top = H * (tall ? 0.108 : 0.045), c = art.reviewCard(R.review, k, W * (W / H > 1.15 ? 0.70 : 0.90), tall);
+    const low = foot - H * (tall ? 0.034 : 0.028), y0 = low - c.height; return { c, x: W / 2, y: (y0 + low) / 2, top, room: y0 - H * 0.034 - top, at: N > 1 ? 0.90 + N * 0.04 : 0.98 };
+  }
+  review(u, q) {
+    const { ctx, W, H, k, reel: R } = this, d = outQuint(inv(q.at + 0.18, q.at + 0.76, u)), w = q.c.width, h = q.c.height; if (d <= 0) return;
+    const rot = lerp(0.20, -0.012, d), x = lerp(q.x + W * 0.55, q.x, d), y = lerp(q.y + H * 0.08, q.y, d), s = lerp(1.1, 1, d);
+    art.drawPrint(ctx, q.c, x, y, w * s, { rot, asp: w / h, border: 0, lift: 1 - d });
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); ctx.translate(-w / 2, -h / 2); const S = q.c.star; for (let i = 0; i < 5; i++) art.star(ctx, S.x + i * S.step, S.y, S.r * outBack(inv(q.at + 0.62 + i * 0.08, q.at + 0.86 + i * 0.08, u), 2.4)); ctx.restore();
+    const a = inv(q.at + 0.52, q.at + 0.74, u); if (a > 0) art.put(ctx, art.tapeBlank(200 * k, 64 * k, { color: R.tape, seed: 9 }), x + w * 0.34, y - h / 2 + 4 * k, { rot: 0.045, s: lerp(1.4, 1, outBack(a, 1.4)), a: smooth(a * 4) });
+  }
+  prints(u, tall, up = 0) {
+    const { ctx, W, H, k, reel: R } = this, segs = this.segs, sg = segs[segs.length - 1], n = Math.min(segs.length, 4), spots = this.wallSpots(n, tall);
+    if (up > 0 && n === 1) { // corner to corner in the room that's left
+      const a = spots[0], q = this.wall.card, w = Math.min(W * 0.60, q.room * 0.80 * a.asp), h = w / a.asp, dx = Math.min(W * 0.185, (W * 0.92 - w) / 2, w * 0.53), m = (x, y) => [lerp(x[0], y[0], up), lerp(x[1], y[1], up)];
+      spots[0] = { ...a, w: lerp(a.w, w, up), b: m(a.b, [W / 2 - dx, q.top + h / 2]), a: m(a.a, [W / 2 + dx, q.top + q.room - h / 2]), tl: m(a.tl, [-w * 0.30, -h / 2]), tr: m(a.tr, [w * 0.30, -h / 2]) };
+    }
     const e = inOutCubic(u / 0.72);
     const shown = segs.slice(-n), tapeOn = (key, x, y, rot, text, a) => {
       if (a <= 0) return;
@@ -648,7 +669,6 @@ export class Engine {
     const i = shown.length - 1, sp = spots[i];
     this.shrink(sg, cam, e, sp.a, sp.w, sp.asp, sp.ar);
     tapeOn('a' + i, sp.a[0] + sp.tr[0], sp.a[1] + sp.tr[1], sp.ar + 0.02, 'After', inv(0.74, 0.96, u));
-    this.signOff(u, tall);
   }
   // The last frame of the reel, getting smaller until it's a print like the others.
   shrink(sg, cam, e, at, w, asp1, rot) {
@@ -669,9 +689,9 @@ export class Engine {
     if (half > 0) { ctx.globalAlpha = half; art.drawPrint(ctx, this.fifty(sg, G), x, y, G.w * lerp(1.06, 1, set), { rot, asp: G.asp }); ctx.globalAlpha = 1; }
   }
   gridFor(n, tall) { // as big as they'll go in whatever shape the frame is
-    const { W, H, k } = this, asp = 4 / 3, top = H * (tall ? 0.108 : 0.045), room = (this.logo ? this.wallFoot(tall).y - H * 0.046 : H * 0.95) - top, gap = 44 * k; let best = null;
-    for (let cols = 2; cols <= 3; cols++) { const rows = Math.ceil(n / cols), w = Math.min((W * 0.90 - gap * (cols - 1)) / cols, (room - gap * (rows - 1)) / rows * asp); if (!best || w > best.w) best = { cols, rows, w }; }
-    const { cols, rows, w } = best, h = w / asp, y0 = top + (room - rows * h - (rows - 1) * gap) / 2, r = rng(this.reel.seed + 5);
+    const { W, H, k } = this, top = H * (tall ? 0.108 : 0.045), q = this.wall.card, room = q ? q.room : (this.logo ? this.wallFoot(tall).y - H * 0.046 : H * 0.95) - top, gap = 44 * k; let best = null;
+    for (let cols = 2; cols <= 3; cols++) for (const asp of [4 / 3, 1.15, 1, 0.85]) { const rows = Math.ceil(n / cols); if (rows > 1 && asp < 1) continue; const w = Math.min((W * 0.90 - gap * (cols - 1)) / cols, (room - gap * (rows - 1)) / rows * asp), size = w * w / asp; if (!best || size > best.size) best = { cols, rows, w, asp, size }; }
+    const { cols, rows, w, asp } = best, h = w / asp, y0 = top + (room - rows * h - (rows - 1) * gap) / 2, r = rng(this.reel.seed + 5);
     const at = Array.from({ length: n }, (_, i) => { const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), c = i % cols; return [W / 2 + (c - (inRow - 1) / 2) * (w + gap) + (r() - 0.5) * 12 * k, y0 + h / 2 + row * (h + gap) + (r() - 0.5) * 12 * k, (r() - 0.5) * 0.055]; });
     return { asp, w, at };
   }

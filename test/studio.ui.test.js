@@ -134,6 +134,11 @@ try {
   section('A tip on the screen, and no microphone');
   await go(p, '/job/s-rav4'); await p.waitForSelector('.tool'); await p.click('#tab-words'); await p.click('text=Use a tip for the cargo area'); await p.waitForTimeout(500);
   ok('one tap puts a tip on it', /along the grooves/.test((await jobNow(p)).reel.say)); await chk('words');
+  const wall = () => p.evaluate(async () => { const { getPlayer } = await import('/studio/js/app.js'), e = (await getPlayer()).E; return { d: e.duration, card: !!(e.wall && e.wall.card) }; }), bare = await wall();
+  await p.click('text=Add a real Google review'); await p.waitForSelector('.quote'); await p.waitForTimeout(500); const one = [await p.textContent('.quote blockquote'), await p.textContent('.quote figcaption b')], with1 = await wall(); await chk('a review');
+  ok('a review goes on the last screen, with time to read it', with1.card && with1.d > bare.d + 1.5 && one[0].length > 10, [bare, with1]); ok("he can't type over a customer's words", await p.locator('.quote input, .quote textarea, .quote [contenteditable]').count() === 0);
+  await p.click('text=Show a different one'); await p.waitForTimeout(500); ok('one tap shows another', await p.textContent('.quote blockquote') !== one[0] && (await jobNow(p)).reel.review.text !== one[0]);
+  await p.click('[aria-label="Take the review off"]'); await p.waitForTimeout(400); ok('and it comes off again', !(await jobNow(p)).reel.review && !(await wall()).card);
   await p.click('#tab-sound'); await p.click('text=Talk over it'); await p.waitForSelector('.talker'); await p.waitForTimeout(250); await chk('talk over it'); ok('the words to read are already there', /along the grooves/.test(await p.inputValue('#t-w')));
   await p.click('#t-w'); await p.waitForTimeout(200); ok('tapping the words never hides the record button for good', await p.locator('.rec').isVisible());
   await p.click('.rec'); await p.waitForSelector('text=Try again'); ok('with no microphone it says so and how to fix it', /microphone/i.test(await p.textContent('.talker .w-foot'))); await p.click('.talker [aria-label=Cancel]'); await p.waitForSelector('.talker', { state: 'detached' });

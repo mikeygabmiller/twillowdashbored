@@ -216,9 +216,10 @@ export async function renderTrack(E, { tools = true, beatId = 'none', voice = nu
     if (E.wall) {
       const t = E.wall.t0, n = Math.min(E.segs.length, 4);
       K.swish(t, 0.62, 0.7, 0.2, 380, 1500);
-      if (E.segs.length > 4) E.segs.slice(1).forEach((_, i) => K.pat(t + 0.46 + i * 0.09, 0.7, i % 2 ? 0.35 : -0.35));
+      if (E.wall.split) E.segs.slice(1).forEach((_, i) => K.pat(t + 0.46 + i * 0.09, 0.7, i % 2 ? 0.35 : -0.35));
       else for (let i = 0; i < n; i++) { const w = t + 0.30 + (n > 1 ? i * 0.10 : 0); K.pat(w + 0.24, 0.75, -0.3); K.pat(w + 0.42, 0.5, -0.4); if (i < n - 1) K.pat(w + 0.30, 0.6, 0.3); }
       K.pat(t + 0.68, 0.8, 0.25); K.pat(t + 0.82, 0.55, 0.35);
+      const c = E.wall.card; if (c) { K.swish(t + c.at, 0.6, 0.5, 0.2); K.pat(t + c.at + 0.58, 0.8, 0.1); for (let i = 0; i < 5; i++) { const f = 1320 * [1, 1.125, 1.25, 1.5, 1.6875][i]; K.tone('sine', () => f, t + c.at + 0.70 + i * 0.08, 0.34, { gain: (u) => 0.055 * Math.min(1, u / 0.003) * Math.exp(-u * 13), pan: (i - 2) * 0.12 }); } }
     }
   }
   if (beatId !== 'none') { K.out = bus; bus.gain.value = tools ? 0.85 : 1.05; beat(K, beatId, dur, E.segs.length ? E.segs[0].r0 : 0); }

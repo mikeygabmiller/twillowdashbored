@@ -82,6 +82,6 @@ export async function stills(E, job) {
   const sq = makeCanvas(1080, 1080), g = sq.getContext('2d'), [b, a] = cut(rt, frame(rt, 1), 1080, 1080); g.drawImage(a, 0, 0); g.save(); g.beginPath(); g.rect(0, 0, 540, 1080); g.clip(); g.drawImage(b, 0, 0); g.restore();
   const t = art.tapeBlank(1200, 84, { color: job.reel.tape, seed: 5, cut: [false, false] }); g.save(); g.translate(540, 540); g.rotate(Math.PI / 2 + 0.011); g.drawImage(t, -t.width / 2, -t.height / 2); g.restore();
   art.put(g, art.tapeLabel('Before', 62, { seed: 2, color: job.reel.tape }), 250, 120, { rot: -0.05 }); art.put(g, art.tapeLabel('After', 62, { seed: 3, color: job.reel.tape }), 830, 124, { rot: 0.04 }); await add('Half and half', sq);
-  E.set({ ...job.reel, format: '4:5', end: true, hook: '', note: '', say: '', voice: null }); E.size(1080, 1350); E.build(); E.draw(E.duration); const p = makeCanvas(1080, 1350); p.getContext('2d').drawImage(E.out, 0, 0); await add('Both prints', p);
+  E.set({ ...job.reel, format: '4:5', end: true, hook: '', note: '', say: '', voice: null, review: null }); E.size(1080, 1350); E.build(); E.draw(E.duration); const p = makeCanvas(1080, 1350); p.getContext('2d').drawImage(E.out, 0, 0); await add('Both prints', p);
   return out;
 }

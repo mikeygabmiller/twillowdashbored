@@ -9,7 +9,7 @@ import { toolById } from './tools.js';
 
 let logoP = null, fontP = null;
 export const logo = () => (logoP = logoP || (async () => { const i = new Image(); i.src = new URL('../img/logo.png', import.meta.url); await i.decode(); return i; })().catch(() => null));
-export const fonts = () => (fontP = fontP || Promise.all(['80px "Covered By Your Grace"', '800 80px "Barlow Condensed"', '700 80px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {}));
+export const fonts = () => (fontP = fontP || Promise.all(['80px "Covered By Your Grace"', '800 80px "Barlow Condensed"', '700 80px "Barlow Condensed"', '500 40px Barlow', '600 40px Barlow', '700 40px Barlow'].map((f) => document.fonts.load(f))).catch(() => {}));
 
 // The photos a reel uses, opened and ready.
 export async function pairsOf(job, only) {

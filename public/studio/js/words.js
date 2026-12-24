@@ -92,15 +92,16 @@ function recapWords({ of, towns = [] }, ask) {
   return { Instagram: join(top, ask ? 'Want yours done? Exact price in 60 seconds, link in bio.' : q, tags.join(' ')), Facebook: join(top, ask ? `Want yours done? Exact price in 60 seconds: ${LINK}` : q), Google: join(top, 'I come to you, in Snohomish and the towns around it.') };
 }
 
-// Straight off his Google profile, word for word. Never shorten one, never fix one.
+// Straight off his Google profile, word for word, slips and all. Never shorten one, never fix one,
+// never add one that isn't on mikeysdetailing.com/reviews/. Under 100 characters, or there's no
+// time to read it on the end of a reel.
 export const REVIEWS = [
-  ['Marlie P.', 'March 2026', 'Mikey does a great job! He is very easy to communicate with and he made my car sparkle.'],
   ['Monica M.', 'March 2025', 'Amazing! Super focused and detailed, my car looks wonderful!'],
-  ['Laura', 'February 2025', 'Excellent, detailed service at a fair price! Highly recommend.'],
   ['Cana C.', 'July 2025', 'Great service that came right to my house and affordable price!'],
+  ['Brittany H.', 'October 2026', '10/10 experience my car looks brand new!.'],
+  ['Laura', 'February 2025', 'Excellent, detailed service at a fair price! Highly recommend.'],
+  ['Marlie P.', 'March 2026', 'Mikey does a great job! He is very easy to communicate with and he made my car sparkle.'],
+  ['Marnie S.', 'April 2025', 'Affordable, convenient and easy to schedule : )'],
   ['Kailey B.', 'March 2025', 'The BEST!! My car hasn’t felt this clean since I got it! Highly recommend and will be back!'],
-  ['Ben G.', 'February 2026', 'Mikey was prompt, hardworking, professional, and a good communicator. Will certainly use him again for future detailing!'],
-  ['Tara H.', 'March 2025', 'He was so professional- well spoken, hard working and thorough. My car had never been detailed before. It looks amazing now.'],
-  ['Vijay M.', 'April 2025', 'Mikey was very punctual and informative about the work involved and was clear on process and pricing. He did a great job!'],
   ['Ruth H.', 'May 2026', 'Mikey did a wonderful job detailing our CRV and we plan to use his services again in the future!'],
 ].map(([by, when, text]) => ({ by, when, text }));

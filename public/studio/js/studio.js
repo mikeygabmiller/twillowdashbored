@@ -7,7 +7,7 @@ import { TOOLS, toolById } from './tools.js';
 import { FORMATS } from './engine.js';
 import { TAPES } from './art.js';
 import { BEATS } from './audio.js';
-import { hooksFor, tipFor, NOTES, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
+import { hooksFor, tipFor, NOTES, REVIEWS, KINDS, TOWNS, SPOTS, kindOf, later, sameDay } from './words.js';
 import { jobThumb } from './thumb.js';
 import { photoMeta } from './photos.js';
 import { wakeAudio } from './player.js';
@@ -57,6 +57,7 @@ export default async function studio(page, id) {
     else if (show === 'start') { P.pause(); P.seek(Math.min(0.8, g.lay * 0.6)); }
     else if (show === 'after') { P.pause(); P.seek(z.r1 + 0.85); }
     else if (show === 'end') { P.pause(); P.seek(E.duration); }
+    else if (show === 'wall') { P.pause(); P.t = E.wall ? E.wall.t0 : z.r1; P.play(); }
     else if (show === 'say') { P.pause(); P.seek(E.caps.length ? E.caps[0].t0 + 0.3 : 0.8); }
   }
   async function reload({ keepTime = true, thumbs = true } = {}) {
@@ -101,7 +102,7 @@ export default async function studio(page, id) {
         return h('div', { class: 'field' }, h('label', { for: 'w-' + key }, label), h('div', { class: 'inp' }, inp, h('button', { type: 'button', class: 'ib', 'aria-label': 'Clear', onclick: () => { inp.value = ''; change({ [key]: '', [key + 'Own']: true }, at_); } }, icon('close', 18))), sugg.length ? chips : null);
       };
       const swatch = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Tape color' }, Object.keys(TAPES).map((c) => h('button', { type: 'button', role: 'radio', 'aria-label': c, 'aria-checked': String(R.tape === c), style: { background: TAPES[c][1] }, onclick: (e) => { [...swatch.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); change({ tape: c }, 'start'); shared.thumbs.key = ''; jobThumb(job).catch(() => {}); } })));
-      return [field('On the tape at the start', 'hook', hooksFor(job.kind, job.recap), 'start'), tip(), field('After the reveal', 'note', [...facts, ...(job.recap ? NOTES.filter((x) => !/half/.test(x)) : NOTES)], 'after'), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
+      return [field('On the tape at the start', 'hook', hooksFor(job.kind, job.recap), 'start'), tip(), field('After the reveal', 'note', [...facts, ...(job.recap ? NOTES.filter((x) => !/half/.test(x)) : NOTES)], 'after'), rated(), h('div', { class: 'line' }, h('span', { class: 'lab' }, 'Tape color'), swatch), flip('Before and After labels', R.labels, (v) => change({ labels: v }, 'reveal'))];
     },
     sound() {
       const V = R.voice;
@@ -121,6 +122,14 @@ export default async function studio(page, id) {
       return [h('div', { class: 'spots' }, full.map((s, i) => spotRow(s, i, full))), h('div', { class: 'pair' }, btn('Add photos', async () => { const m = await import('./importer.js'); m.usePhotos(job); }, { ic: 'photos', kind: 'white' }), btn('Shoot another', () => go('/shoot/' + job.id), { ic: 'camera', kind: 'white' }))];
     },
   };
+  // A real review, taped up on the last screen. His to choose, never to edit.
+  function rated() {
+    const box = h('div', { class: 'field' }), next = () => { const i = (pref('review', -1) + 1) % REVIEWS.length; setPref('review', i); buzz(8); change({ review: REVIEWS[i], end: true }, 'wall'); paint(); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+    const paint = () => { const r = R.end && R.review; box.replaceChildren(h('span', { class: 'lab' }, 'A review on the last screen'), ...(r
+      ? [h('figure', { class: 'quote' }, h('span', { class: 'stars', role: 'img', 'aria-label': 'Five stars' }, '\u2605\u2605\u2605\u2605\u2605'), h('blockquote', null, r.text), h('figcaption', null, h('b', null, r.by), r.when), iconBtn('close', 'Take the review off', () => { change({ review: null }, 'end'); paint(); })), h('div', { class: 'chips' }, h('button', { type: 'button', onclick: next }, 'Show a different one'))]
+      : [h('div', { class: 'chips' }, h('button', { type: 'button', onclick: next }, 'Add a real Google review'))])); };
+    paint(); return box;
+  }
   // A tip to read while it washes. With his voice on it, these are the words he's saying.
   function tip() {
     let wait = 0; const put = (v) => { clearTimeout(wait); wait = 0; R.sayOn = true; change({ say: v }, 'say'); };

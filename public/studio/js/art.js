@@ -5,6 +5,7 @@ import { balance } from './say.js';
 
 export const MARKER = '"Covered By Your Grace"';
 export const SIGN = '"Barlow Condensed"';
+export const TYPE = 'Barlow';
 export const INK = '#0c0f16';
 export const TAPES = {
   blue: ['#4a9fe2', '#2f86cd', '#236fb0'],
@@ -348,6 +349,35 @@ export function strip(text, size, k, maxW) {
     g.font = font; g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; lines.forEach((l, i) => g.fillText(l, w / 2, i * lh + lh * 0.5 + px * 0.335));
     c.pad = pad; c.w0 = w; c.h0 = h; return c;
   });
+}
+
+/* What a customer wrote, on white paper like the prints. Typed, not in marker, because it's their
+ * words and not his. As big as fits in a few even lines. The stars are left off: they go on one at
+ * a time once it's stuck down. */
+function evenLines(words, wide, maxW) { // the same number of lines, all about as long as each other
+  const wrap = (w) => { const out = []; let l = ''; for (const x of words) { const t = l ? l + ' ' + x : x; if (l && wide(t) > w) { out.push(l); l = x; } else l = t; } out.push(l); return out; };
+  let best = wrap(maxW), lo = maxW / 3, hi = maxW; const n = best.length;
+  for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2, L = wrap(m); if (L.length > n || L.some((l) => wide(l) > m)) lo = m; else { hi = m; best = L; } }
+  return best;
+}
+export function reviewCard(r, k, maxW, tall) {
+  return remember(`rev|${r.by}|${r.text.length}|${k.toFixed(3)}|${Math.round(maxW)}|${tall}`, () => {
+    const probe = makeCanvas(4, 4).getContext('2d'), wide = (s, font) => { probe.font = font; return probe.measureText(s).width; }, words = `\u201c${r.text}\u201d`.split(' ');
+    let px, side, say, lines; for (let z = tall ? 60 : 52; z >= 38; z -= 2) {
+      px = Math.max(8, Math.round(z * k)); side = px * 0.95; say = `600 ${px}px ${TYPE}`; lines = evenLines(words, (s) => wide(s, say), maxW - side * 2);
+      if (lines.length <= (r.text.length > 66 && (tall || z < 45) ? 3 : 2)) break;
+    }
+    const sm = Math.round(Math.max(36 * k, px * 0.70)), star = px * 0.46, who = `700 ${sm}px ${TYPE}`, src = `500 ${sm}px ${TYPE}`, lh = Math.round(px * 1.24), nw = wide(r.by, who), gap = sm * 0.55;
+    const w = Math.ceil(Math.max(...lines.map((l) => wide(l, say)), nw + gap + wide('Google review', src), star * 12) + side * 2), y0 = side * 0.92 + star * 2 + px * 0.36, h = Math.ceil(y0 + lines.length * lh + px * 0.36 + sm + side * 0.80);
+    const c = makeCanvas(w, h), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
+    g.font = say; g.fillStyle = '#000'; lines.forEach((l, i) => g.fillText(l, side, y0 + i * lh + px * 0.94));
+    const y = h - side * 0.80 - sm * 0.10; g.font = who; g.fillText(r.by, side, y); g.font = src; g.fillStyle = '#4d5860'; g.fillText('Google review', side + nw + gap, y);
+    c.star = { x: side + star, y: side * 0.92 + star, r: star, step: star * 2.35 }; return c;
+  });
+}
+export function star(ctx, x, y, r, color = '#f5a300') {
+  if (r <= 0) return; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.47 : r * 1.08; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  ctx.closePath(); ctx.fillStyle = ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.lineWidth = r * 0.16; ctx.fill(); ctx.stroke();
 }
 
 export { smooth };

@@ -1,6 +1,7 @@
 // 50/50 (/studio/), the parts that need no browser: that it opens (every file it asks for
 // is there and exports what's imported), that the offline copy is current, that every
 // automatic wash really reaches every corner, and that the words keep to his rules.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,7 +71,11 @@ ok('speaks as one person, never a team', !/\b(we|our|us|we're|we'll)\b/i.test(sa
 ok('never claims to be licensed or insured, never names a price or his own car', !/licen[sc]ed|insured|\$\d|\bAccord\b/i.test(said));
 const T = (d, h, m) => new Date(2026, 9, d, h, m).getTime();
 ok('"3 hours later" only when the photos prove it', later(T(5, 13, 0), T(5, 16, 5)) === '3 hours 5 min later' && later(T(5, 13, 0), T(6, 9, 0)) === '' && later(0, T(5, 16, 0)) === '' && later(T(5, 16, 0), T(5, 13, 0)) === '', later(T(5, 13, 0), T(5, 16, 5)));
-ok('reviews are whole: a name, a month and the words', REVIEWS.length > 2 && REVIEWS.every((r) => r.by && /^\w+ \d{4}$/.test(r.when) && r.text.length > 20));
+ok('reviews are whole: a name, a month and the words, short enough to read on the last screen', REVIEWS.length > 2 && REVIEWS.every((r) => r.by && /^\w+ \d{4}$/.test(r.when) && r.text.length > 10 && r.text.length < 100));
+// Checked against mikeysdetailing.com/reviews/ on 2026-12-24. If this fails, somebody changed a customer's words (their
+// typos are theirs) or added a review: check it against that page first, then put the new sum here.
+const sum = createHash('sha256').update(REVIEWS.map((r) => [r.by, r.when, r.text].join('|')).join('\n')).digest('hex').slice(0, 16);
+ok("nobody has changed a customer's words", sum === '02b9159faf614c8f', sum);
 
 section('Words on the screen');
 const tips = KINDS.filter((k) => k.say).map((k) => [k.id, k.say, phrases(k.say)]);

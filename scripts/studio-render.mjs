@@ -11,10 +11,12 @@
 //   --tool spray    or choose the tool yourself (see TOOLS in tools.js)
 //   --say "text"    a tip to read while it washes, or `--say tip` for the one that suits --kind
 //   --voice a.wav   somebody talking over it: the tools step back, --say follows the voice
+//   --review "Monica M."   end on one of his real Google reviews (see REVIEWS in words.js)
 //   --recap         the pairs are different cars, so the caption never says "same car"
 //   --hook --note --town --format 9:16|4:5|1:1 --tape blue --beat none --speed 1 --seed 7
 //   --no-sound --no-labels --no-end
-//   --stills T,T    a sheet of frames instead of a video.  --at 0.5  half size, much quicker
+//   --stills T,T    a sheet of frames instead of a video, or one frame at full size (a cover).
+//   --at 0.5        half size, much quicker
 //   --captions      also prints what to post with it
 // A video needs ffmpeg. Frames are split between a few browsers because each one depends only
 // on its time, never on the one before.
@@ -50,7 +52,7 @@ const hands = await Promise.all(Array.from({ length: N }, async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage(); p.on('pageerror', (e) => { console.error('page error: ' + e.message); process.exitCode = 1; }); await p.goto(url); return { b, p };
 }));
-const setup = async ({ n, own, reel, kind, scale, say, voice, recap }) => {
+const setup = async ({ n, own, reel, kind, scale, say, voice, recap, review }) => {
   const [P, H, W, E0, A, Y] = await Promise.all(['player', 'photos', 'words', 'engine', 'audio', 'say'].map((m) => import(`/studio/js/${m}.js`))), k = W.kindOf(kind), said = [];
   const c = document.createElement('canvas'), f = E0.FORMATS[reel.format]; c.width = Math.round(f.w * scale / 2) * 2; c.height = Math.round(f.h * scale / 2) * 2; const E = await P.makeEngine(c);
   const get = async (i, j) => { const r = await fetch(`/in/${i}/${j}`); return H.readFile(new File([await r.blob()], `${i}-${j}.jpg`, { type: r.headers.get('content-type') })); }; let ok = true;
@@ -60,14 +62,16 @@ const setup = async ({ n, own, reel, kind, scale, say, voice, recap }) => {
   }
   if (voice) { const b = window.V = await A.openVoice(await (await fetch('/voice')).blob()); reel.voice = { at: 1, dur: b.duration, marks: Y.talking(b.getChannelData(0), b.sampleRate) }; }
   reel.say = say === 'tip' ? W.sayFor({ kind, recap }) : say;
+  if (review) { reel.review = W.REVIEWS.find((r) => r.by === review); if (!reel.review) throw new Error(`no review by ${review}`); }
   E.set({ ...E0.DEFAULT_REEL, ...reel, tool: reel.tool || (!ok ? 'snap' : k ? k.tool : 'tape') }); E.build(); window.E = E; return { said, d: E.duration, w: E.W, h: E.H, tool: E.segs.map((s) => s.tool).join(', '), segs: E.segs.map((s) => [s.lay, s.r0, s.r1].map((x) => +x.toFixed(2))) };
 };
-const info = (await Promise.all(hands.map(({ p }) => p.evaluate(setup, { n: files.map((f) => f.length), own, reel, kind: arg.kind || '', scale: +arg.at || 1, say: arg.say || '', voice: !!arg.voice, recap: arg.recap ? { of: '', towns: [] } : null }))))[0];
+const info = (await Promise.all(hands.map(({ p }) => p.evaluate(setup, { n: files.map((f) => f.length), own, reel, kind: arg.kind || '', scale: +arg.at || 1, say: arg.say || '', voice: !!arg.voice, review: arg.review || '', recap: arg.recap ? { of: '', towns: [] } : null }))))[0];
 info.said.forEach((s, i) => console.log(`pair ${i + 1}: ${s}`)); console.log(`${info.tool}, ${info.d.toFixed(1)} s, ${info.w}x${info.h}, washes at ${info.segs.map((s) => s[1] + ' to ' + s[2]).join(' and ')}`);
 mkdirSync(dirname(out), { recursive: true }); const t0 = Date.now();
 if (stills) {
   const b64 = await hands[0].p.evaluate(async (ts) => {
-    const E = window.E, w = 270, h = Math.round(w * E.H / E.W), cols = Math.min(6, ts.length), c = document.createElement('canvas'); c.width = cols * (w + 6); c.height = Math.ceil(ts.length / cols) * (h + 6); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#777'; g.fillRect(0, 0, c.width, c.height);
+    const E = window.E; if (ts.length === 1) { E.draw(ts[0]); return E.out.toDataURL('image/jpeg', 0.94).split(',')[1]; }
+    const w = 270, h = Math.round(w * E.H / E.W), cols = Math.min(6, ts.length), c = document.createElement('canvas'); c.width = cols * (w + 6); c.height = Math.ceil(ts.length / cols) * (h + 6); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#777'; g.fillRect(0, 0, c.width, c.height);
     ts.forEach((t, i) => { E.draw(t); const x = (i % cols) * (w + 6), y = Math.floor(i / cols) * (h + 6); g.drawImage(E.out, x, y, w, h); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, 48, 20); g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(t.toFixed(2), x + 6, y + 15); });
     return c.toDataURL('image/jpeg', 0.9).split(',')[1];
   }, stills); writeFileSync(out, Buffer.from(b64, 'base64'));
