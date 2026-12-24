@@ -61,6 +61,7 @@ for (const of of ['', 'December', 'this year']) for (const towns of [[], ['Duval
 const each = (f) => all.filter((x) => !f(x)).slice(0, 2);
 ok('no phone number in a Google post', !each((x) => !/\d{3}[-. )]*\d{3}[-. ]*\d{4}/.test(x.c.Google)).length);
 ok('no hashtags on Facebook or Google', !each((x) => !/#/.test(x.c.Facebook + x.c.Google)).length);
+ok('a photo he never named is not called an interior', !captions({ kind: '', spots: spots(1) }).Instagram.includes('#interior') && captions({ kind: 'mat', spots: spots(1) }).Instagram.includes('#interior') && !captions({ kind: 'wheels', spots: spots(1) }).Instagram.includes('#interior'));
 ok('three to five hashtags on Instagram', !each((x) => { const n = (x.c.Instagram.match(/#\w+/g) || []).length; return n >= 3 && n <= 5; }).length);
 ok('Instagram never prints a link, Facebook prints the real one when it asks', !each((x) => !/https?:/.test(x.c.Instagram) && (!x.ask || (/link in bio/.test(x.c.Instagram) && /https:\/\/mikeysdetailing\.com/.test(x.c.Facebook)))).length);
 ok('only asks for the booking when he turns that on', !each((x) => x.ask || !/Want yours done/.test(Object.values(x.c).join(' '))).length);

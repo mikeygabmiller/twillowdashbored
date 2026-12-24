@@ -7,7 +7,7 @@
  * The two lines between the marks are written by `node scripts/studio-sw.mjs`. Run it
  * after changing anything in public/studio; test/studio.test.js fails until you do. */
 /* stamp */
-const NAME = 'fifty-5d067e06c5';
+const NAME = 'fifty-3eae2c4441';
 const FILES = ["./fonts/Barlow-400.woff2","./fonts/Barlow-500.woff2","./fonts/Barlow-600.woff2","./fonts/Barlow-700.woff2","./fonts/BarlowCondensed-700.woff2","./fonts/BarlowCondensed-800.woff2","./fonts/CoveredByYourGrace-400.woff2","./img/icon-192.png","./img/icon-512.png","./img/icon-mask.png","./img/logo.png","./","./js/align.js","./js/app.js","./js/art.js","./js/audio.js","./js/engine.js","./js/exif.js","./js/export.js","./js/fit.worker.js","./js/fix.js","./js/gl.js","./js/home.js","./js/ideas.js","./js/importer.js","./js/level.js","./js/live.js","./js/photos.js","./js/player.js","./js/recap.js","./js/samples.js","./js/save.js","./js/say.js","./js/shaders.js","./js/shared.js","./js/shoot.js","./js/show.js","./js/split.js","./js/store.js","./js/studio.js","./js/talk.js","./js/thumb.js","./js/tools.js","./js/ui.js","./js/util.js","./js/wash.js","./js/words.js","./lib/aac-encoder.worker.js","./lib/mp4-muxer.js","./manifest.webmanifest","./samples/cargo-after.jpg","./samples/cargo-before.jpg","./samples/fits.json","./samples/mat-after.jpg","./samples/mat-before.jpg","./samples/print-mat.jpg","./samples/print-mdx.jpg","./samples/print-rav4.jpg","./samples/print-wheel.jpg","./samples/rav4-after.jpg","./samples/rav4-before.jpg","./samples/seat-after.jpg","./samples/seat-before.jpg","./samples/wheel-after.jpg","./samples/wheel-before.jpg","./studio.css"];
 /* end stamp */
 const HOME = new URL('./', self.location).href;

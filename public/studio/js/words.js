@@ -78,7 +78,7 @@ export function captions(job, { ask = false } = {}) {
   const k = kindOf(job.kind), n = job.spots.filter((s) => s.on).length, it = n > 1 && !(k && k.id === 'whole') ? 'car' : k ? k.it : 'car';
   const top = `Same ${it}, before and after.${job.town ? ` This one was in ${job.town}.` : ''}`;
   const tip = k && k.tip && !(n > 1) ? k.tip : '', q = k ? k.ask : 'Which side looks more like yours?';
-  const outside = k && (k.out || /^(paint|wheels|headlight|glass|whole)$/.test(k.id));
+  const outside = !k || k.out || /^(paint|wheels|headlight|glass|whole)$/.test(k.id); // never told what it is: don't call a wheel an interior
   const tags = [county(job.town ? [job.town] : []), '#mobiledetailing', outside ? '#cardetailing' : '#interiordetailing', '#beforeandafter', job.town ? tag(job.town) : '#pnw'];
   const join = (...a) => a.filter(Boolean).join('\n\n');
   return {
