@@ -181,6 +181,19 @@ try {
   await q.evaluate(() => { sessionStorage.after = '1'; }); await q.click('.waiting .open'); await q.waitForSelector('.ghost:not([hidden])'); ok('the before shows through for the second visit', true);
   await q.waitForURL(/#\/job\//, { timeout: 45000 }); await q.waitForSelector('.tool'); const shot = await jobNow(q); ok('it took the after by itself once it lined up, and the reel was ready', shot.spots[0].ok && !!shot.spots[0].after, shot.spots[0]); await cam.c.close();
 
+  section('Saving the video on a phone that fights back');
+  // This Chromium can't write H.264, so the good path is checked by hand in real Chrome (docs/STUDIO.md).
+  // Here the phone says it can and then fails every single way, and a video has to come out anyway.
+  const bad = await open({ serviceWorkers: 'block' }), w = bad.p; await w.addInitScript(() => {
+    window.tried = []; window.VideoEncoder = class { constructor() { this.state = 'unconfigured'; } configure(k) { this.state = 'configured'; this.k = k; } encode() { window.tried.push([this.k.width, this.k.hardwareAcceleration || '']); throw new Error('no'); } get encodeQueueSize() { return 0; } async flush() {} close() { this.state = 'closed'; } };
+    window.VideoEncoder.isConfigSupported = async () => ({ supported: true });
+  });
+  await w.goto(url); await w.waitForSelector('.tile'); await w.evaluate(async () => { const E = await import('/studio/js/engine.js'); Object.assign(E.FORMATS['9:16'], { w: 270, h: 480 }); }); await go(w, '/job/s-mat'); await w.waitForSelector('.tool'); await w.waitForTimeout(500);
+  await w.click('text=Save video'); await w.waitForSelector('.save.done', { timeout: 90000 }); const tried = await w.evaluate(() => window.tried);
+  ok('it tries the chip, then software, then both smaller, by itself', JSON.stringify(tried) === JSON.stringify([[270, ''], [270, 'prefer-software'], [180, ''], [180, 'prefer-software']]), tried);
+  const film = await w.evaluate(async () => { const v = document.querySelector('.save.done video'); if (!v.videoWidth) await new Promise((r) => { v.onloadeddata = r; setTimeout(r, 4000); }); return [v.videoWidth, v.videoHeight]; }); ok('and still comes out with a video', film[0] === 270 && film[1] === 480, film);
+  ok("and says Instagram may not take it, before he finds out", /Instagram may not take this one/.test(await w.locator('.save.done .hint').first().textContent())); await bad.c.close();
+
   section('His voice over it');
   // a pretend microphone that says four words, with a breath between them
   const mic = await open({ permissions: ['microphone'], serviceWorkers: 'block' }), m = mic.p; await m.addInitScript(() => {

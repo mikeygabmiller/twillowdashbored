@@ -5,7 +5,7 @@ import { makeEngine, pairsOf, voiceOf } from './player.js';
 import { renderTrack } from './audio.js';
 import { saveVideo, canExport, toJpeg, Stopped } from './export.js';
 import { FORMATS, DEFAULT_REEL } from './engine.js';
-import { keepFile, saveJob } from './store.js';
+import { keepFile, saveJob, pref, setPref } from './store.js';
 import { captions, kindOf } from './words.js';
 import { picture } from './photos.js';
 import { makeCanvas, wait } from './util.js';
@@ -26,10 +26,10 @@ export async function saveSheet(job) {
     const ps = await pairsOf(job), max = ps.length > 2 ? 1600 : ps.length > 1 ? 1900 : 2200; for (const p of ps) { E.addPair(p, max); await wait(0); }
     E.set({ ...DEFAULT_REEL, ...job.reel }); E.build(); E.draw(0); const voice = await voiceOf(job).catch(() => null);
     const track = job.reel.sound || voice || (job.reel.beat && job.reel.beat !== 'none') ? await renderTrack(E, { tools: job.reel.sound, beatId: job.reel.beat || 'none', voice }).catch(() => null) : null;
-    const t0 = performance.now(); let said = 0;
+    let t0 = performance.now(), said = 0; const way = pref('way', { n: 0, at: 0 }); // what worked last time, good for a week: one bad day shouldn't cost him full size forever
     line.textContent = 'Drawing every frame';
-    const out = await saveVideo(E, track, { fps: 30, signal: sig, onprogress: (v) => { prog(v); const n = performance.now(); if (v > 0.04 && n - said > 900) { said = n; const left = (n - t0) / 1000 * (1 - v) / v; line.textContent = v > 0.985 ? 'Finishing up' : `Keep this open, ${secs(left)} left`; } } });
-    const cover = await toJpeg(coverOf(E)); buzz([18, 60, 18]); s.unlock(); keepFile(job.id, out.blob, { ext: out.ext, at: Date.now() }); job.made = Date.now(); saveJob(job, false).catch(() => {});
+    const out = await saveVideo(E, track, { fps: 30, signal: sig, first: way.at > Date.now() - 6e8 ? way.n : 0, onretry: () => { t0 = said = performance.now(); line.textContent = 'This phone wants it done another way. Starting over.'; }, onprogress: (v) => { prog(v); const n = performance.now(); if (v > 0.04 && n - said > 900) { said = n; const left = (n - t0) / 1000 * (1 - v) / v; line.textContent = v > 0.985 ? 'Finishing up' : `Keep this open, ${secs(left)} left`; } } });
+    if (out.way !== way.n) setPref('way', { n: out.way < 4 ? out.way : 0, at: Date.now() }); const cover = await toJpeg(coverOf(E)); buzz([18, 60, 18]); s.unlock(); keepFile(job.id, out.blob, { ext: out.ext, at: Date.now() }); job.made = Date.now(); saveJob(job, false).catch(() => {});
     finished(s, job, out, cover, E);
   } catch (e) {
     if (e instanceof Stopped || sig.stop) return; console.error(e); s.unlock(); s.title("The video didn't finish");
@@ -68,7 +68,7 @@ function finished(s, job, out, cover, E) {
   const invite = h('button', { type: 'button', class: 'flip', role: 'switch', 'aria-checked': 'false', onclick: () => { ask = !ask; invite.setAttribute('aria-checked', String(ask)); fill(); } }, h('span', null, 'Ask for the booking', h('small', null, 'About one post in four. The rest do better just being useful.')), h('i', { 'aria-hidden': 'true' })); fill();
   const pics = h('div', { class: 'stills' }, h('p', { class: 'doing' }, 'Making the pictures'));
   s.body.replaceChildren(h('div', { class: 'save done' }, h('div', { class: 'got' }, v, h('div', { class: 'acts' },
-    btn('Share it', async () => { const ok = await copy(true); if (ok) toast('Caption copied too. Paste it into the post.'); await shareFile(out.blob, job, { ext: out.ext }); }, { ic: 'share', kind: 'red', cls: 'wide' }), btn('Save to phone', () => keepOnPhone(out.blob, job, out.ext), { ic: 'save', kind: 'white', cls: 'wide' }), h('p', { class: 'hint' }, `${E.duration.toFixed(0)} seconds, ${(out.blob.size / 1e6).toFixed(0)} MB`))),
+    btn('Share it', async () => { const ok = await copy(true); if (ok) toast('Caption copied too. Paste it into the post.'); await shareFile(out.blob, job, { ext: out.ext }); }, { ic: 'share', kind: 'red', cls: 'wide' }), btn('Save to phone', () => keepOnPhone(out.blob, job, out.ext), { ic: 'save', kind: 'white', cls: 'wide' }), h('p', { class: 'hint' }, `${E.duration.toFixed(0)} seconds, ${(out.blob.size / 1e6).toFixed(0)} MB${out.odd ? ". This browser couldn't make the usual kind of video, so Instagram may not take this one. Updating Chrome usually fixes that." : ''}`))),
     h('h3', null, 'Caption'), seg, box, invite, btn('Copy caption', () => copy(), { ic: 'copy', kind: 'white', cls: 'wide' }), kindOf(job.kind) ? null : h('p', { class: 'hint' }, "Tap the job's name in the studio and say what it is, and the caption gets a useful tip about it."),
     h('h3', null, 'Pictures to go with it'), pics));
   setTimeout(async () => { try { const list = await stills(E, job); pics.replaceChildren(...list.map((p) => { const src = URL.createObjectURL(p.blob); return h('button', { type: 'button', class: 'still', onclick: () => shareFile(p.blob, job, { ext: 'jpg' }), 'aria-label': `Share: ${p.name}` }, h('img', { src, alt: p.name }), h('span', null, p.name)); })); } catch (e) { console.error(e); pics.replaceChildren(h('p', null, "The pictures didn't get made. The video is fine.")); } finally { E.dispose(); } }, 300);

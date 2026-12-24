@@ -34,6 +34,11 @@ on an open web address and this repo is public:** nothing private goes in it.
 
 - **Photos never leave the phone.** That also means a phone reset loses the jobs, and the
   laptop doesn't see them. Saved videos are ordinary files.
+- **Saving works down a list by itself** (`WAYS` in `export.js`): the phone's video chip at full
+  size, its software, then both at 720p, and last, filming the screen. It opens the finished
+  file and looks at it (`looksRight`), because a chip can say yes and hand back green. That
+  check only says no when it's sure: its first version threw away a good video over one fast
+  frame. What worked is where it starts for the next week. The sound falls back the same way.
 - `lib/` holds two small open source pieces (MP4 writer, AAC encoder); licences beside them.
 - **A recap borrows its photos from the jobs it was made of,** so `removeJob` only deletes a
   photo nobody else uses. It names a month only when every photo carries its own date, and
