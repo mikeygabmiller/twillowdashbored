@@ -10,7 +10,7 @@ the morning"). Read this before changing the page or helping with the frame.
 
 Code: `public/wall.html` (the page, ES5 only: the frame's WebView is old) and
 the wall block in `src/index.js` (`/api/wall`, `/api/wall/meditation`).
-Tests: `test/wall.test.js`, `test/wall.ui.test.js`.
+Tests: `test/wall.test.js`, `test/wall.ui.test.js`, `test/wallprayers.ui.test.js`.
 
 - **Morning:** the feast on the **traditional 1962 calendar, always**
   (Missale Meum), with the saint's portrait (Wikipedia) or, failing that, a
@@ -70,8 +70,7 @@ Decisions he made (don't undo without asking):
 - **No boxes and no small grey labels** on the home screen. Size and spacing do
   the sorting. It has to read from bed.
 - **Nothing cut off, nothing scrolled.** Prayers shrink to fit or split into
-  pages. The night prayers come one at a time, each staying as long as it takes
-  to pray it, never under 20 seconds.
+  pages. The night prayers come one at a time, at his pace.
 - Mostly-black pages glow grey on this screen, so the painting covers the day.
   At night the screen is warm and dim (and turned down, if Fully Kiosk's
   JavaScript interface is on).
@@ -83,12 +82,26 @@ Decisions he made (don't undo without asking):
 
 - Starts on the home screen. A tap opens the detailed pages (swiping still
   works); after a few idle minutes (setup: 1/3/5/10) it goes back to the home screen.
-- Stopping the alarm opens **morning prayers, one step at a time**: offering →
-  his meditation → the day. Finishing is saved (`done.am`) for "N days running".
-  Before noon, until he's prayed them, the home screen shows a Morning prayers button.
-- 9 PM to 5 AM: the night home screen (candle, night prayers in turn, tomorrow,
-  alarm, Goodnight). Goodnight turns it black until 5. At 5 it's back to the
-  painting.
+- **Morning prayers wait on the screen** (2026-12-26, his answers: he forgets
+  or is rushed; "already on the screen"; about 3 minutes; English). From when
+  the screen comes on until noon the first prayer is there, with the time, no
+  alarm or tap needed, until he prays them or taps Skip (that day only; the
+  home screen keeps a button). Offering → his meditation → three saints → the
+  day. Stopping the alarm opens them too.
+- **Night prayers are guided** (same day, in place of a timer): Next at his own
+  pace on the night home screen. Act of Contrition → St. Michael → Angel of God →
+  Visit, we beseech Thee → Our Lady's anthem for the season → three saints →
+  Into Thy hands. "Amen, goodnight" counts the night and turns it black until
+  5; plain Goodnight only turns it black. **No examen: he was offered it and
+  didn't pick it.**
+- **Days in a row**, mornings and nights apart (his pick over "days this
+  month"). A night counts for the evening before until the screen comes on
+  (`eveningOf()`). Kept on the frame (`wall-owed`) until the server has it.
+- He passed on: Latin, midday prayers, an intentions list, a guided Rosary, a
+  bedtime bell.
+- Anthem dates (`anthemFor`): Alma from the Saturday before Advent, Ave Regina
+  from the night of Feb 2, Regina Caeli from Holy Saturday night, Salve from the
+  Saturday after Pentecost.
 - Setup → Home screen turns each part on or off.
 
 The detailed pages above (Morning, Pray, Coming up, Night) are still there: a tap
