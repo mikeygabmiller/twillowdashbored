@@ -205,9 +205,9 @@ r = await call('POST', '/api/wall', { body: { finished: { kind: 'noon', date: 's
 ok(r.data.setup.done.am.join() === '2026-12-02,2026-12-03', 'each finished morning kept once, in order; nonsense ignored: ' + r.data.setup.done.am.join());
 r = await call('POST', '/api/wall', { body: { done: { am: ['1999-01-01'] } } });
 ok(r.data.setup.done.am.join() === '2026-12-02,2026-12-03', 'the frame cannot overwrite the whole list');
-for (let i = 1; i <= 70; i++) await call('POST', '/api/wall', { body: { finished: { kind: 'pm', date: '2027-' + String(Math.ceil(i / 28)).padStart(2, '0') + '-' + String(((i - 1) % 28) + 1).padStart(2, '0') } } });
+for (let i = 0; i < 70; i++) await call('POST', '/api/wall', { body: { finished: { kind: 'pm', date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10) } } });
 r = await call('GET', '/api/wall');
-ok(r.data.setup.done.pm.length === 60 && r.data.setup.done.pm[59] === '2027-03-14', 'only the last 60 are kept');
+ok(r.data.setup.done.pm.length === 70 && r.data.setup.done.pm[69] === '2027-03-11', 'a count past 60 days in a row is not cut short: ' + r.data.setup.done.pm.length);
 
 console.log('\nAn old business setup is ignored, not rewritten');
 store.set('wall', JSON.stringify({ pages: [{ name: 'This week', theme: 'huge', s: ['week', 'money'] }], todo: [{ text: 'keep me', done: false }] }));

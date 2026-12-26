@@ -158,7 +158,7 @@ function publicBase() { return String(ENV.PUBLIC_BASE_URL || BASE_URL || '').rep
 // <build> ✓" so you can confirm at a glance that the LIVE url (not just a preview
 // build) is serving this exact version — front-end assets and Worker script alike.
 // A "⚠ mismatch" means they came from different deploys. See DEPLOY.md.
-const BUILD = '2026-12-26·plain-captions';
+const BUILD = '2026-12-26·wall-prayers';
 
 // Truthy-check a Worker var/secret. Used for kill switches that must work even
 // when KV writes are blocked (the in-app toggles all persist to KV, so they're
@@ -28986,7 +28986,7 @@ function wallClean(data, cur) {
     const d = { am: [], pm: [] }, had = (cur && cur.done) || {};
     for (const k of ['am', 'pm']) d[k] = (Array.isArray(had[k]) ? had[k] : []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x)));
     if (!d[fin.kind].includes(fin.date)) d[fin.kind].push(fin.date);
-    d[fin.kind] = d[fin.kind].sort().slice(-60);
+    d[fin.kind] = d[fin.kind].sort().slice(-400);  // over a year, so his days in a row never stop at a cap
     out.done = d;
   }
   if (data.night && typeof data.night === 'object') {

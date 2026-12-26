@@ -169,7 +169,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* Night */
 .np{position:relative;padding:0}
-.np .in{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:1.8rem 2.4rem 3rem}
+.np .in{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:1.3rem 2.2rem 1.2rem}
+.np .in h3{margin:.8rem 0 .15rem}
+.np .in.prayer{line-height:1.3}
 .np:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4rem;border-radius:0 0 var(--r) var(--r);background:-webkit-linear-gradient(bottom,var(--cardSolid),rgba(0,0,0,0));background:linear-gradient(to top,var(--cardSolid),rgba(0,0,0,0));pointer-events:none}
 .nightart{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:0;background:radial-gradient(ellipse at 50% 75%,rgba(255,140,60,.22) 0,rgba(0,0,0,0) 62%),var(--card)}
 .nightart svg{height:13rem;width:auto}
@@ -282,6 +284,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #home .ncand{position:absolute;left:4%;top:6%;height:56%;width:24%;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
 #home .ncand svg{height:100%;width:auto}
 #home .npr{position:absolute;left:31%;right:5%;top:6%;height:56%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:center;justify-content:center}
+#home .npr .nh{-webkit-flex:none;flex:none;font-size:1.15rem;color:#a87d5e;margin-bottom:.8rem}
 #home .npr h3{-webkit-flex:none;flex:none;font-weight:600;font-size:1rem;letter-spacing:.24em;text-transform:uppercase;color:#e08a5a;margin-bottom:.9rem}
 #home .npr .pt{-webkit-flex:0 1 auto;flex:0 1 auto;min-height:0;overflow:hidden;font-family:Cormorant,Georgia,serif;font-size:2.6rem;line-height:1.38}
 #home .npr .pt p+p{margin-top:.7rem}
@@ -305,6 +308,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 #steps .tint{position:absolute;left:0;right:0;bottom:0;height:45%;opacity:.5;background:-webkit-linear-gradient(bottom,var(--accS),rgba(0,0,0,0));background:linear-gradient(to top,var(--accS),rgba(0,0,0,0))}
 #steps .sh{position:relative;-webkit-flex:none;flex:none;height:5.2rem;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-between;justify-content:space-between;padding:0 4rem}
 #steps .sh .eyebrow{color:var(--acc)}
+#steps .sh .r{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#steps .sh .ck{font-family:Cormorant,Georgia,serif;font-weight:600;font-size:4.2rem;line-height:1;margin-right:1rem;font-variant-numeric:lining-nums;-webkit-font-feature-settings:'lnum' 1;font-feature-settings:'lnum' 1}
 #steps .sh button{background:transparent;border:0;color:rgba(246,241,233,.6);font-weight:600;font-size:1.3rem;padding:1.2rem 1.6rem;margin-right:-1.6rem}
 #steps .sb{position:relative;-webkit-flex:1 1 0;flex:1 1 0;min-height:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:.6rem 9rem 0}
 #steps .sb h1{-webkit-flex:none;flex:none;font-family:Cormorant,Georgia,serif;font-weight:600;font-size:4rem;line-height:1}
@@ -372,13 +377,38 @@ function secs(p){return(p.s||[]).map(function(k){return k==='rosary'?'art':k})}
 
 // Public-domain prayers, in the traditional wording he'd hear at a Latin Mass parish.
 var MORNING='O Jesus, through the Immaculate Heart of Mary, I offer Thee my prayers, works, joys and sufferings of this day, for all the intentions of Thy Sacred Heart, in union with the Holy Sacrifice of the Mass throughout the world, in reparation for my sins, for the intentions of all our associates, and in particular for the intentions of the Holy Father. Amen.';
+// His picks for the night (2026-12-26): contrition, St. Michael and the angels,
+// Our Lady and the saints, in about three minutes. No examen: he was offered
+// one and left it out.
 var NIGHT=[
- ['Look back on the day','Where did I see God today? Where did I fall short, in thought, word or deed, in what I did and in what I failed to do? Whom do I need to forgive, or ask to forgive me?'],
  ['Act of Contrition','O my God, I am heartily sorry for having offended Thee, and I detest all my sins, because I dread the loss of Heaven and the pains of Hell; but most of all because they offend Thee, my God, Who art all good and deserving of all my love. I firmly resolve, with the help of Thy grace, to confess my sins, to do penance, and to amend my life. Amen.'],
- ['Visit, we beseech Thee','Visit, we beseech Thee, O Lord, this dwelling, and drive far from it all snares of the enemy; let Thy holy Angels dwell herein to preserve us in peace, and may Thy blessing be upon us always. Through Christ our Lord. Amen.'],
+ ['St. Michael','St. Michael the Archangel, defend us in battle; be our protection against the wickedness and snares of the devil. May God rebuke him, we humbly pray; and do thou, O Prince of the heavenly host, by the power of God, thrust into Hell Satan and all the evil spirits who prowl about the world seeking the ruin of souls. Amen.'],
  ['Angel of God','Angel of God, my guardian dear, to whom God\'s love commits me here, ever this night be at my side, to light and guard, to rule and guide. Amen.'],
+ ['Visit, we beseech Thee','Visit, we beseech Thee, O Lord, this dwelling, and drive far from it all snares of the enemy; let Thy holy Angels dwell herein to preserve us in peace, and may Thy blessing be upon us always. Through Christ our Lord. Amen.'],
  ['Into Thy hands','Into Thy hands, O Lord, I commend my spirit.']
 ];
+// Our Lady's anthem for the season, as the old breviary changes them. The first
+// two in Fr. Caswall's English (Lyra Catholica, 1849), checked against the book.
+var ANTHEM={
+ alma:['Mother of Christ, hear thou thy people\'s cry,','Star of the deep, and Portal of the sky!','Mother of Him who thee from nothing made,','Sinking we strive, and call to thee for aid:','Oh, by that joy which Gabriel brought to thee,','Thou Virgin first and last, let us thy mercy see.'],
+ ave:['Hail, O Queen of Heaven enthroned!','Hail, by angels Mistress owned!','Root of Jesse! Gate of morn!','Whence the world\'s true Light was born:','Glorious Virgin, joy to thee,','Loveliest whom in Heaven they see:','Fairest thou where all are fair!','Plead with Christ our sins to spare.'],
+ regina:['O Queen of Heaven, rejoice, alleluia.','For He whom thou didst merit to bear, alleluia,','Hath risen, as He said, alleluia.','Pray for us to God, alleluia.'],
+ salve:['Hail, holy Queen, Mother of mercy, our life, our sweetness and our hope. To thee do we cry, poor banished children of Eve; to thee do we send up our sighs, mourning and weeping in this vale of tears. Turn then, most gracious Advocate, thine eyes of mercy toward us, and after this our exile show unto us the blessed Fruit of thy womb, Jesus. O clement, O loving, O sweet Virgin Mary.']
+};
+var ANTHEM_T={alma:'Alma Redemptoris Mater',ave:'Ave Regina Caelorum',regina:'Regina Caeli',salve:'Salve Regina'};
+function easterOf(y){
+  var a=y%19,b=y/100|0,c=y%100,d=b>>2,e=b%4,f=(b+8)/25|0,g=(b-f+1)/3|0,h=(19*a+b-d-g+15)%30,i=c>>2,k=c%4,l=(32+2*e+2*i-h-k)%7,m=(a+11*h+22*l)/451|0,n=h+l-7*m+114;
+  return new Date(y,(n/31|0)-1,n%31+1);
+}
+// For the night of a date: Advent's begins the Saturday evening before, the
+// Lent one on the night of Candlemas, Easter's on Holy Saturday night until the
+// Friday after Pentecost.
+function anthemFor(date){
+  var d=dobj(date),y=d.getFullYear(),E=easterOf(y),n=Math.round((new Date(y,d.getMonth(),d.getDate(),12)-new Date(y,E.getMonth(),E.getDate(),12))/86400000);
+  var x=new Date(y,11,25);x.setDate(25-(x.getDay()||7)-22);
+  if(ymd(d)>=ymd(x)||ymd(d)<y+'-02-02')return 'alma';
+  return n<-1?'ave':n<=54?'regina':'salve';
+}
 // Three saints to ask for help, morning and night (Mikey, 2026-12-05: "St
 // Joseph patron of...... please help me to......"). Only patronages the
 // Church has long given them, nothing made up. Two lists so the night ones
@@ -432,12 +462,20 @@ function saintsFor(date,night){
 }
 function saintLine(x){return x[0]+', '+x[1]+', please help me to '+x[2]+'.'}
 function saintsHtml(date,night){return saintsFor(date,night).map(function(x){return '<p>'+esc(saintLine(x))+'</p>'}).join('')}
-// The night prayers in turn, with the saints asked before the last line.
+// The night prayers in order: Our Lady's anthem and the saints before the last line.
 function nightList(){
-  var L=NIGHT.slice(0,-1);
-  L.push(['Ask the saints',saintsFor(W&&W.today,true).map(saintLine).join(' '),saintsHtml(W&&W.today,true)]);
+  var L=nightBase(),last=L.pop(),d=eveningOf();
+  L.push(['Ask the saints','',saintsHtml(d,true)],last);
+  return L;
+}
+function nightBase(){
+  var L=NIGHT.slice(0,-1),k=anthemFor(eveningOf());
+  L.push([ANTHEM_T[k],'','<p>'+ANTHEM[k].map(esc).join('<br>')+'</p>']);
   return L.concat(NIGHT.slice(-1));
 }
+// The night he's praying for. Past midnight it is still the evening before, so
+// going to bed at 12:30 counts for that night and never breaks his count.
+function eveningOf(){var d=new Date();if(nowMin()<720&&nowMin()<hmMin(SET.night.to))d.setDate(d.getDate()-1);return ymd(d)}
 // How many days of the meditation book are typed in after today. When it is
 // nearly out the home screen says so (Mikey, 2026-12-05), before the Pray
 // page has nothing to show.
@@ -448,7 +486,7 @@ function bookLeft(){
 var W=null,SET=null,cur=0,chat=null,editing=0,darkUntil=0,peekUntil=0,wasNight=null,firstDraw=1;
 var ring=null,snoozeAt=0,audio=null;
 // home: '' (the pages), 'day' or 'night' (the home screen). steps: the prayers being stepped through.
-var home='',steps=null,idleAt=Date.now(),firstLoad=1,rotI=0,rotAt=0,homeArt='';
+var home='',steps=null,idleAt=Date.now(),firstLoad=1,rotI=0,homeArt='';
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -604,7 +642,7 @@ var R={
  },
  // The saints are on the night home screen and in the morning prayers, not on
 // this card: with them it shrank every prayer here to small print.
-nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+NIGHT.map(function(n){return '<h3>'+esc(n[0])+'</h3><p>'+esc(n[1])+'</p>'}).join('')+'</div></div>'},
+nightprayer:function(){return '<div class="c np" style="background:var(--cardSolid)"><div class="in prayer">'+nightBase().map(function(n){return '<h3>'+esc(n[0])+'</h3>'+(n[2]||'<p>'+esc(n[1])+'</p>')}).join('')+'</div></div>'},
  candle:function(){return '<div class="c nightart grow">'+candleArt()+'</div>'},
  tomorrow:function(){
   var A=ahead(),f=A.feast,w=A.w;
@@ -805,7 +843,9 @@ function load(){
   api('/api/wall').then(function(r){
     if(!r.ok)return;
     if(touching()){setTimeout(load,1500);return}
-    W=r;if(!editing)SET=r.setup;
+    W=r;if(!editing){SET=r.setup;addOwed();sendOwed()}
+    // Prayers left waiting from before the new day's reading came in.
+    if(steps&&!steps.i&&steps.key!==stepKey())openSteps();
     if(cur>=SET.pages.length)cur=0;
     draw();
     // The frame starts on the home screen; after that each refresh redraws it.
@@ -833,15 +873,16 @@ function tick(){
   if(!SET)return;
   var night=inNight();
   if(wasNight!==null&&night!==wasNight&&!editing){
-    if(night){var np=nightPage();if(np>=0&&SET.night.mode==='page'){cur=np;move(true)}if(FL().glance&&!ring){closeSteps();rotI=0;rotAt=0;showHome()}}
+    if(night){var np=nightPage();if(np>=0&&SET.night.mode==='page'){cur=np;move(true)}if(FL().glance&&!ring){closeSteps();rotI=0;showHome()}}
     else{cur=0;darkUntil=0;firstDraw=1;dim(false);if(FL().glance&&!ring&&!steps)showHome();load()}
   }
   wasNight=night;
   // Back to the home screen when he has left it alone a few minutes.
   var idle=Date.now()-idleAt;
   if(FL().glance&&!home&&!steps&&!editing&&!chat&&!ring&&idle>FL().idle*60000)showHome();
-  if(steps&&idle>20*60000){closeSteps();showHome()}
-  if(home==='night'&&Date.now()>=rotAt)rotate(1);
+  // Left halfway: back to the first one, which waits until noon.
+  if(steps&&idle>20*60000&&(steps.i||!amWaiting())){closeSteps();showHome()}
+  if(!steps&&!editing&&!chat&&!ring&&amWaiting()&&(home||!FL().glance))openSteps();
   var black=!editing&&Date.now()>peekUntil&&(Date.now()<darkUntil||(night&&SET.night.mode==='off'));
   $('dark').className='ov'+(black?' on':'');
   alarmTick();
@@ -947,8 +988,33 @@ function alarmTick(){
 // home screen back. All of it can be turned off in setup.
 function FL(){var f=(SET&&SET.flow)||{};return{glance:f.glance!==false,idle:[1,3,5,10].indexOf(+f.idle)>=0?+f.idle:3,steps:f.steps!==false}}
 function DN(){var d=(SET&&SET.done)||{};return{am:d.am||[],pm:d.pm||[]}}
-function amDone(){return DN().am.indexOf(ymdNow())>=0}
-function streak(){var L=DN().am,d=new Date(),n=0;if(L.indexOf(ymd(d))<0)d.setDate(d.getDate()-1);while(L.indexOf(ymd(d))>=0&&n<999){n++;d.setDate(d.getDate()-1)}return n}
+function wasDone(k){return DN()[k].indexOf(k==='pm'?eveningOf():ymdNow())>=0}
+function amDone(){return wasDone('am')}
+// Days in a row, up to today or, before today's are prayed, up to yesterday.
+function streak(k){var L=DN()[k||'am'],d=dobj(k==='pm'?eveningOf():ymdNow()),n=0;if(L.indexOf(ymd(d))<0)d.setDate(d.getDate()-1);while(L.indexOf(ymd(d))>=0&&n<999){n++;d.setDate(d.getDate()-1)}return n}
+function daysRow(n,w){return n+' '+w+(n>1?'s':'')+' in a row'}
+// Finished prayers are kept on the frame too until the server has them, so bad
+// Wi-Fi at bedtime can't break his count.
+function owed(v){try{if(v){localStorage.setItem('wall-owed',JSON.stringify(v));return v}return JSON.parse(localStorage.getItem('wall-owed')||'[]')}catch(e){return v||[]}}
+function markDone(k){
+  var d=k==='pm'?eveningOf():ymdNow(),o=owed();o.push({kind:k,date:d});owed(o);addOwed();
+  var n=streak(k);toast((k==='pm'?'Night':'Morning')+' prayers done · '+daysRow(n,k==='pm'?'night':'day'));sendOwed();
+}
+function addOwed(){var o=owed();SET.done=DN();for(var i=0;i<o.length;i++)if(SET.done[o[i].kind].indexOf(o[i].date)<0)SET.done[o[i].kind].push(o[i].date)}
+function sendOwed(){
+  var f=owed()[0];if(!f)return;
+  api('/api/wall',{finished:f}).then(function(r){
+    if(!r.ok)return;owed(owed().filter(function(x){return x.kind!==f.kind||x.date!==f.date}));
+    if(!editing){SET=r.setup;addOwed();if(home)drawHome()}sendOwed();
+  }).catch(function(){});
+}
+// Morning prayers wait on the screen (2026-12-26: he forgets, and wanted them
+// already there when he wakes): from when the screen comes on until noon,
+// until he prays them or skips them.
+function amWaiting(){
+  if(!W||!FL().steps||amDone()||inNight()||nowMin()>=720||nowMin()<Math.min(hmMin(SET.night.to),720))return false;
+  try{return localStorage.getItem('wall-skip')!==ymdNow()}catch(e){return true}
+}
 function nightScene(){return inNight()&&SET.night.mode==='page'}
 function dayAcc(){return LIT[(W&&W.feast&&W.feast.color)||'violet']||LIT.violet}
 function hr(hm){var h=+String(hm).split(':')[0];return(h%12||12)+' '+(h<12?'AM':'PM')}
@@ -1014,7 +1080,7 @@ function drawHome(){
     var al=nextAlarmText();L.push({main:al?al.replace('⏰ ',''):'No alarm set',sub:'Screen comes on at '+t12(SET.night.to)});
     el.innerHTML='<div class="ncand">'+candleArt()+'</div><div class="npr" data-next></div>'+
       '<div class="bl"><div class="gd">'+(A.late?esc(longDate(A.date)):'Tonight')+'</div><div class="gc ck">'+clock()+'</div>'+(ft?'<div class="gf">'+A.name+' · '+esc(ft)+'</div>':'')+'</div>'+
-      '<div class="br">'+L.map(factHtml).join('')+'<div class="gb"><button type="button" class="go" data-goodnight>Goodnight</button></div></div>';
+      '<div class="br">'+L.map(factHtml).join('')+'<div class="gb"></div></div>';
     homeArt='';drawPrayer();return;
   }
   var a=homePaint(),key=a?a.src+'|'+(a.big||''):'none',kb=el.querySelector('.kb');
@@ -1026,34 +1092,39 @@ function drawHome(){
     (a&&a.title&&!(f&&f.img&&f.img.src)?'<div class="lbl">'+esc(a.title)+'<span>'+esc([a.artist,a.year].filter(Boolean).join(' · ')||'The Met')+'</span></div>':'')+
     '<div class="hint">Tap for more</div>'+
     '<div class="bl"><div class="gd"><i></i>'+esc(longDate(W.today))+'</div><div class="gc ck">'+clock()+'</div>'+(name?'<div class="gf">'+esc(name)+'</div>':'')+
-    '<div class="gb">'+(!amDone()&&nowMin()<720?'<button type="button" data-am>Morning prayers</button>':amDone()?'<div class="ok"><b>✓</b>Morning prayers'+(n>1?' · '+n+' days running':'')+'</div>':'')+'</div></div>'+
+    '<div class="gb">'+(!amDone()&&nowMin()<720?'<button type="button" data-am>Morning prayers</button>':amDone()?'<div class="ok"><b>✓</b>Morning prayers'+(n>1?' · '+daysRow(n,'day'):'')+'</div>':'')+'</div></div>'+
     '<div class="br">'+facts().map(factHtml).join('')+'</div>';
   if(keepKb){var kids=el.children;for(var i=kids.length-1;i>=0;i--)if(kids[i]!==kb)el.removeChild(kids[i]);el.insertAdjacentHTML('beforeend',words)}
   else{el.innerHTML=(a?kbHtml(a):'<div class="ga">'+seasonArt(f,dayAcc())+'</div>')+words;homeArt=key}
 }
-// The night prayers in turn. Each stays as long as it takes to pray it
-// (about 2.2 words a second), never under 20 seconds; a tap moves on.
-function prayTime(t){return Math.max(20,String(t).split(/\s+/).length/2.2)*1000}
+// The night prayers, one at a time at his own pace (2026-12-26: he asked for
+// guided, in place of the timer that moved on whether he'd finished or not).
+// The last one's button is Goodnight: it counts the night and turns the screen
+// black. The plain Goodnight beside it only turns it black.
 function drawPrayer(){
   var box=$('home').querySelector('.npr');if(!box)return;
   // The prayer stops above tomorrow's lines on the right, however many of
   // them there are, so a long one (the saints) shrinks instead of running
   // into them.
+  var NL=nightList(),end=NL.length-1,k=Math.min(rotI,end),p=NL[k],done=wasDone('pm'),n=streak('pm');
+  $('home').querySelector('.gb').innerHTML=(k?'<button type="button" data-nback>Back</button>':'')+
+    (done||k===end?'':'<button type="button" data-goodnight>Goodnight</button>')+
+    (done?'<button type="button" class="go" data-goodnight>Goodnight</button>':k===end?'<button type="button" class="go" data-ndone>Amen, goodnight</button>':'<button type="button" class="go" data-nnext>Next</button>');
   var br=$('home').querySelector('.br');box.style.height='';
   if(br){var room=br.getBoundingClientRect().top-box.getBoundingClientRect().top-20;if(room>160&&room<box.clientHeight)box.style.height=room+'px'}
-  var NL=nightList(),k=rotI%NL.length,p=NL[k];
-  box.innerHTML='<h3>'+esc(p[0])+'</h3><div class="pt">'+(p[2]||esc(p[1]))+'</div><div class="rd">'+NL.map(function(_,i){return '<i class="'+(i===k?'on':'')+'"></i>'}).join('')+'</div>';
+  box.innerHTML='<div class="nh">'+(done?'✓ Night prayers prayed':'Night prayers')+(n?' · '+daysRow(n,'night'):'')+'</div><h3>'+esc(p[0])+'</h3><div class="pt">'+(p[2]||esc(p[1]))+'</div><div class="rd">'+NL.map(function(_,i){return '<i class="'+(i===k?'on':'')+'"></i>'}).join('')+'</div>';
   fitIn(box.querySelector('.pt'),box.querySelector('.pt'),.55);
-  rotAt=Date.now()+prayTime(p[1]);
 }
-function rotate(by){var n=nightList().length;rotI=(rotI+by+n)%n;drawPrayer()}
+function rotate(by){rotI=Math.max(0,Math.min(nightList().length-1,rotI+by));drawPrayer()}
 $('home').addEventListener('click',function(e){
   var el=e.target;
   while(el&&el!==this){
     // Texts and Goodnight are handled by the page's own click handler.
     if(el.getAttribute('data-th')||el.hasAttribute('data-goodnight'))return;
     if(el.hasAttribute('data-am')){openSteps();return}
-    if(el.hasAttribute('data-next')){rotate(1);return}
+    if(el.hasAttribute('data-next')||el.hasAttribute('data-nnext')){rotate(1);return}
+    if(el.hasAttribute('data-nback')){rotate(-1);return}
+    if(el.hasAttribute('data-ndone')){markDone('pm');rotI=0;drawPrayer();goodnight();return}
     el=el.parentNode;
   }
   hideHome();
@@ -1074,7 +1145,8 @@ function stepList(){
   L.push({t:name||'Today',b:facts().map(function(x){return '<div class="q"><b>'+esc(x.main)+'</b>'+(x.sub?'<span>'+esc(x.sub)+'</span>':'')+'</div>'}),go:'Start the day'});
   return L;
 }
-function stepFrame(title){return '<div class="sh"><span class="eyebrow">Morning prayers</span><button type="button" data-sx>Close</button></div><div class="sb"><h1>'+esc(title)+'</h1>'+ornament()+'<div class="pt"></div></div><div class="sf"><span class="pd"></span></div>'}
+// The time stays on it: it's the first thing he sees when he wakes.
+function stepFrame(title){var n=streak();return '<div class="sh"><span class="eyebrow">Morning prayers'+(n?' · '+daysRow(n,'day'):'')+'</span><span class="r"><span class="ck">'+clock()+'</span><button type="button" data-sx>Skip</button></span></div><div class="sb"><h1>'+esc(title)+'</h1>'+ornament()+'<div class="pt"></div></div><div class="sf"><span class="pd"></span></div>'}
 // Splits blocks into pages that fit the box, measuring as it goes. A paragraph
 // too long for a page on its own is split at its sentences.
 function paginate(box,blocks){
@@ -1094,10 +1166,11 @@ function paginate(box,blocks){
   if(cur0.length)pages.push(cur0.join(''));
   return pages;
 }
+function stepKey(){return W.today+'|'+(W.meditation?W.meditation.title+W.meditation.text:'')}
 function openSteps(){
   if(!W)return;var el=$('steps'),a=homePaint();
   hideHome(1);setAcc(el,false);
-  el.className='ov on';steps={i:0,pages:[]};
+  el.className='ov on';steps={i:0,pages:[],key:stepKey()};
   var L=stepList();
   for(var i=0;i<L.length;i++){
     el.innerHTML=stepFrame(L[i].t);
@@ -1116,15 +1189,13 @@ function drawSteps(){
 function closeSteps(){steps=null;$('steps').className='ov';$('steps').innerHTML=''}
 $('steps').addEventListener('click',function(e){
   var b=e.target;while(b&&b.tagName!=='BUTTON'&&b!==this)b=b.parentNode;if(!b||b===this||!steps)return;
-  if(b.hasAttribute('data-sx')){closeSteps();showHome();return}
+  // Skipped for today; the home screen keeps its Morning prayers button.
+  if(b.hasAttribute('data-sx')){try{localStorage.setItem('wall-skip',ymdNow())}catch(e){}closeSteps();showHome();return}
   if(b.hasAttribute('data-sb')){steps.i=Math.max(0,steps.i-1);drawSteps();return}
   if(b.hasAttribute('data-sn')){if(steps.i<steps.pages.length-1){steps.i++;drawSteps()}else finishSteps()}
 });
 function finishSteps(){
-  closeSteps();var d=ymdNow();
-  SET.done=DN();if(SET.done.am.indexOf(d)<0)SET.done.am.push(d);
-  var n=streak();toast('Morning prayers done'+(n>1?' · '+n+' days running':''));
-  api('/api/wall',{finished:{kind:'am',date:d}}).then(function(r){if(r.ok&&!editing){SET=r.setup;if(home)drawHome()}}).catch(function(){});
+  closeSteps();markDone('am');
   if(FL().glance)showHome();else{cur=0;move(true)}
 }
 
@@ -1190,7 +1261,7 @@ function drawSetup(){
    '<div class="row"><span class="k">Look</span>'+Object.keys(THEMES).map(function(k){var t=THEMES[k],a=t.acc||LIT.violet;return '<button class="ob'+(p.theme===k?' on':'')+'" data-theme="'+k+'"><span class="sw" style="background:'+(t.cardSolid)+';box-shadow:inset -.55rem 0 0 '+a+'"></span>'+t.n+'</button>'}).join('')+'</div>'+
    '<div class="row"><span class="k">Sections · in the order you tap them · big ones fill the left · up to 8</span>'+Object.keys(SECTIONS).map(function(k){return '<button class="ob'+(p.s.indexOf(k)>=0?' on':'')+'" data-sec="'+k+'">'+SECTIONS[k][0]+(SECTIONS[k][1]?' (big)':'')+'</button>'}).join('')+'</div>'+
    '<div class="row"><button class="ob" data-mv="-1">Move page left</button><button class="ob" data-mv="1">Move page right</button>'+(P.length>1?'<button class="ob" data-del>Delete page</button>':'')+'</div>'+
-   '<div class="row"><span class="k">Home screen</span><button class="ob'+(SET.flow.glance?' on':'')+'" data-fg>Painting home screen</button><button class="ob" data-fi>Back to it after '+SET.flow.idle+' min</button><button class="ob'+(SET.flow.steps?' on':'')+'" data-fs>Morning prayers step by step after the alarm</button></div>'+
+   '<div class="row"><span class="k">Home screen</span><button class="ob'+(SET.flow.glance?' on':'')+'" data-fg>Painting home screen</button><button class="ob" data-fi>Back to it after '+SET.flow.idle+' min</button><button class="ob'+(SET.flow.steps?' on':'')+'" data-fs>Morning prayers waiting when I wake up</button></div>'+
    '<div class="row"><span class="k">Countdowns</span>'+(SET.countdowns||[]).map(function(c,i){return '<div style="margin-bottom:.5rem"><input data-cn="'+i+'" value="'+esc(c.name)+'" maxlength="30" style="width:14rem"> <input type="date" data-cd="'+i+'" value="'+esc(c.date)+'"> <button class="ob" data-cx="'+i+'">Remove</button></div>'}).join('')+
    ((SET.countdowns||[]).length<8?'<button class="ob" data-cadd>+ Add countdown</button>':'')+'</div>'+
    '<div class="row"><span class="k">Hide calendar events with these words · one per line</span><textarea id="hide" rows="2" style="width:30rem">'+esc((SET.hide||[]).join('\n'))+'</textarea></div>'+
@@ -1259,7 +1330,7 @@ var liveBuild=null;
 function checkBuild(){
   fetch('/api/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
     if(!v||!v.build)return;if(liveBuild===null){liveBuild=v.build;return}
-    var a=document.activeElement,busy=ring||editing||chat||steps||(a&&a.tagName==='INPUT');
+    var a=document.activeElement,busy=ring||editing||chat||(steps&&steps.i)||(a&&a.tagName==='INPUT');
     if(v.build!==liveBuild&&!busy)location.reload();
   }).catch(function(){});
 }

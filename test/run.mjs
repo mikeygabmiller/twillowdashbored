@@ -44,7 +44,7 @@ const UI = [
   'newmsg.ui', 'peek.ui', 'polish.ui', 'journey.ui', 'scan.ui', 'aidiet.ui', 'autoai.ui', 'use.ui', 'layout.ui', 'stale.ui',
   'keyboard.ui', 'assist.ui', 'calls.ui', 'adsource.ui', 'askme.ui', 'photo.ui',
   'expand.ui', 'winddown.ui', 'homeloop.ui', 'rain.ui', 'sendnow.ui', 'qol.ui', 'qol2.ui', 'qol3.ui', 'name.ui', 'five.ui', 'ready.ui', 'opener.ui', 'preview.ui', 'say.ui', 'aikey.ui', 'react.ui', 'promise.ui', 'referral.ui', 'links.ui', 'helper.ui', 'afterpage.ui', 'ratepage.ui', 'pageeditor.ui', 'hangers.ui', 'slots.ui', 'signs.ui', 'bookcal.ui', 'crewcal.ui', 'gift.ui', 'channels.ui', 'bookfacts.ui', 'capacity.ui', 'club.ui', 'waiting.ui', 'insightsfresh.ui', 'homemoney.ui', 'gvoice.ui', 'voiceapp.ui', 'offline.ui', 'booktexts.ui',
-  'drafter.ui', 'updates.ui', 'learned.ui', 'practice.ui', 'wall.ui', 'gmail.ui',
+  'drafter.ui', 'updates.ui', 'learned.ui', 'practice.ui', 'wall.ui', 'wallprayers.ui', 'gmail.ui',
 ].map((n) => `${n}.test.js`);
 
 const argv = process.argv.slice(2);
