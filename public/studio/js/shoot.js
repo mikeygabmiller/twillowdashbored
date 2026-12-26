@@ -90,7 +90,7 @@ export default async function shoot(page, id, round) {
   async function finish() {
     shut(); ghost.hidden = true; clearTimeout(aimT); snap.disabled = true; tell('Making the video', 'green'); await Promise.all(fits); if (gone) return;
     const full = job.spots.filter((s) => s.before && s.after), k = full.length === 1 ? kindFor(full[0].name) : 'whole'; if (!job.kind) job.kind = k;
-    const R = job.reel, kd = kindOf(kindFor(full[0].name)); if (!R.toolOwn) { R.tool = full.every((s) => !s.fit || !s.fit.ok) ? 'snap' : kd ? kd.tool : 'tape'; if (full.length > 1) full.forEach((s) => { const q = kindOf(kindFor(s.name)); s.tool = !s.fit || !s.fit.ok ? 'snap' : q ? q.tool : null; }); } if (!R.hookOwn) R.hook = full.length > 1 ? 'Same car.' : kd ? kd.hooks[0] : 'Same car.'; if (full.length === 1) teach(R, kd);
+    const R = job.reel, kd = kindOf(kindFor(full[0].name)); if (!R.toolOwn) { R.tool = full.every((s) => !s.fit || !s.fit.ok) ? 'snap' : kd ? kd.tool : 'tape'; if (full.length > 1) full.forEach((s) => { const q = kindOf(kindFor(s.name)); s.tool = !s.fit || !s.fit.ok ? 'snap' : q ? q.tool : null; }); } if (!R.hookOwn) R.hook = full.length > 1 ? 'Cleaned this one up.' : kd ? kd.hooks[0] : 'Cleaned this one up.'; if (full.length === 1) teach(R, kd);
     const [b, a] = await Promise.all([photoMeta(full[0].before), photoMeta(full[full.length - 1].after)]); if (!R.noteOwn) R.note = later(b.taken, a.taken) || R.note; job.thumb = null; job.spots.forEach((s) => { delete s.skip; }); await saveJob(job); go('/job/' + job.id, true);
   }
 

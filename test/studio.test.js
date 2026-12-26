@@ -63,13 +63,15 @@ ok('no phone number in a Google post', !each((x) => !/\d{3}[-. )]*\d{3}[-. ]*\d{
 ok('no hashtags on Facebook or Google', !each((x) => !/#/.test(x.c.Facebook + x.c.Google)).length);
 ok('a photo he never named is not called an interior', !captions({ kind: '', spots: spots(1) }).Instagram.includes('#interior') && captions({ kind: 'mat', spots: spots(1) }).Instagram.includes('#interior') && !captions({ kind: 'wheels', spots: spots(1) }).Instagram.includes('#interior'));
 ok('three to five hashtags on Instagram', !each((x) => { const n = (x.c.Instagram.match(/#\w+/g) || []).length; return n >= 3 && n <= 5; }).length);
-ok('Instagram never prints a link, Facebook prints the real one when it asks', !each((x) => !/https?:/.test(x.c.Instagram) && (!x.ask || (/link in bio/.test(x.c.Instagram) && /https:\/\/mikeysdetailing\.com/.test(x.c.Facebook)))).length);
-ok('only asks for the booking when he turns that on', !each((x) => x.ask || !/Want yours done/.test(Object.values(x.c).join(' '))).length);
+ok('Instagram never prints a link, Facebook prints the real one when it asks', !each((x) => !/https?:/.test(x.c.Instagram) && (!x.ask || (/link is in my bio/.test(x.c.Instagram) && /https:\/\/mikeysdetailing\.com/.test(x.c.Facebook)))).length);
+ok('only asks for the booking when he turns that on', !each((x) => x.ask || !/60 seconds|link/i.test(Object.values(x.c).join(' '))).length);
 ok("a recap of different cars never says it's the same car", all.filter((x) => x.recap).length === 18 && !each((x) => !x.recap || !/same car/i.test(Object.values(x.c).join(' '))).length && !hooksFor('whole', { of: 'December' }).some((x) => /same/i.test(x)));
-ok('and names the towns the way he would', captions({ recap: { of: 'December', towns: ['Everett', 'Monroe', 'Snohomish'] }, spots: spots(4) }).Instagram.startsWith('A few from December, before and after. These were in Everett, Monroe and Snohomish.'));
+ok('and names the towns the way he would', captions({ recap: { of: 'December', towns: ['Everett', 'Monroe', 'Snohomish'] }, spots: spots(4) }).Instagram.startsWith('Here are a few from December. I was out in Everett, Monroe and Snohomish for these.'));
 ok('Duvall and Woodinville are in King County', captions({ kind: 'mat', town: 'Duvall', spots: spots(1) }).Instagram.includes('#kingcountywa') && !captions({ recap: { of: '', towns: ['Duvall'] }, spots: spots(4) }).Instagram.includes('#snohomishcounty') && captions({ kind: 'mat', town: 'Everett', spots: spots(1) }).Instagram.includes('#snohomishcounty'));
 ok('exactly his twelve towns', TOWNS.length === 12 && !TOWNS.some((t) => /Lynnwood|Edmonds/.test(t)));
-const said = [...all.flatMap((x) => Object.values(x.c)), ...[...KINDS, ...IDEAS].flatMap((k) => [...k.hooks, k.say, k.tip, k.ask, k.how, ...hooksFor(k.id)]), sayFor({ recap: {} }), ...NOTES, ...EVERY_HOOK].join('\n');
+const said = [...all.flatMap((x) => Object.values(x.c)), ...[...KINDS, ...IDEAS].flatMap((k) => [...k.hooks, k.say, k.line, k.tip, k.how, ...hooksFor(k.id)]), sayFor({ recap: {} }), ...NOTES, ...EVERY_HOOK].join('\n');
+// Mikey, 2026-12-24: "strange and unnatural"
+ok('a caption is a few plain sentences: no list, no quiz question, no stock opener', !each((x) => Object.values(x.c).every((t) => !/^\d\.|\?|before and after|^Same /im.test(t) && t.replace(/#\w+/g, '').length < 400)).length, each((x) => Object.values(x.c).every((t) => !/^\d\.|\?|before and after|^Same /im.test(t) && t.replace(/#\w+/g, '').length < 400)));
 ok('speaks as one person, never a team', !/\b(we|our|us|we're|we'll)\b/i.test(said), said.match(/.{0,30}\b(we|our|us|we're|we'll)\b.{0,30}/i));
 ok('never claims to be licensed or insured, never names a price or his own car', !/licen[sc]ed|insured|\$\d|\bAccord\b/i.test(said));
 const T = (d, h, m) => new Date(2026, 9, d, h, m).getTime();
@@ -100,7 +102,7 @@ ok("a season's idea comes up second at the latest, the one that runs out soonest
 ok('"good through" counts past New Year', lastMonth(IDEAS.find((x) => x.id === 'cowl'), 10) === 1 && lastMonth(IDEAS.find((x) => x.id === 'cowl'), 1) === 1 && lastMonth(IDEAS[0], 5) === 0);
 ok("what he's already shot isn't offered again", !ideaQueue(12, ['belt', 'cowl']).some((x) => x.id === 'belt' || x.id === 'cowl') && ideaQueue(12, IDEAS.map((x) => x.id)).length === 0);
 const typed = { say: 'My own words' }, fresh = {}, mind = {}; teach(typed, IDEAS[0]); teach(fresh, IDEAS[0]); teach(mind, IDEAS[0]); teach(mind, kindOf('seat'));
-ok('the tip comes with the idea, never over his own words, and leaves when the idea does', typed.say === 'My own words' && fresh.say === IDEAS[0].say && !mind.say);
+ok('a tip only goes on when he taps for it, and changing what it is never touches his own words', typed.say === 'My own words' && !fresh.say && !mind.say);
 
 section('Lining the words up with his voice');
 // a pretend talker: each phrase takes as long as its syllables do, a real breath after a full stop, hardly any inside a sentence
