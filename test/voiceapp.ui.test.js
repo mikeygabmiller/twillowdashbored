@@ -11,6 +11,9 @@ import fs from 'fs';
 const read = (p) => fs.readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
 const FILES = { '/voice': ['voice.html', 'text/html'], '/app/app.js': ['app/app.js', 'application/javascript'], '/app/mail.js': ['app/mail.js', 'application/javascript'], '/app/app.css': ['app/app.css', 'text/css'] };
 for (const k of Object.keys(FILES)) FILES[k].push(read(FILES[k][0]));
+// His clock, whatever machine this runs on: in UTC, "tomorrow" was the wrong
+// day every Pacific evening.
+process.env.TZ = 'America/Los_Angeles';
 const now = Date.now(), M = 60000, H = 60 * M, D = 24 * H;
 const HOST = 'https://texting.test';
 const DANA = '+14255550301', OLD = '+14255550303', NEW = '+14255550305', LONG = '+14255550306', ASK = '+14255550307', TAP = '+14255550308', LAND = '+14255550309';

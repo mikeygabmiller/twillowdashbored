@@ -14,6 +14,11 @@
 //   node test/kvreads.test.js
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pinClock } from './clock.mjs';
+// Noon Pacific. The job close-out reads the day's threads on purpose from 6 to
+// 8:30 PM and at 9 AM, so this went red every evening with nothing wrong. What
+// it holds down is the all-day cost of a waiting nudge.
+pinClock('2026-12-26T12:00:00-08:00');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let PASS = 0, FAIL = 0;
